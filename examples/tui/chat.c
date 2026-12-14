@@ -138,7 +138,7 @@ int main(void) {
     pangu_tui_terminal_destroy(terminal);
     return 2;
   }
-  pangu_tui_chat_completion(a.chat, pg_tui_complete, NULL);
+  pangu_tui_chat_completion(a.chat, pg_tui_complete_items, NULL);
   pangu_tui_status status = pangu_tui_chat_start(a.chat, terminal, submit, &a);
   if (status != PANGU_TUI_OK) {
     fprintf(stderr,

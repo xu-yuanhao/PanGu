@@ -2,6 +2,7 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include <pangu/tui/chat.h>
+#include <pangu/tui/markdown.h>
 #include "editor_internal.h"
 #include <pangu/tui/keys.h>
 #include <stdio.h>
@@ -36,12 +37,134 @@ struct pangu_tui_chat {
   unsigned cursor_row, drawn_rows;
   uint64_t approval_id;
   int approval_choice;
+  pg_tui_completion_result *menu;
+  size_t menu_sel;
+  unsigned menu_gen;
+  int completion_explicit;
+  unsigned spin;
+  uint64_t spin_at;
+  char *clip;
+  size_t clip_len;
+  /* Plain-text transcript of appended scrollback, one '\n'-joined line per
+   * visual row source; feeds the alt-screen viewport. ANSI-free. */
+  char *tbuf;
+  size_t tlen, tcap;
+  int alt;          /* alternate-screen viewport mode */
+  size_t scroll;    /* transcript lines scrolled up from the bottom */
+  /* Transcript search overlay (Pi tui.altScreen.search, ctrl+shift+f). */
+  int tsearch;
+  char *tq;
+  size_t tq_len, tq_cap;
+  size_t *tm;       /* byte offsets of matches in tbuf */
+  size_t tm_count, tm_cap, tm_sel;
+  /* Viewport diff state: transcript repaints only when dirty, scrolled,
+   * resized, or when the bottom block height moves the boundary. */
+  int t_dirty;
+  size_t scroll_drawn, brows_drawn;
+  unsigned alt_cols, alt_rows;
+  /* Mouse selection over the transcript viewport (visual row + cell). */
+  int sel_on;
+  size_t sel_r0, sel_c0, sel_r1, sel_c1; /* anchor/head, normalized later */
+  size_t view_start;                    /* first visual row drawn */
+  size_t view_end;                      /* one past last visual row drawn */
+  uint64_t click_at;                    /* last press time for double-click */
+  size_t click_r, click_c;
+  /* Modal picker (session tree etc.): copied items, selection, latched
+   * result. While picker_on, feed_locked consumes all keys. */
+  int picker_on;
+  pg_tui_picker_item *pitems;
+  size_t pcount, psel;
+  int presult_set;
+  uint64_t presult;
 };
+static void render(pangu_tui_chat *c);
+static void append(pangu_tui_chat *c, const char *s, size_t n);
+static int queue(pangu_tui_chat *c, pg_tui_input_kind kind);
+static int enqueue_locked(pangu_tui_chat *c, const char *s, size_t n,
+                          pg_tui_input_kind kind);
+static void copy_clipboard(pangu_tui_chat *c);
+static void osc52_write(pangu_tui_chat *c, const char *data, size_t len);
+static void picker_close(pangu_tui_chat *c);
 static void raw(pangu_tui_chat *c, const char *s, size_t n) {
   if (c->terminal)
     pangu_tui_terminal_write(c->terminal, (const uint8_t *)s, n);
 }
 static void str(pangu_tui_chat *c, const char *s) { raw(c, s, strlen(s)); }
+/* Growable transcript sink; same sanitization rules as append() but keeps
+ * '\n' (not "\r\n") and stores no styling. */
+static void trec(pangu_tui_chat *c, const char *s, size_t n);
+static int tput(pangu_tui_chat *c, const char *s, size_t n) {
+  if (c->tlen + n + 1 > c->tcap) {
+    size_t cap = c->tcap ? c->tcap * 2 : 4096;
+    while (cap < c->tlen + n + 1)
+      cap *= 2;
+    char *p = realloc(c->tbuf, cap);
+    if (!p)
+      return 0;
+    c->tbuf = p;
+    c->tcap = cap;
+  }
+  memcpy(c->tbuf + c->tlen, s, n);
+  c->tlen += n;
+  c->tbuf[c->tlen] = 0;
+  return 1;
+}
+static void trec(pangu_tui_chat *c, const char *s, size_t n) {
+  c->t_dirty = 1;
+  for (size_t p = 0; p < n;) {
+    utf8proc_int32_t cp;
+    utf8proc_ssize_t k = utf8proc_iterate((const utf8proc_uint8_t *)s + p,
+                                          (utf8proc_ssize_t)(n - p), &cp);
+    if (k <= 0) {
+      tput(c, "?", 1);
+      p++;
+      continue;
+    }
+    if (cp == '\n')
+      tput(c, "\n", 1);
+    else if (cp == '\t')
+      tput(c, "    ", 4);
+    else if (cp >= 32 && !(cp >= 127 && cp < 160))
+      tput(c, s + p, (size_t)k);
+    else if (cp != '\r')
+      tput(c, "?", 1);
+    p += (size_t)k;
+  }
+}
+/* ANSI-aware transcript iteration: tbuf may contain TUI-generated SGR
+ * sequences (ESC [ ... final-byte). These occupy zero cells and are skipped
+ * by tnext; callers emit them verbatim when redrawing. */
+static int t_ansi(const pangu_tui_chat *c, size_t pos) {
+  return pos + 1 < c->tlen && c->tbuf[pos] == 0x1b &&
+         c->tbuf[pos + 1] == '[';
+}
+static size_t t_csi_end(const pangu_tui_chat *c, size_t pos) {
+  size_t p = pos + 2;
+  while (p < c->tlen && !(c->tbuf[p] >= 0x40 && c->tbuf[p] <= 0x7e))
+    p++;
+  return p < c->tlen ? p + 1 : p;
+}
+static size_t tnext(const pangu_tui_chat *c, size_t pos) {
+  return t_ansi(c, pos) ? t_csi_end(c, pos)
+                        : pg_editor_next(c->tbuf, c->tlen, pos);
+}
+/* True when pos lies inside a CSI parameter/intermediate region (not on
+ * its final byte). Used to keep transcript search out of SGR sequences. */
+static int t_in_ansi(const pangu_tui_chat *c, size_t pos) {
+  for (size_t j = pos; j-- > 0 && pos - j <= 32;) {
+    if (c->tbuf[j] == '\n')
+      return 0;
+    if (c->tbuf[j] != 0x1b)
+      continue;
+    if (!(j + 1 < c->tlen && c->tbuf[j + 1] == '['))
+      return 0;
+    for (size_t k = j + 2; k < pos; k++)
+      if (c->tbuf[k] >= 0x40 && c->tbuf[k] <= 0x7e)
+        return 0; /* sequence already terminated before pos */
+    return 1;
+  }
+  return 0;
+}
 static void ansi_move(pangu_tui_chat *c, unsigned n, char direction) {
   char b[40];
   if (n) {
@@ -55,6 +178,188 @@ static void erase(pangu_tui_chat *c) {
   str(c, "\x1b[J");
   c->cursor_row = 0;
   c->drawn_rows = 0;
+}
+/* Single-line untrusted display text: whitespace controls become spaces,
+ * other control/invalid bytes are dropped or replaced, never interpreted as
+ * terminal instructions. */
+static void span(pangu_tui_chat *c, const char *s, size_t n) {
+  for (size_t p = 0; p < n;) {
+    utf8proc_int32_t cp;
+    utf8proc_ssize_t k = utf8proc_iterate((const utf8proc_uint8_t *)s + p,
+                                          (utf8proc_ssize_t)(n - p), &cp);
+    if (k <= 0) {
+      str(c, "?");
+      p++;
+      continue;
+    }
+    if (cp == '\n' || cp == '\r' || cp == '\t')
+      str(c, " ");
+    else if (cp >= 32 && !(cp >= 127 && cp < 160))
+      raw(c, s + p, (size_t)k);
+    p += (size_t)k;
+  }
+}
+/* Write at most max_cells display cells of s, never splitting a grapheme. */
+static void clip(pangu_tui_chat *c, const char *s, size_t n,
+                 unsigned max_cells) {
+  unsigned used = 0;
+  for (size_t p = 0; p < n;) {
+    size_t next = pg_editor_next(s, n, p);
+    unsigned w = pg_editor_width(s + p, next - p);
+    if (used + w > max_cells)
+      break;
+    span(c, s + p, next - p);
+    used += w;
+    p = next;
+  }
+}
+#define MENU_VISIBLE 5
+/* Visible window into the completion items, Pi SelectList.getVisibleRange:
+ * centered on the selection, clamped to the item count, plus a scroll
+ * indicator row when the window does not cover everything. rows reserves at
+ * least three rows for the input window and cursor on tiny terminals. */
+typedef struct {
+  size_t first, last;
+  int scrolled;
+} menu_view;
+static menu_view menu_window(const pangu_tui_chat *c, unsigned rows) {
+  menu_view v = {0, 0, 0};
+  if (!c->menu || c->approval_id || !c->menu->count || rows < 4)
+    return v;
+  size_t cap = rows - 3;
+  size_t want = c->menu->count < MENU_VISIBLE ? c->menu->count : MENU_VISIBLE;
+  if (want > cap)
+    want = cap;
+  if (!want)
+    return v;
+  for (;;) {
+    size_t first = c->menu_sel > want / 2 ? c->menu_sel - want / 2 : 0;
+    if (first + want > c->menu->count)
+      first = c->menu->count > want ? c->menu->count - want : 0;
+    size_t last = first + want < c->menu->count ? first + want : c->menu->count;
+    int scrolled = first > 0 || last < c->menu->count;
+    /* The indicator row must fit inside the reserved cap. */
+    if (scrolled && want + 1 > cap && want > 1) {
+      want--;
+      continue;
+    }
+    v.first = first;
+    v.last = last;
+    v.scrolled = scrolled;
+    return v;
+  }
+}
+static size_t menu_rows(const pangu_tui_chat *c, unsigned rows) {
+  menu_view v = menu_window(c, rows);
+  return v.last ? v.last - v.first + (v.scrolled ? 1 : 0) : 0;
+}
+static void menu_close(pangu_tui_chat *c) {
+  pg_tui_completion_result_free(c->menu);
+  c->menu = NULL;
+  c->menu_sel = 0;
+  c->menu_gen++;
+}
+/* Apply the selected item through the same token replacement as Tab
+ * completion. submit!=0 queues the completed '/' command like Enter. */
+static int menu_apply(pangu_tui_chat *c, int submit, int submission_busy) {
+  if (!c->menu || !c->menu->count)
+    return 0;
+  pg_tui_completion_item *item = &c->menu->items[c->menu_sel];
+  size_t vlen = item->value ? strlen(item->value) : 0;
+  pangu_tui_status st = vlen ? pg_editor_complete(c->editor, item->value, vlen)
+                             : PANGU_TUI_INVALID;
+  int slash = item->value && item->value[0] == '/';
+  menu_close(c);
+  if (st) {
+    append(c, "Completion rejected", 19);
+    return 0;
+  }
+  if (submit && slash)
+    return queue(c, submission_busy ? PG_TUI_STEER : PG_TUI_PROMPT);
+  render(c);
+  return 1;
+}
+static void draw_menu(pangu_tui_chat *c, unsigned cols, unsigned rows) {
+  menu_view v = menu_window(c, rows);
+  if (!v.last)
+    return;
+  size_t count = c->menu->count;
+  /* Primary column: slash commands share Pi's 12..32 clamp over the widest
+   * visible label, other tokens use the fixed 32-cell default. */
+  size_t widest = 0;
+  for (size_t i = v.first; i < v.last; i++) {
+    const char *d = c->menu->items[i].label ? c->menu->items[i].label
+                                           : c->menu->items[i].value;
+    size_t n = d ? strlen(d) : 0;
+    unsigned w = 0;
+    for (size_t p = 0; p < n;) {
+      size_t next = pg_editor_next(d, n, p);
+      w += pg_editor_width(d + p, next - p);
+      p = next;
+    }
+    if (w > widest)
+      widest = w;
+  }
+  int slash_layout = c->menu->items[c->menu_sel].value &&
+                     c->menu->items[c->menu_sel].value[0] == '/';
+  unsigned column = slash_layout
+                        ? (unsigned)(widest + 2 < 12 ? 12 : widest + 2 > 32 ? 32 : widest + 2)
+                        : 32;
+  str(c, "\r\n");
+  for (size_t i = v.first; i < v.last; i++) {
+    pg_tui_completion_item *it = &c->menu->items[i];
+    int sel = i == c->menu_sel;
+    if (sel)
+      str(c, "\x1b[7m");
+    str(c, sel ? "→ " : "  ");
+    const char *d = it->label ? it->label : it->value;
+    size_t dn = d ? strlen(d) : 0;
+    if (cols > 40 && it->description && *it->description) {
+      unsigned dw = 0;
+      for (size_t p = 0; p < dn;) {
+        size_t next = pg_editor_next(d, dn, p);
+        dw += pg_editor_width(d + p, next - p);
+        p = next;
+      }
+      unsigned maxp = column > 2 ? column - 2 : 1;
+      if (dw > maxp) {
+        /* clip display to the primary column */
+        unsigned used = 0;
+        size_t p = 0;
+        while (p < dn) {
+          size_t next = pg_editor_next(d, dn, p);
+          unsigned w = pg_editor_width(d + p, next - p);
+          if (used + w > maxp)
+            break;
+          span(c, d + p, next - p);
+          used += w;
+          p = next;
+        }
+      } else {
+        span(c, d, dn);
+        for (unsigned k = dw; k < column - 2; k++)
+          str(c, " ");
+      }
+      str(c, "  ");
+      /* Description gets the rest of the line minus two cells. */
+      size_t dn2 = strlen(it->description);
+      clip(c, it->description, dn2, cols > column + 4 ? cols - column - 4 : 1);
+    } else {
+      clip(c, d, dn, cols > 4 ? cols - 4 : 1);
+    }
+    if (sel)
+      str(c, "\x1b[0m");
+    if (i + 1 < v.last || v.scrolled)
+      str(c, "\r\n");
+  }
+  if (v.scrolled) {
+    char b[48];
+    int k = snprintf(b, sizeof b, "  (%u/%u)", (unsigned)(c->menu_sel + 1),
+                     (unsigned)count);
+    str(c, "\x1b[2m");
+    raw(c, b, (size_t)k);
+    str(c, "\x1b[0m");
+  }
 }
 typedef struct {
   size_t rows, cursor_row;
@@ -132,10 +437,587 @@ static void window(pangu_tui_chat *c, const char *s, size_t n, unsigned cols,
     shown++;
   }
 }
+/* Rows occupied by the bottom block (spinner/search/live/input/menu). */
+static size_t bottom_rows(pangu_tui_chat *c, const char *s, size_t n,
+                        size_t cursor, unsigned cols, unsigned rows,
+                        const char *query) {
+  layout input = measure(s, n, cursor, cols, 2);
+  size_t mrows = menu_rows(c, rows);
+  size_t spin = c->busy ? 1 : 0, search = query ? 1 : 0;
+  size_t tsearch = c->tsearch ? 1 : 0;
+  size_t picker = c->picker_on && c->pcount
+                      ? (c->pcount > 8 ? 8 : c->pcount)
+                      : 0;
+  size_t reserved = 2 + mrows + spin + tsearch + picker;
+  size_t budget = rows > reserved ? rows - reserved : 1;
+  if (budget > 12)
+    budget = 12;
+  size_t first = input.cursor_row >= budget ? input.cursor_row - budget + 1 : 0;
+  size_t count = input.rows - first;
+  if (count > budget)
+    count = budget;
+  size_t live_rows = 0;
+  if (c->live_length) {
+    layout live = measure(c->live, c->live_length, c->live_length, cols, 0);
+    size_t need = 1 + count + search + mrows + spin + tsearch + picker;
+    size_t avail = rows > need ? rows - need : 0;
+    live_rows = avail > 6 ? 6 : avail;
+    if (live_rows > live.rows)
+      live_rows = live.rows;
+  }
+  return spin + search + tsearch + picker + live_rows + count + mrows;
+}
+/* Visual row of the wrapped transcript: byte range within tbuf. */
+typedef struct {
+  size_t off, len;
+} vrow;
+/* Wrap every transcript line at cols display cells (same rule as window():
+ * wrap before a grapheme that would reach the last column). */
+static vrow *wrap_transcript(pangu_tui_chat *c, unsigned cols, size_t *count) {
+  size_t cap = 128, n = 0;
+  vrow *v = malloc(cap * sizeof *v);
+  if (!v)
+    return NULL;
+  size_t pos = 0;
+  while (pos <= c->tlen) {
+    size_t e = pos;
+    while (e < c->tlen && c->tbuf[e] != '\n')
+      e++;
+    /* Wrap [pos, e). ANSI atoms occupy zero cells but stay in the byte
+     * range so draw_row can replay them. */
+    size_t rs = pos;
+    unsigned col = 0;
+    for (size_t p = pos; p < e;) {
+      size_t next = tnext(c, p);
+      if (next > e)
+        next = e;
+      if (t_ansi(c, p)) {
+        p = next;
+        continue;
+      }
+      unsigned w = pg_editor_width(c->tbuf + p, next - p);
+      if (col && col + w >= cols) {
+        if (n == cap) {
+          cap *= 2;
+          vrow *g = realloc(v, cap * sizeof *v);
+          if (!g) {
+            free(v);
+            return NULL;
+          }
+          v = g;
+        }
+        v[n].off = rs;
+        v[n].len = p - rs;
+        n++;
+        rs = p;
+        col = 0;
+      }
+      col += w;
+      p = next;
+    }
+    if (n == cap) {
+      cap *= 2;
+      vrow *g = realloc(v, cap * sizeof *v);
+      if (!g) {
+        free(v);
+        return NULL;
+      }
+      v = g;
+    }
+    v[n].off = rs;
+    v[n].len = e - rs;
+    n++;
+    if (e >= c->tlen)
+      break;
+    pos = e + 1;
+  }
+  *count = n;
+  return v;
+}
+/* Normalized selection rectangle: rows sel_r0..sel_r1, start col sel_c0 on
+ * the first row, end col sel_c1 on the last row. */
+static void sel_norm(pangu_tui_chat *c) {
+  if (c->sel_r1 < c->sel_r0 ||
+      (c->sel_r1 == c->sel_r0 && c->sel_c1 < c->sel_c0)) {
+    size_t tr = c->sel_r0, tc = c->sel_c0;
+    c->sel_r0 = c->sel_r1;
+    c->sel_c0 = c->sel_c1;
+    c->sel_r1 = tr;
+    c->sel_c1 = tc;
+  }
+}
+static int sel_cell(const pangu_tui_chat *c, size_t row, size_t col,
+                    size_t w) {
+  if (!c->sel_on || (c->sel_r0 == c->sel_r1 && c->sel_c0 == c->sel_c1))
+    return 0;
+  sel_norm((pangu_tui_chat *)c);
+  if (row < c->sel_r0 || row > c->sel_r1)
+    return 0;
+  size_t lo = row == c->sel_r0 ? c->sel_c0 : 0;
+  size_t hi = row == c->sel_r1 ? c->sel_c1 : (size_t)-1;
+  return col + w > lo && col < hi;
+}
+/* Draw one transcript visual row, reverse-videoing the selected search
+ * match or mouse selection when they overlap this row. */
+static void draw_row(pangu_tui_chat *c, size_t vrow, size_t off, size_t len,
+                     unsigned cols) {
+  size_t mend = 0, mstart = 0;
+  int has_sel = c->tsearch && c->tm_count && c->tq_len;
+  if (has_sel) {
+    mend = c->tm[c->tm_sel] + c->tq_len;
+    mstart = c->tm[c->tm_sel];
+    if (mend <= off || mstart >= off + len) {
+      has_sel = 0; /* selected match not on this row */
+    }
+  }
+  unsigned col = 0;
+  int rev = 0;
+  for (size_t p = off; p < off + len;) {
+    size_t next = tnext(c, p);
+    if (t_ansi(c, p)) {
+      raw(c, c->tbuf + p, next - p); /* replay trusted SGR verbatim */
+      p = next;
+      continue;
+    }
+    unsigned w = pg_editor_width(c->tbuf + p, next - p);
+    if (col + w > cols)
+      break;
+    int m = (has_sel && p < mend && next > mstart) ||
+            sel_cell(c, vrow, col, w);
+    if (m != rev) {
+      str(c, m ? "\x1b[7m" : "\x1b[0m");
+      rev = m;
+    }
+    span(c, c->tbuf + p, next - p);
+    col += w;
+    p = next;
+  }
+  if (rev)
+    str(c, "\x1b[0m");
+}
+/* Draw the transcript viewport: the last trows visual rows ending scroll
+ * rows above the bottom. */
+static void draw_transcript(pangu_tui_chat *c, unsigned cols, unsigned trows) {
+  if (!trows)
+    return;
+  size_t total = 0;
+  vrow *v = wrap_transcript(c, cols, &total);
+  if (!v) {
+    while (trows--)
+      str(c, "\r\n");
+    return;
+  }
+  size_t max_scroll = total > trows ? total - trows : 0;
+  if (c->scroll > max_scroll)
+    c->scroll = max_scroll;
+  size_t end = total > c->scroll ? total - c->scroll : 0;
+  size_t start = end > trows ? end - trows : 0;
+  c->view_start = start;
+  c->view_end = end;
+  for (size_t i = start; i < end; i++) {
+    if (c->scroll && i == start) {
+      str(c, "\x1b[2m--- scrolled (End returns) ---\x1b[0m");
+    } else {
+      draw_row(c, i, v[i].off, v[i].len, cols);
+    }
+    str(c, "\r\n");
+  }
+  for (size_t i = end - start; i < trows; i++)
+    str(c, "\r\n");
+  free(v);
+}
+/* Extract the normalized selection into a malloc'd string and copy it via
+ * OSC 52. Selection coordinates are visual rows + display cells. */
+static void sel_copy(pangu_tui_chat *c) {
+  sel_norm(c);
+  unsigned cols = pangu_tui_terminal_columns(c->terminal);
+  size_t total = 0;
+  vrow *v = wrap_transcript(c, cols, &total);
+  if (!v)
+    return;
+  size_t cap = 256, n = 0;
+  char *out = malloc(cap);
+  if (!out) {
+    free(v);
+    return;
+  }
+  for (size_t r = c->sel_r0; r <= c->sel_r1 && r < total; r++) {
+    if (n + cols + 2 > cap) {
+      while (n + cols + 2 > cap)
+        cap *= 2;
+      char *g = realloc(out, cap);
+      if (!g) {
+        free(out);
+        free(v);
+        return;
+      }
+      out = g;
+    }
+    size_t lo = r == c->sel_r0 ? c->sel_c0 : 0;
+    size_t hi = r == c->sel_r1 ? c->sel_c1 : cols;
+    unsigned col = 0;
+    for (size_t p = v[r].off; p < v[r].off + v[r].len;) {
+      size_t next = tnext(c, p);
+      if (t_ansi(c, p)) {
+        p = next; /* styling never enters the clipboard */
+        continue;
+      }
+      unsigned w = pg_editor_width(c->tbuf + p, next - p);
+      if (col >= lo && col + w <= hi) {
+        size_t bl = next - p;
+        if (n + bl + 1 > cap) {
+          while (n + bl + 1 > cap)
+            cap *= 2;
+          char *g = realloc(out, cap);
+          if (!g) {
+            free(out);
+            free(v);
+            return;
+          }
+          out = g;
+        }
+        memcpy(out + n, c->tbuf + p, bl);
+        n += bl;
+      }
+      col += w;
+      p = next;
+    }
+    if (r < c->sel_r1) {
+      out[n++] = '\n';
+      out[n] = 0;
+    } else
+      out[n] = 0;
+  }
+  free(v);
+  if (n) {
+    osc52_write(c, out, n);
+    append(c, "Copied selection", 17);
+  }
+  free(out);
+}
+/* Word characters for double-click selection: alnum plus Pi's joiner set. */
+static int sel_wordch(unsigned char ch) {
+  return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+         (ch >= '0' && ch <= '9') || ch == '_' || ch == '/' || ch == '-' ||
+         ch == '+' || ch == '\\' || ch == '~' || ch == '.';
+}
+/* Double-click: expand the selection to the word under (vr, vc). */
+static void sel_word(pangu_tui_chat *c, size_t vr, size_t vc) {
+  unsigned cols = pangu_tui_terminal_columns(c->terminal);
+  size_t total = 0;
+  vrow *v = wrap_transcript(c, cols, &total);
+  if (!v || vr >= total)
+    return;
+  /* Collect grapheme cell spans on this row, then expand around vc. */
+  size_t cap = 64, ng = 0;
+  size_t *goff = malloc(cap * sizeof *goff), *glen = malloc(cap * sizeof *glen);
+  unsigned *gcol = malloc(cap * sizeof *gcol);
+  if (!goff || !glen || !gcol) {
+    free(goff);
+    free(glen);
+    free(gcol);
+    free(v);
+    return;
+  }
+  unsigned col = 0;
+  for (size_t p = v[vr].off; p < v[vr].off + v[vr].len;) {
+    size_t next = tnext(c, p);
+    if (t_ansi(c, p)) {
+      p = next;
+      continue;
+    }
+    unsigned w = pg_editor_width(c->tbuf + p, next - p);
+    if (col + w > cols)
+      break;
+    if (ng == cap) {
+      cap *= 2;
+      goff = realloc(goff, cap * sizeof *goff);
+      glen = realloc(glen, cap * sizeof *glen);
+      gcol = realloc(gcol, cap * sizeof *gcol);
+      if (!goff || !glen || !gcol)
+        break;
+    }
+    goff[ng] = p;
+    glen[ng] = next - p;
+    gcol[ng] = col;
+    ng++;
+    col += w;
+    p = next;
+  }
+  /* Find grapheme index covering cell vc. */
+  size_t hit = ng;
+  for (size_t i = 0; i < ng; i++)
+    if (vc >= gcol[i] && vc < gcol[i] + pg_editor_width(c->tbuf + goff[i], glen[i])) {
+      hit = i;
+      break;
+    }
+  if (hit < ng && goff[hit] < v[vr].off + v[vr].len &&
+      !sel_wordch((unsigned char)c->tbuf[goff[hit]]))
+    hit = ng; /* clicked non-word: no word selection */
+  if (hit < ng) {
+    size_t a = hit, b = hit;
+    while (a && sel_wordch((unsigned char)c->tbuf[goff[a - 1]]))
+      a--;
+    while (b + 1 < ng && sel_wordch((unsigned char)c->tbuf[goff[b + 1]]))
+      b++;
+    c->sel_on = 1;
+    c->sel_r0 = c->sel_r1 = vr;
+    c->sel_c0 = gcol[a];
+    c->sel_c1 = gcol[b] + pg_editor_width(c->tbuf + goff[b], glen[b]);
+  }
+  free(goff);
+  free(glen);
+  free(gcol);
+  free(v);
+}
+/* ASCII case-insensitive substring search over tbuf. */
+static int ts_match_at(const char *h, size_t hn, const char *n, size_t nn,
+                       size_t i) {
+  if (i + nn > hn)
+    return 0;
+  for (size_t j = 0; j < nn; j++) {
+    unsigned char a = (unsigned char)h[i + j], b = (unsigned char)n[j];
+    if (a >= 'A' && a <= 'Z')
+      a += 32;
+    if (b >= 'A' && b <= 'Z')
+      b += 32;
+    if (a != b)
+      return 0;
+  }
+  return 1;
+}
+static void ts_recalc(pangu_tui_chat *c) {
+  c->t_dirty = 1; /* match set changed: repaint highlights */
+  c->tm_count = 0;
+  c->tm_sel = 0;
+  if (!c->tq_len)
+    return;
+  for (size_t i = 0; i + c->tq_len <= c->tlen; i++) {
+    if (t_in_ansi(c, i) || !ts_match_at(c->tbuf, c->tlen, c->tq, c->tq_len, i))
+      continue;
+    if (c->tm_count == c->tm_cap) {
+      size_t cap = c->tm_cap ? c->tm_cap * 2 : 32;
+      size_t *g = realloc(c->tm, cap * sizeof *g);
+      if (!g)
+        return;
+      c->tm = g;
+      c->tm_cap = cap;
+    }
+    c->tm[c->tm_count++] = i;
+    i += c->tq_len - 1;
+  }
+}
+/* Scroll so the selected match's visual row is centered in the viewport. */
+static void ts_jump(pangu_tui_chat *c) {
+  if (!c->tm_count)
+    return;
+  size_t target = c->tm[c->tm_sel];
+  unsigned cols = pangu_tui_terminal_columns(c->terminal),
+           rows = pangu_tui_terminal_rows(c->terminal);
+  size_t qn, en;
+  const char *qs = pg_editor_search_query(c->editor, &qn, NULL);
+  const char *es = pg_editor_text(c->editor, &en);
+  size_t brows = bottom_rows(c, es, en, pg_editor_cursor(c->editor), cols,
+                           rows, qs ? qs : "");
+  unsigned trows = rows > brows ? (unsigned)(rows - brows) : 1;
+  size_t total = 0;
+  vrow *v = wrap_transcript(c, cols, &total);
+  if (!v)
+    return;
+  /* Find the visual row containing the match offset. */
+  size_t row = 0;
+  for (size_t i = 0; i < total; i++) {
+    if (v[i].off <= target && target < v[i].off + v[i].len + 1) {
+      row = i;
+      break;
+    }
+    row = i;
+  }
+  free(v);
+  size_t max_scroll = total > trows ? total - trows : 0;
+  size_t want = total > row + trows / 2 ? total - row - trows / 2 : 0;
+  c->scroll = want > max_scroll ? max_scroll : want;
+}
+/* Prompt boundaries: user messages are recorded with the view layer's
+ * "You: " role prefix at the start of a transcript line. */
+#define PROMPT_PREFIX "You: "
+static int at_prompt(const pangu_tui_chat *c, size_t pos) {
+  return pos == 0 || c->tbuf[pos - 1] == '\n';
+}
+/* Jump the viewport to the prompt before/after the current top line.
+ * direction: -1 previous, +1 next. Returns 1 when the scroll moved. */
+static int prompt_jump(pangu_tui_chat *c, int direction) {
+  size_t plen = sizeof(PROMPT_PREFIX) - 1;
+  /* Collect prompt offsets. */
+  size_t cap = 16, n = 0;
+  size_t *offs = malloc(cap * sizeof *offs);
+  if (!offs)
+    return 0;
+  for (size_t i = 0; i + plen <= c->tlen; i++) {
+    if (!at_prompt(c, i) || memcmp(c->tbuf + i, PROMPT_PREFIX, plen))
+      continue;
+    if (n == cap) {
+      cap *= 2;
+      size_t *g = realloc(offs, cap * sizeof *g);
+      if (!g) {
+        free(offs);
+        return 0;
+      }
+      offs = g;
+    }
+    offs[n++] = i;
+  }
+  if (!n) {
+    free(offs);
+    return 0;
+  }
+  /* Current viewport top visual row -> byte offset. */
+  unsigned cols = pangu_tui_terminal_columns(c->terminal),
+           rows = pangu_tui_terminal_rows(c->terminal);
+  size_t qn, en;
+  const char *qs = pg_editor_search_query(c->editor, &qn, NULL);
+  const char *es = pg_editor_text(c->editor, &en);
+  size_t brows = bottom_rows(c, es, en, pg_editor_cursor(c->editor), cols,
+                           rows, qs ? qs : "");
+  unsigned trows = rows > brows ? (unsigned)(rows - brows) : 1;
+  size_t total = 0;
+  vrow *v = wrap_transcript(c, cols, &total);
+  if (!v) {
+    free(offs);
+    return 0;
+  }
+  size_t end = total > c->scroll ? total - c->scroll : 0;
+  size_t top = end > trows ? end - trows : 0;
+  size_t top_off = top < total ? v[top].off : c->tlen;
+  free(v);
+  /* Find the prompt nearest the viewport top in the requested direction. */
+  size_t pick = (size_t)-1;
+  if (direction < 0) {
+    for (size_t i = 0; i < n; i++)
+      if (offs[i] < top_off)
+        pick = i;
+      else
+        break;
+    if (pick == (size_t)-1 && n)
+      pick = 0; /* already above the first prompt: stay */
+  } else {
+    for (size_t i = n; i-- > 0;)
+      if (offs[i] > top_off) {
+        pick = i;
+        break;
+      }
+    if (pick == (size_t)-1)
+      pick = n - 1;
+  }
+  size_t target = offs[pick];
+  /* Scroll so the prompt's visual row sits one row below the top. */
+  total = 0;
+  v = wrap_transcript(c, cols, &total);
+  if (!v) {
+    free(offs);
+    return 0;
+  }
+  size_t row = 0;
+  for (size_t i = 0; i < total; i++) {
+    if (v[i].off <= target && target < v[i].off + v[i].len + 1) {
+      row = i;
+      break;
+    }
+    row = i;
+  }
+  free(v);
+  free(offs);
+  size_t max_scroll = total > trows ? total - trows : 0;
+  /* Want the prompt row at viewport row 1 (leave room for context above). */
+  size_t want = total > row + 1 ? total - row - 1 : 0;
+  size_t ns = want > max_scroll ? max_scroll : want;
+  if (ns == c->scroll)
+    return 0;
+  c->scroll = ns;
+  return 1;
+}
+/* Feed one key event while the transcript search overlay is open.
+ * Returns 1 when consumed. */
+static int ts_feed(pangu_tui_chat *c, const uint8_t *d, size_t n) {
+  if (pangu_tui_matches_key(d, n, "escape")) {
+    c->tsearch = 0;
+    render(c);
+    return 1;
+  }
+  if (pangu_tui_matches_key(d, n, "enter") ||
+      pangu_tui_matches_key(d, n, "ctrl+g")) {
+    if (c->tm_count) {
+      c->tm_sel = (c->tm_sel + 1) % c->tm_count;
+      c->t_dirty = 1;
+      ts_jump(c);
+    }
+    render(c);
+    return 1;
+  }
+  if (pangu_tui_matches_key(d, n, "shift+enter") ||
+      pangu_tui_matches_key(d, n, "ctrl+shift+g")) {
+    if (c->tm_count) {
+      c->tm_sel = c->tm_sel ? c->tm_sel - 1 : c->tm_count - 1;
+      c->t_dirty = 1;
+      ts_jump(c);
+    }
+    render(c);
+    return 1;
+  }
+  if (pangu_tui_matches_key(d, n, "ctrl+u")) {
+    c->tq_len = 0;
+    if (c->tq)
+      c->tq[0] = 0;
+    ts_recalc(c);
+    render(c);
+    return 1;
+  }
+  if (pangu_tui_matches_key(d, n, "backspace")) {
+    if (c->tq_len) {
+      /* Trim one UTF-8 sequence: back over continuation bytes. */
+      size_t p = c->tq_len - 1;
+      while (p && ((unsigned char)c->tq[p] & 0xC0) == 0x80)
+        p--;
+      c->tq_len = p;
+      c->tq[c->tq_len] = 0;
+      ts_recalc(c);
+      render(c);
+    }
+    return 1;
+  }
+  /* Append printable UTF-8 to the query. */
+  for (size_t p = 0; p < n;) {
+    utf8proc_int32_t cp;
+    utf8proc_ssize_t k = utf8proc_iterate((const utf8proc_uint8_t *)d + p,
+                                          (utf8proc_ssize_t)(n - p), &cp);
+    if (k <= 0) {
+      p++;
+      continue;
+    }
+    if (cp >= 32 && !(cp >= 127 && cp < 160) && cp != 0x7F) {
+      if (c->tq_len + (size_t)k + 1 > c->tq_cap) {
+        size_t cap = c->tq_cap ? c->tq_cap * 2 : 64;
+        while (cap < c->tq_len + (size_t)k + 1)
+          cap *= 2;
+        char *g = realloc(c->tq, cap);
+        if (!g)
+          return 1;
+        c->tq = g;
+        c->tq_cap = cap;
+      }
+      memcpy(c->tq + c->tq_len, d + p, (size_t)k);
+      c->tq_len += (size_t)k;
+      c->tq[c->tq_len] = 0;
+    }
+    p += (size_t)k;
+  }
+  ts_recalc(c);
+  render(c);
+  return 1;
+}
 static void render(pangu_tui_chat *c) {
   if (!c->started)
     return;
-  erase(c);
   size_t n;
   const char *s = pg_editor_text(c->editor, &n);
   size_t cursor = pg_editor_cursor(c->editor);
@@ -148,6 +1030,44 @@ static void render(pangu_tui_chat *c) {
   size_t query_length;
   int matched;
   const char *query = pg_editor_search_query(c->editor, &query_length, &matched);
+  if (c->alt) {
+    /* Viewport repaint only when the transcript, scroll offset, size, or
+     * bottom-block boundary changed; otherwise jump straight to the bottom
+     * block and redraw it (spinner ticks stay cheap). */
+    size_t brows = bottom_rows(c, s, n, cursor, cols, rows, query);
+    unsigned trows = rows > brows ? (unsigned)(rows - brows) : 0;
+    int fresh = c->t_dirty || c->scroll != c->scroll_drawn ||
+                brows != c->brows_drawn || cols != c->alt_cols ||
+                rows != c->alt_rows || !c->alt_rows;
+    if (fresh) {
+      str(c, "\x1b[H\x1b[2J");
+      draw_transcript(c, cols, trows);
+    } else {
+      char b[32];
+      int k = snprintf(b, sizeof b, "\x1b[%u;1H", trows + 1);
+      if (k > 0)
+        raw(c, b, (size_t)k);
+    }
+    c->t_dirty = 0;
+    c->scroll_drawn = c->scroll;
+    c->brows_drawn = brows;
+    c->alt_cols = cols;
+    c->alt_rows = rows;
+    c->cursor_row = 0;
+    c->drawn_rows = 0;
+  } else {
+    erase(c);
+  }
+  /* Pi working indicator: braille spinner + hint while the agent runs. */
+  size_t spin_rows = c->busy ? 1 : 0;
+  if (spin_rows) {
+    static const char frames[] = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+    char b[64];
+    int k = snprintf(b, sizeof b, "\x1b[2m%c working (esc to interrupt)\x1b[0m",
+                     frames[c->spin % 10]);
+    span(c, b, (size_t)k);
+    str(c, "\r\n");
+  }
   size_t search_rows = query ? 1 : 0;
   if (query) {
     const char *prefix = matched || !query_length ? "Search: " : "No match: ";
@@ -173,8 +1093,42 @@ static void render(pangu_tui_chat *c) {
     free(display);
     str(c, "\r\n");
   }
+  if (c->tsearch) {
+    char b[96];
+    int k = c->tm_count
+                ? snprintf(b, sizeof b,
+                           "\x1b[2mTranscript search: %s (%zu/%zu)\x1b[0m",
+                           c->tq_len ? c->tq : "", c->tm_sel + 1,
+                           c->tm_count)
+                : snprintf(b, sizeof b,
+                           "\x1b[2mTranscript search: %s\x1b[0m",
+                           c->tq_len ? c->tq : "");
+    if (k > 0)
+      span(c, b, (size_t)k);
+    str(c, "\r\n");
+  }
+  /* Modal picker list above the input window. */
+  if (c->picker_on && c->pcount) {
+    size_t first = c->psel >= 8 ? c->psel - 7 : 0;
+    for (size_t i = first; i < c->pcount && i < first + 8; i++) {
+      if (i == c->psel)
+        str(c, "\x1b[7m");
+      str(c, i == c->psel ? "> " : "  ");
+      clip(c, c->pitems[i].text, c->pitems[i].length,
+           cols > 2 ? cols - 2 : 1);
+      if (i == c->psel)
+        str(c, "\x1b[0m");
+      str(c, "\r\n");
+    }
+  }
   layout input = measure(s, n, cursor, cols, 2);
-  size_t budget = rows - 2;
+  size_t mrows = menu_rows(c, rows);
+  size_t tsearch_rows = c->tsearch ? 1 : 0;
+  size_t picker_rows = c->picker_on && c->pcount
+                           ? (c->pcount > 8 ? 8 : c->pcount)
+                           : 0;
+  size_t reserved = 2 + mrows + spin_rows + tsearch_rows + picker_rows;
+  size_t budget = rows > reserved ? rows - reserved : 1;
   if (budget > 12)
     budget = 12;
   size_t first = input.cursor_row >= budget ? input.cursor_row - budget + 1 : 0;
@@ -184,7 +1138,10 @@ static void render(pangu_tui_chat *c) {
   size_t live_rows = 0;
   if (c->live_length) {
     layout live = measure(c->live, c->live_length, c->live_length, cols, 0);
-    live_rows = rows - 1 - count - search_rows;
+    size_t need = 1 + count + search_rows + mrows + spin_rows + tsearch_rows +
+                  picker_rows;
+    size_t avail = rows > need ? rows - need : 0;
+    live_rows = avail;
     if (live_rows > 6)
       live_rows = 6;
     if (live_rows > live.rows)
@@ -198,8 +1155,11 @@ static void render(pangu_tui_chat *c) {
          lo = anchor < cursor ? anchor : cursor,
          hi = anchor > cursor ? anchor : cursor;
   window(c, s, n, cols, 2, first, count, lo, hi, c->busy ? "+ " : "> ");
-  size_t cr = search_rows + live_rows + input.cursor_row - first,
-         total = search_rows + live_rows + count;
+  draw_menu(c, cols, rows);
+  size_t cr = spin_rows + search_rows + tsearch_rows + picker_rows +
+                  live_rows + input.cursor_row - first,
+         total = spin_rows + search_rows + tsearch_rows + picker_rows +
+                 live_rows + count + mrows;
   ansi_move(c, (unsigned)(total - 1 - cr), 'A');
   str(c, "\r");
   ansi_move(c, input.cursor_col, 'C');
@@ -209,7 +1169,15 @@ static void render(pangu_tui_chat *c) {
 static void append(pangu_tui_chat *c, const char *s, size_t n) {
   if (!c->started)
     return;
+  if (c->alt) {
+    /* Viewport mode: transcript only; render() repaints the screen. */
+    trec(c, s, n);
+    trec(c, "\n", 1);
+    render(c);
+    return;
+  }
   erase(c);
+  trec(c, s, n);
   /* Never interpret model/tool output as terminal instructions. */
   for (size_t p = 0; p < n;) {
     utf8proc_int32_t cp;
@@ -232,6 +1200,7 @@ static void append(pangu_tui_chat *c, const char *s, size_t n) {
   }
 
   str(c, "\r\n");
+  trec(c, "\n", 1);
   render(c);
 }
 static int queue(pangu_tui_chat *c, pg_tui_input_kind kind) {
@@ -243,18 +1212,36 @@ static int queue(pangu_tui_chat *c, pg_tui_input_kind kind) {
     c->quit = c->cancel = 1;
     return 1;
   }
+  if (n == 5 && !memcmp(s, "/copy", 5)) {
+    copy_clipboard(c);
+    pg_editor_set(c->editor, "", 0);
+    render(c);
+    return 1;
+  }
   if (n == 5 && !memcmp(s, "/help", 5)) {
-    append(c,
-           "Enter send/steer | Alt+Enter follow-up | Shift+Enter newline | "
-           "Ctrl+C cancel | Ctrl+D quit | Ctrl+Z undo | Alt+Z redo | Ctrl+P/N "
-           "history | Ctrl+R search | Tab complete",
-           sizeof("Enter send/steer | Alt+Enter follow-up | Shift+Enter "
-                  "newline | Ctrl+C cancel | Ctrl+D quit | Ctrl+Z undo | Alt+Z "
-                  "redo | Ctrl+P/N history | Ctrl+R search | Tab complete") -
-               1);
+    static const char help[] =
+        "Keys: Enter send/steer | Alt+Enter follow-up | Shift+Enter newline | "
+        "Ctrl+C cancel/close | Ctrl+D quit | Ctrl+Z undo | Alt+Z redo | "
+        "Ctrl+P/N history | Ctrl+R search history | Ctrl+Shift+F search "
+        "transcript | Tab complete | PgUp/PgDn scroll | Shift+PgUp/PgDn "
+        "half page | Home/End top/bottom | Ctrl+Home/End | Ctrl+Up/Down "
+        "prompt jump | mouse wheel scroll, drag select (copies), double-click "
+        "word | /copy clipboard\n"
+        "Commands: /tree /switch ID /branch ID /reset /handoff TEXT "
+        "/compact [keep] /usage /resources /reload /help /quit";
+    append(c, help, sizeof(help) - 1);
     pg_editor_set(c->editor, "", 0);
     return 1;
   }
+  if (!enqueue_locked(c, s, n, kind))
+    return 0;
+  pg_editor_set(c->editor, "", 0);
+  return 1;
+}
+/* Shared tail of queue()/inject: copy text into the input FIFO, record
+ * history and echo the submission to the transcript. */
+static int enqueue_locked(pangu_tui_chat *c, const char *s, size_t n,
+                          pg_tui_input_kind kind) {
   command *q = calloc(1, sizeof *q);
   if (!q)
     return 0;
@@ -278,7 +1265,6 @@ static int queue(pangu_tui_chat *c, pg_tui_input_kind kind) {
     c->head = q;
   c->tail = q;
   append(c, s, n);
-  pg_editor_set(c->editor, "", 0);
   return 1;
 }
 static void feed_locked(pangu_tui_chat *c, const uint8_t *d, size_t n,
@@ -288,12 +1274,226 @@ static void feed_locked(pangu_tui_chat *c, const uint8_t *d, size_t n,
     return;
   }
   erase(c);
+  /* Completion menu keys, Pi editor autocomplete mode: Up/Down wrap the
+   * selection, Tab applies, Enter applies and submits '/' commands,
+   * Escape/Ctrl+C only close the menu. All other input edits normally and
+   * re-requests suggestions on the next poll. */
+  if (c->menu && !paste) {
+    size_t mc = c->menu->count;
+    if (pangu_tui_matches_key(d, n, "up")) {
+      c->menu_sel = c->menu_sel ? c->menu_sel - 1 : mc - 1;
+      render(c);
+      return;
+    }
+    if (pangu_tui_matches_key(d, n, "down")) {
+      c->menu_sel = c->menu_sel + 1 == mc ? 0 : c->menu_sel + 1;
+      render(c);
+      return;
+    }
+    if (pangu_tui_matches_key(d, n, "tab")) {
+      menu_apply(c, 0, submission_busy);
+      return;
+    }
+    if (pangu_tui_matches_key(d, n, "enter") ||
+        pangu_tui_matches_key(d, n, "ctrl+m")) {
+      menu_apply(c, 1, submission_busy);
+      return;
+    }
+    if (pangu_tui_matches_key(d, n, "escape") ||
+        pangu_tui_matches_key(d, n, "ctrl+c")) {
+      menu_close(c);
+      render(c);
+      return;
+    }
+  }
+  /* Modal picker: consumes every key while open. */
+  if (c->picker_on && !paste) {
+    if (pangu_tui_matches_key(d, n, "up") ||
+        pangu_tui_matches_key(d, n, "k")) {
+      c->psel = c->psel ? c->psel - 1 : c->pcount - 1;
+      render(c);
+      return;
+    }
+    if (pangu_tui_matches_key(d, n, "down") ||
+        pangu_tui_matches_key(d, n, "j")) {
+      c->psel = c->psel + 1 == c->pcount ? 0 : c->psel + 1;
+      render(c);
+      return;
+    }
+    if (pangu_tui_matches_key(d, n, "enter") ||
+        pangu_tui_matches_key(d, n, "ctrl+m")) {
+      if (c->pcount) {
+        c->presult = c->pitems[c->psel].value;
+        c->presult_set = 1;
+      }
+      picker_close(c);
+      render(c);
+      return;
+    }
+    if (pangu_tui_matches_key(d, n, "escape") ||
+        pangu_tui_matches_key(d, n, "ctrl+c")) {
+      picker_close(c);
+      render(c);
+      return;
+    }
+    return; /* all other keys consumed by the modal */
+  }
+  /* Transcript search overlay (Pi ctrl+shift+f): captures all keys while
+   * open; ctrl+shift+f toggles it closed too. */
+  if (c->alt && !paste && c->tsearch) {
+    if (pangu_tui_matches_key(d, n, "ctrl+shift+f")) {
+      c->tsearch = 0;
+      render(c);
+      return;
+    }
+    ts_feed(c, d, n);
+    return;
+  }
+  if (c->alt && !paste && pangu_tui_matches_key(d, n, "ctrl+shift+f")) {
+    c->tsearch = 1;
+    c->tm_count = 0;
+    c->tm_sel = 0;
+    ts_recalc(c);
+    render(c);
+    return;
+  }
+  /* SGR mouse (alt-screen): wheel scrolls the transcript viewport. Other
+   * button/motion events are consumed so they never reach the editor. */
+  if (c->alt && !paste && n > 6 && d[0] == 0x1b && d[1] == '[' && d[2] == '<') {
+    size_t p = 3, cb = 0, cx = 0, cy = 0;
+    int field = 0;
+    for (; p < n && d[p] != 'M' && d[p] != 'm'; p++) {
+      unsigned char ch = d[p];
+      if (ch >= '0' && ch <= '9') {
+        unsigned v = ch - '0';
+        if (field == 0) cb = cb * 10 + v;
+        else if (field == 1) cx = cx * 10 + v;
+        else cy = cy * 10 + v;
+      } else if (ch == ';')
+        field++;
+      else
+        break;
+    }
+    if (p < n && (d[p] == 'M' || d[p] == 'm') && field == 2) {
+      int press = d[p] == 'M', release = d[p] == 'm';
+      int btn = (int)(cb & 3), motion = (cb & 32) != 0;
+      /* Wheel up/down are button codes 64/65; motion adds 32, SGR press
+       * ends with 'M' and release with 'm'. */
+      if ((cb & 0x43) == 64 || (cb & 0x43) == 65) {
+        int down = (cb & 1);
+        size_t step = pangu_tui_terminal_rows(c->terminal) / 3;
+        if (!step)
+          step = 1;
+        if (down)
+          c->scroll = c->scroll > step ? c->scroll - step : 0;
+        else
+          c->scroll += step;
+        render(c);
+        return;
+      }
+      /* Left-button drag selects transcript text (Pi alt-screen selection). */
+      if (btn == 0) {
+        unsigned cols = pangu_tui_terminal_columns(c->terminal);
+        size_t qn, en;
+        const char *qs = pg_editor_search_query(c->editor, &qn, NULL);
+        const char *es = pg_editor_text(c->editor, &en);
+        size_t brows = bottom_rows(c, es, en, pg_editor_cursor(c->editor),
+                                 cols, pangu_tui_terminal_rows(c->terminal),
+                                 qs ? qs : "");
+        unsigned trows = pangu_tui_terminal_rows(c->terminal) > brows
+                             ? (unsigned)(pangu_tui_terminal_rows(c->terminal) - brows)
+                             : 0;
+        /* cy is 1-based; transcript occupies screen rows 0..trows-1. */
+        if (cy >= 1 && cy <= trows && cx >= 1 && cx <= cols &&
+            cy - 1 < c->view_end - c->view_start) {
+          size_t vr = c->view_start + (cy - 1);
+          size_t vc = cx - 1;
+          uint64_t now = uv_hrtime();
+          int dbl = c->click_at && now - c->click_at < 500000000 &&
+                    vr == c->click_r && vc == c->click_c;
+          c->click_at = now;
+          c->click_r = vr;
+          c->click_c = vc;
+          if (press && !motion && dbl) {
+            sel_word(c, vr, vc);
+          } else if (press && !motion) {
+            c->sel_on = 1;
+            c->sel_r0 = c->sel_r1 = vr;
+            c->sel_c0 = c->sel_c1 = vc;
+          } else if (motion && c->sel_on) {
+            c->sel_r1 = vr;
+            c->sel_c1 = vc;
+          } else if (release && c->sel_on) {
+            c->sel_r1 = vr;
+            c->sel_c1 = vc;
+            sel_copy(c);
+            c->sel_on = 0;
+          } else
+            return;
+          render(c);
+        } else if (release)
+          c->sel_on = 0;
+        return;
+      }
+      return;
+    }
+  }
+  /* Alt-screen viewport scrolling: PgUp/PgDn page, Home/End jump. */
+  if (c->alt && !paste) {
+    unsigned rows = pangu_tui_terminal_rows(c->terminal);
+    size_t page = rows > 4 ? rows - 4 : 1;
+    int half = pangu_tui_matches_key(d, n, "shift+pageup") ||
+               pangu_tui_matches_key(d, n, "shift+pagedown");
+    size_t step = half ? (page + 1) / 2 : page;
+    if (pangu_tui_matches_key(d, n, "pageup") ||
+        pangu_tui_matches_key(d, n, "shift+pageup")) {
+      c->scroll += step;
+      render(c);
+      return;
+    }
+    if (pangu_tui_matches_key(d, n, "pagedown") ||
+        pangu_tui_matches_key(d, n, "shift+pagedown")) {
+      c->scroll = c->scroll > step ? c->scroll - step : 0;
+      render(c);
+      return;
+    }
+    if (pangu_tui_matches_key(d, n, "home")) {
+      c->scroll = (size_t)-1; /* clamped to max in draw_transcript */
+      render(c);
+      return;
+    }
+    if (pangu_tui_matches_key(d, n, "end") ||
+        pangu_tui_matches_key(d, n, "ctrl+end")) {
+      c->scroll = 0;
+      render(c);
+      return;
+    }
+    if (pangu_tui_matches_key(d, n, "ctrl+up") ||
+        pangu_tui_matches_key(d, n, "ctrl+shift+up")) {
+      if (prompt_jump(c, -1))
+        render(c);
+      return;
+    }
+    if (pangu_tui_matches_key(d, n, "ctrl+down") ||
+        pangu_tui_matches_key(d, n, "ctrl+shift+down")) {
+      if (prompt_jump(c, 1))
+        render(c);
+      return;
+    }
+    if (pangu_tui_matches_key(d, n, "ctrl+home")) {
+      c->scroll = (size_t)-1;
+      render(c);
+      return;
+    }
+  }
   pg_edit_action action;
-  if (paste)
+  if (paste) {
+    if (c->menu)
+      menu_close(c);
     action = pg_editor_insert(c->editor, (const char *)d, n) == PANGU_TUI_OK
                  ? PG_EDIT_CHANGED
                  : PG_EDIT_ERROR;
-  else if (!pg_editor_search_query(c->editor, NULL, NULL) &&
+  } else if (!pg_editor_search_query(c->editor, NULL, NULL) &&
            pangu_tui_matches_key(d, n, "alt+enter")) {
     action = queue(c, PG_TUI_FOLLOW_UP) ? PG_EDIT_CHANGED : PG_EDIT_ERROR;
   } else {
@@ -308,8 +1508,16 @@ static void feed_locked(pangu_tui_chat *c, const uint8_t *d, size_t n,
         c->quit = 1;
     } else if (action == PG_EDIT_EOF)
       c->quit = c->cancel = 1;
-    else if (action == PG_EDIT_COMPLETE)
+    else if (action == PG_EDIT_COMPLETE) {
       c->completion = 1;
+      c->completion_explicit = 1;
+    }
+  }
+  /* Pi updateAutocomplete: an edited draft refreshes the open menu on the
+   * next owner-thread poll. */
+  if (c->menu && action == PG_EDIT_CHANGED) {
+    c->completion = 1;
+    c->completion_explicit = 0;
   }
   if (action == PG_EDIT_ERROR)
     append(
@@ -326,6 +1534,8 @@ pangu_tui_status pangu_tui_chat_approval_open(pangu_tui_chat *c, uint64_t id) {
   if (!st && !c->approval_id) {
     c->approval_id = id;
     c->approval_choice = c->quit ? 3 : 0;
+    if (c->menu)
+      menu_close(c);
   }
   uv_mutex_unlock(&c->mutex);
   return st;
@@ -344,6 +1554,85 @@ void pangu_tui_chat_approval_close(pangu_tui_chat *c, uint64_t id) {
     c->approval_id = 0;
     c->approval_choice = 0;
   }
+  uv_mutex_unlock(&c->mutex);
+}
+/* Picker items own their text copies; open replaces any active picker. */
+static void picker_clear(pangu_tui_chat *c) {
+  for (size_t i = 0; i < c->pcount; i++)
+    free((char *)c->pitems[i].text); /* owned copy; API field is const */
+  free(c->pitems);
+  c->pitems = NULL;
+  c->pcount = c->psel = 0;
+  c->picker_on = 0;
+  /* presult survives close so the owner can take() the confirmed value. */
+}
+static void picker_close(pangu_tui_chat *c) {
+  picker_clear(c);
+}
+pangu_tui_status pangu_tui_chat_picker_open(pangu_tui_chat *c,
+                                            const pg_tui_picker_item *items,
+                                            size_t count) {
+  if (!c || (!items && count))
+    return PANGU_TUI_INVALID;
+  uv_mutex_lock(&c->mutex);
+  if (c->approval_id) {
+    uv_mutex_unlock(&c->mutex);
+    return PANGU_TUI_INVALID;
+  }
+  picker_clear(c);
+  c->presult_set = 0;
+  if (count) {
+    c->pitems = calloc(count, sizeof *c->pitems);
+    if (!c->pitems) {
+      uv_mutex_unlock(&c->mutex);
+      return PANGU_TUI_NOMEM;
+    }
+    for (size_t i = 0; i < count; i++) {
+      c->pitems[i].value = items[i].value;
+      c->pitems[i].length = items[i].length;
+      char *t = malloc(items[i].length + 1);
+      if (!t) {
+        c->pcount = i;
+        picker_clear(c);
+        uv_mutex_unlock(&c->mutex);
+        return PANGU_TUI_NOMEM;
+      }
+      memcpy(t, items[i].text, items[i].length);
+      t[items[i].length] = 0;
+      c->pitems[i].text = t;
+      c->pitems[i].length = items[i].length;
+    }
+    c->pcount = count;
+    c->psel = 0;
+    c->picker_on = 1;
+    if (c->menu)
+      menu_close(c);
+  }
+  if (c->picker_on)
+    render(c);
+  uv_mutex_unlock(&c->mutex);
+  return PANGU_TUI_OK;
+}
+int pangu_tui_chat_picker_active(const pangu_tui_chat *c) {
+  return c && c->picker_on;
+}
+int pangu_tui_chat_picker_take(pangu_tui_chat *c, uint64_t *value) {
+  if (!c || !value)
+    return 0;
+  uv_mutex_lock(&c->mutex);
+  int ok = c->presult_set;
+  if (ok) {
+    *value = c->presult;
+    c->presult_set = 0;
+  }
+  uv_mutex_unlock(&c->mutex);
+  return ok;
+}
+void pangu_tui_chat_picker_close(pangu_tui_chat *c) {
+  if (!c)
+    return;
+  uv_mutex_lock(&c->mutex);
+  picker_clear(c);
   uv_mutex_unlock(&c->mutex);
 }
 typedef struct {
@@ -445,6 +1734,17 @@ static void resize(void *ctx) {
   render(c);
   uv_mutex_unlock(&c->mutex);
 }
+void pg_tui_completion_result_free(pg_tui_completion_result *r) {
+  if (!r)
+    return;
+  for (size_t i = 0; i < r->count; i++) {
+    free(r->items[i].value);
+    free(r->items[i].label);
+    free(r->items[i].description);
+  }
+  free(r->items);
+  free(r);
+}
 pangu_tui_chat *pangu_tui_chat_create(void) {
   pangu_tui_chat *c = calloc(1, sizeof *c);
   if (!c)
@@ -484,6 +1784,12 @@ void pangu_tui_chat_destroy(pangu_tui_chat *c) {
     c->keys_head = next;
   }
   free(c->live);
+  free(c->clip);
+  free(c->tbuf);
+  free(c->tq);
+  free(c->tm);
+  picker_clear(c);
+  pg_tui_completion_result_free(c->menu);
   pg_editor_destroy(c->editor);
   uv_mutex_destroy(&c->mutex);
   free(c);
@@ -503,6 +1809,13 @@ pangu_tui_status pangu_tui_chat_start(pangu_tui_chat *c, pangu_tui_terminal *t,
     c->terminal = NULL;
     return st;
   }
+  /* Alternate-screen viewport is the default (Pi tui-alt-screen);
+   * PANGU_TUI_ALT_SCREEN=0/false/no opts out to main-screen mode. */
+  const char *alt = getenv("PANGU_TUI_ALT_SCREEN");
+  c->alt = !(alt && (alt[0] == '0' || !strcmp(alt, "false") ||
+                     !strcmp(alt, "no") || !strcmp(alt, "off")));
+  if (c->alt)
+    pangu_tui_terminal_set_alt_screen(t, 1);
   pangu_tui_chat_append(c, "PanGu | /help shortcuts | /quit exit",
                         sizeof("PanGu | /help shortcuts | /quit exit") - 1);
   return st;
@@ -515,7 +1828,9 @@ void pangu_tui_chat_stop(pangu_tui_chat *c) {
   uv_mutex_lock(&c->mutex);
   c->started = 0;
   c->quit = 1;
+  c->alt = 0;
   if (c->approval_id) c->approval_choice = 3;
+  if (c->menu) menu_close(c);
   c->terminal = NULL;
   c->submit = NULL;
   c->complete = NULL;
@@ -580,6 +1895,20 @@ int pangu_tui_chat_take_input(pangu_tui_chat *c, pg_tui_input *out) {
   uv_mutex_unlock(&c->mutex);
   return q != NULL;
 }
+pangu_tui_status pangu_tui_chat_inject(pangu_tui_chat *c, const char *s,
+                                       size_t n) {
+  if (!c || (!s && n))
+    return PANGU_TUI_INVALID;
+  uv_mutex_lock(&c->mutex);
+  if (!c->started || c->approval_id || c->picker_on) {
+    uv_mutex_unlock(&c->mutex);
+    return PANGU_TUI_INVALID;
+  }
+  pangu_tui_status st =
+      enqueue_locked(c, s, n, PG_TUI_PROMPT) ? PANGU_TUI_OK : PANGU_TUI_NOMEM;
+  uv_mutex_unlock(&c->mutex);
+  return st;
+}
 void pangu_tui_chat_completion(pangu_tui_chat *c, pg_tui_complete_fn fn,
                                void *ctx) {
   if (!c)
@@ -598,7 +1927,7 @@ void pangu_tui_chat_poll(pangu_tui_chat *c) {
     return;
   }
   for (;;) {
-    int pending = c->completion;
+    int pending = c->completion, explicit_tab = c->completion_explicit;
     pg_tui_complete_fn fn = c->complete;
     void *ctx = c->complete_ctx;
     size_t n;
@@ -606,13 +1935,15 @@ void pangu_tui_chat_poll(pangu_tui_chat *c) {
     size_t cur = pg_editor_cursor(c->editor), a = cur;
     while (a && s[a - 1] != ' ' && s[a - 1] != '\n')
       a--;
+    size_t tlen = cur - a;
     char *token = NULL, *before = NULL;
-    if (pending && fn) {
-      token = malloc(cur - a + 1);
+    unsigned gen = c->menu_gen;
+    if (pending && fn && !pg_editor_search_query(c->editor, NULL, NULL)) {
+      token = malloc(tlen + 1);
       before = malloc(n + 1);
       if (token && before) {
-        memcpy(token, s + a, cur - a);
-        token[cur - a] = 0;
+        memcpy(token, s + a, tlen);
+        token[tlen] = 0;
         memcpy(before, s, n + 1);
       } else {
         free(token);
@@ -623,28 +1954,66 @@ void pangu_tui_chat_poll(pangu_tui_chat *c) {
       }
     }
     uv_mutex_unlock(&c->mutex);
-    if (token) {
-      size_t len = 0;
-      char *replacement = fn(ctx, token, cur - a, &len);
-      uv_mutex_lock(&c->mutex);
-      size_t now;
-      const char *text = pg_editor_text(c->editor, &now);
-      if (replacement && now == n && pg_editor_cursor(c->editor) == cur &&
-          !memcmp(before, text, n)) {
-        erase(c);
-        if (pg_editor_complete(c->editor, replacement, len) != PANGU_TUI_OK) {
+    pg_tui_completion_result *result = NULL;
+    if (token)
+      result = fn(ctx, token, tlen);
+    uv_mutex_lock(&c->mutex);
+    size_t now;
+    const char *text = pg_editor_text(c->editor, &now);
+    int fresh = token && before && now == n &&
+                pg_editor_cursor(c->editor) == cur &&
+                !memcmp(before, text, n) && gen == c->menu_gen;
+    int consumed = 0;
+    if (result && fresh) {
+      int slash = tlen && token[0] == '/';
+      if (result->count == 1 && explicit_tab && !slash) {
+        /* Pi force+explicitTab single item: apply without a menu. */
+        pg_tui_completion_item *it = &result->items[0];
+        size_t vlen = it->value ? strlen(it->value) : 0;
+        if (vlen &&
+            pg_editor_complete(c->editor, it->value, vlen) != PANGU_TUI_OK) {
           append(c, "Completion rejected", 19);
           c->quit = c->cancel = 1;
         }
-        render(c);
+      } else if (result->count) {
+        /* Pi getBestAutocompleteMatchIndex: exact value match wins, else
+         * first value with the typed prefix, else the first item. */
+        size_t sel = 0;
+        int found = 0;
+        for (size_t i = 0; i < result->count; i++) {
+          const char *v = result->items[i].value;
+          size_t vn = v ? strlen(v) : 0;
+          if (vn == tlen && !memcmp(v, token, tlen)) {
+            sel = i;
+            found = 1;
+            break;
+          }
+          if (!found && vn >= tlen && !memcmp(v, token, tlen)) {
+            sel = i;
+            found = 1;
+          }
+        }
+        menu_close(c);
+        c->menu = result;
+        result = NULL;
+        consumed = 1;
+        c->menu_sel = sel;
       }
-      uv_mutex_unlock(&c->mutex);
-      free(replacement);
-      free(token);
-      free(before);
     }
+    pg_tui_completion_result_free(result);
+    if (fresh && token && !consumed) {
+      /* No suggestions: Pi cancels the open menu. */
+      if (c->menu)
+        menu_close(c);
+      else if (explicit_tab && !c->menu)
+        render(c);
+    }
+    uv_mutex_unlock(&c->mutex);
+    free(token);
+    free(before);
     uv_mutex_lock(&c->mutex);
     c->completion = 0;
+    c->completion_explicit = 0;
     /* Replay only up to the next Tab; each callback observes exactly the
      * editor state at that key, even when an entire line arrived in one read.
      */
@@ -660,6 +2029,19 @@ void pangu_tui_chat_poll(pangu_tui_chat *c) {
       break;
   }
   int can_submit = c->submit && !c->busy && !c->quit;
+  /* Animate the working spinner while the agent runs; ~8fps is enough and
+   * keeps redraws off the streaming hot path. */
+  int tick = 0;
+  if (c->busy && c->started) {
+    uint64_t now = uv_hrtime();
+    if (now - c->spin_at > 120000000) {
+      c->spin_at = now;
+      c->spin++;
+      tick = 1;
+    }
+  }
+  if (tick)
+    render(c);
   uv_mutex_unlock(&c->mutex);
   if (can_submit) {
     pg_tui_input cmd;
@@ -677,6 +2059,164 @@ pangu_tui_status pangu_tui_chat_run(pangu_tui_chat *c) {
     uv_sleep(10);
   }
   return pangu_tui_terminal_result(c->terminal);
+}
+/* Style runs from the markdown parser become trusted ANSI; text spans are
+ * sanitized like append(). */
+typedef struct {
+  pangu_tui_chat *c;
+  int styled;
+} md_sink;
+/* Trusted bytes appended verbatim to the transcript (only TUI-generated
+ * SGR sequences; never model text). */
+static void traw(pangu_tui_chat *c, const char *s, size_t n) {
+  c->t_dirty = 1;
+  tput(c, s, n);
+}
+static void md_span(void *ctx, const char *s, size_t n, unsigned style) {
+  md_sink *k = ctx;
+  pangu_tui_chat *c = k->c;
+  /* Record the same SGR stream into the transcript so the alt-screen
+   * viewport keeps markdown styling. */
+  if (!k->styled) {
+    if (!c->alt)
+      str(c, "\x1b[0m");
+    traw(c, "\x1b[0m", 4);
+    k->styled = 1;
+  }
+  if (style) {
+    char b[32];
+    int len = 0;
+    b[len++] = '\x1b';
+    b[len++] = '[';
+    if (style & PG_MD_BOLD)
+      b[len++] = '1';
+    if (style & PG_MD_DIM) {
+      if (len > 2)
+        b[len++] = ';';
+      b[len++] = '2';
+    }
+    if (style & PG_MD_ITALIC) {
+      if (len > 2)
+        b[len++] = ';';
+      b[len++] = '3';
+    }
+    if (style & PG_MD_STRIKE) {
+      if (len > 2)
+        b[len++] = ';';
+      b[len++] = '9';
+    }
+    if (style & PG_MD_CODE) {
+      if (len > 2)
+        b[len++] = ';';
+      b[len++] = '3';
+      b[len++] = '6';
+      b[len++] = 'm';
+      b[len] = 0;
+      if (!c->alt)
+        str(c, b);
+      traw(c, b, (size_t)len);
+      k->styled = 0;
+      if (!c->alt)
+        span(c, s, n);
+      trec(c, s, n);
+      if (!c->alt)
+        str(c, "\x1b[0m");
+      traw(c, "\x1b[0m", 4);
+      k->styled = 1;
+      return;
+    }
+    b[len++] = 'm';
+    b[len] = 0;
+    if (!c->alt)
+      str(c, b);
+    traw(c, b, (size_t)len);
+    k->styled = 0;
+  }
+  if (!c->alt)
+    span(c, s, n);
+  trec(c, s, n);
+}
+pangu_tui_status pangu_tui_chat_append_markdown(pangu_tui_chat *c,
+                                              const char *s, size_t n) {
+  if (!c || (!s && n))
+    return PANGU_TUI_INVALID;
+  if (n == (size_t)-1)
+    return PANGU_TUI_INVALID;
+  uv_mutex_lock(&c->mutex);
+  if (!c->started) {
+    uv_mutex_unlock(&c->mutex);
+    return PANGU_TUI_INVALID;
+  }
+  if (c->alt) {
+    /* Viewport mode: transcript only; render() repaints the screen. */
+    md_sink k = {c, 1};
+    pg_tui_markdown(s, n, md_span, &k);
+    traw(c, "\x1b[0m", 4); /* reset so styles never leak past the block */
+    trec(c, "\n", 1);
+    render(c);
+    uv_mutex_unlock(&c->mutex);
+    return PANGU_TUI_OK;
+  }
+  erase(c);
+  str(c, "\x1b[0m");
+  md_sink k = {c, 1};
+  pg_tui_markdown(s, n, md_span, &k);
+  str(c, "\x1b[0m");
+  str(c, "\r\n");
+  trec(c, "\n", 1);
+  render(c);
+  uv_mutex_unlock(&c->mutex);
+  return PANGU_TUI_OK;
+}
+void pangu_tui_chat_set_clipboard(pangu_tui_chat *c, const char *s, size_t n) {
+  if (!c)
+    return;
+  uv_mutex_lock(&c->mutex);
+  char *p = malloc(n + 1);
+  if (p) {
+    memcpy(p, s, n);
+    p[n] = 0;
+    free(c->clip);
+    c->clip = p;
+    c->clip_len = n;
+  }
+  uv_mutex_unlock(&c->mutex);
+}
+/* OSC 52 clipboard write: only our own base64 payload is emitted, never
+ * raw user bytes. */
+static void osc52_write(pangu_tui_chat *c, const char *data, size_t len) {
+  static const char t[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  if (!len)
+    return;
+  size_t cap = len / 3 * 4 + 16;
+  char *seq = malloc(cap);
+  if (!seq)
+    return;
+  size_t o = 0;
+  memcpy(seq + o, "\x1b]52;c;", 7);
+  o += 7;
+  const unsigned char *d = (const unsigned char *)data;
+  for (size_t i = 0; i < len; i += 3) {
+    unsigned v = (unsigned)d[i] << 16 |
+                 (i + 1 < len ? (unsigned)d[i + 1] << 8 : 0) |
+                 (i + 2 < len ? d[i + 2] : 0);
+    seq[o++] = t[(v >> 18) & 63];
+    seq[o++] = t[(v >> 12) & 63];
+    seq[o++] = i + 1 < len ? t[(v >> 6) & 63] : '=';
+    seq[o++] = i + 2 < len ? t[v & 63] : '=';
+  }
+  seq[o++] = '\x07';
+  pangu_tui_terminal_write(c->terminal, (const uint8_t *)seq, o);
+  free(seq);
+}
+static void copy_clipboard(pangu_tui_chat *c) {
+  if (!c->clip_len) {
+    append(c, "Nothing to copy", 15);
+    return;
+  }
+  osc52_write(c, c->clip, c->clip_len);
+  append(c, "Copied to clipboard", 19);
 }
 void pangu_tui_chat_append(pangu_tui_chat *c, const char *s, size_t n) {
   if (!c || (!s && n))
@@ -729,6 +2269,10 @@ void pangu_tui_chat_clear(pangu_tui_chat *c) {
   free(c->live);
   c->live = NULL;
   c->live_length = 0;
+  c->tlen = 0;
+  if (c->tbuf)
+    c->tbuf[0] = 0;
+  c->t_dirty = 1;
   str(c, "\x1b[3J\x1b[2J\x1b[H");
   render(c);
   uv_mutex_unlock(&c->mutex);

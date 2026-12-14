@@ -51,6 +51,11 @@ size_t pangu_tui_terminal_exit_sequence(const pangu_tui_terminal *terminal, char
 uint32_t pangu_tui_terminal_escape_timeout_ms(void);
 
 int pangu_tui_terminal_kitty_active(const pangu_tui_terminal *terminal);
+/* Alternate-screen viewport mode (Pi tui-alt-screen): swaps to the private
+ * screen, disables autowrap, and enables SGR mouse reporting while active.
+ * stop() always restores the main screen and disables mouse. */
+void pangu_tui_terminal_set_alt_screen(pangu_tui_terminal *terminal, int on);
+int pangu_tui_terminal_alt_screen_active(const pangu_tui_terminal *terminal);
 unsigned pangu_tui_terminal_columns(const pangu_tui_terminal *terminal);
 unsigned pangu_tui_terminal_rows(const pangu_tui_terminal *terminal);
 

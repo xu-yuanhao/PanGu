@@ -6,6 +6,8 @@ set(PANGU_TUI_SOURCES
   src/tui/keys.c
   src/tui/buffer.c
   src/tui/completion.c
+  src/tui/markdown.c
+  src/tui/image.c
   src/tui/view.c
   src/tui/editor.c
   src/tui/chat.c
@@ -93,6 +95,14 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME tui_editor COMMAND pangu_tui_editor_test)
   set_tests_properties(tui_editor PROPERTIES LABELS tui WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  add_executable(pangu_tui_markdown_test tests/tui/markdown.c)
+  target_link_libraries(pangu_tui_markdown_test PRIVATE PanGu::tui)
+  add_test(NAME tui_markdown COMMAND pangu_tui_markdown_test)
+  set_tests_properties(tui_markdown PROPERTIES LABELS tui)
+  add_executable(pangu_tui_image_test tests/tui/image.c)
+  target_link_libraries(pangu_tui_image_test PRIVATE PanGu::tui)
+  add_test(NAME tui_image COMMAND pangu_tui_image_test)
+  set_tests_properties(tui_image PROPERTIES LABELS tui)
   if(UNIX AND NOT CMAKE_CROSSCOMPILING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_executable(pangu_tui_history_test tests/tui/history.c)

@@ -52,6 +52,11 @@ int pangu_tui_chat_take_cancel(pangu_tui_chat *);
  */
 int pangu_tui_chat_take_input(pangu_tui_chat *, pg_tui_input *);
 void pangu_tui_input_release(pg_tui_input *);
+/* Queue a PROMPT input as if the user had typed and submitted text (e.g. a
+ * picker selection). The text is copied, echoed to the transcript and added
+ * to history like a normal submission. Fails while a modal (approval or
+ * picker) is open or before start. */
+pangu_tui_status pangu_tui_chat_inject(pangu_tui_chat *, const char *, size_t);
 /* Modal approval input. Owner opens a nonzero request ID after durable asked;
  * display is rendered by the caller using append (untrusted fields are escaped).
  * While modal, reader consumes all keys/pastes without editing/history/submit.
@@ -67,6 +72,22 @@ void pangu_tui_input_release(pg_tui_input *);
 pangu_tui_status pangu_tui_chat_approval_open(pangu_tui_chat *, uint64_t);
 int pangu_tui_chat_approval_choice(pangu_tui_chat *, uint64_t);
 void pangu_tui_chat_approval_close(pangu_tui_chat *, uint64_t);
+/* Modal picker (e.g. session tree selection). Owner opens with borrowed
+ * items; the chat copies them. While open, all keys are consumed: Up/Down
+ * (or j/k) move, Enter latches the selected value, Escape/Ctrl+C closes
+ * without a result. take returns 1 once per confirmed selection and clears
+ * it; the owner must then act and may close. Safe across threads. */
+typedef struct {
+  uint64_t value;
+  const char *text;
+  size_t length;
+} pg_tui_picker_item;
+pangu_tui_status pangu_tui_chat_picker_open(pangu_tui_chat *,
+                                            const pg_tui_picker_item *,
+                                            size_t count);
+int pangu_tui_chat_picker_active(const pangu_tui_chat *);
+int pangu_tui_chat_picker_take(pangu_tui_chat *, uint64_t *value);
+void pangu_tui_chat_picker_close(pangu_tui_chat *);
 /* Explicit, trusted raw-input source: call sink oldest to newest with original
  * submitted USER text (not expanded prompts, assistant/tool output or pending
  * queues). Each slice is borrowed through sink return; sink copies and applies
@@ -90,6 +111,14 @@ void pangu_tui_chat_feed(pangu_tui_chat *, const uint8_t *, size_t, int paste);
 /* Append untrusted UTF-8 transcript; terminal controls are neutralized. Safe
  * across threads. No retention of input. This renders lines, not Markdown. */
 void pangu_tui_chat_append(pangu_tui_chat *, const char *, size_t);
+/* Records the latest assistant text for /copy (OSC 52). Presentation-only;
+ * the view layer calls this with the rendered message text. */
+void pangu_tui_chat_set_clipboard(pangu_tui_chat *, const char *, size_t);
+/* Append trusted assistant-authored Markdown (see markdown.h subset). Text
+ * spans are sanitized like append(); style runs become ANSI. Requires a
+ * started chat; returns INVALID before start or on bad input. */
+pangu_tui_status pangu_tui_chat_append_markdown(pangu_tui_chat *, const char *,
+                                              size_t);
 /* Owner-thread context navigation: clear terminal history/live preview, preserve
  * editor and queued input. Synchronized with reader; no borrowed data. */
 void pangu_tui_chat_clear(pangu_tui_chat *);
@@ -100,11 +129,32 @@ pangu_tui_status pangu_tui_chat_live(pangu_tui_chat *, const char *, size_t);
  * editing/paste/submission stays in a copied mailbox until poll applies the
  * completion, including input received during the callback. Cancel/EOF remain
  * immediate. Hosts must poll during provider waits before draining input.
- * Copies token before unlocking;
- * returned replacement is malloc-owned by provider and freed by UI. NULL means
- * no match. Callback lives through stop, may query plugin resources/path
- * capabilities. */
-typedef char *(*pg_tui_complete_fn)(void *, const char *, size_t, size_t *);
+ * Copies token before unlocking; the result is malloc-owned by the provider
+ * and freed by the UI through pg_tui_completion_result_free. NULL or an empty
+ * item list means no match. The callback lives through stop and may query
+ * plugin resources/path capabilities.
+ *
+ * token is the borrowed whitespace-delimited text before the cursor (not
+ * NUL-terminated). Each item.value replaces that whole token; label and
+ * description are display-only and their control characters are neutralized
+ * when rendered. A single non-'/' item is applied without opening the menu;
+ * '/' tokens always show the menu so Enter can submit the completed command.
+ * While the menu is open, Up/Down wrap the selection, Tab applies it, Enter
+ * applies it and submits '/' commands, and Escape/Ctrl+C only closes the
+ * menu. Any other key edits normally and re-requests on the next poll. */
+typedef struct {
+  char *value;       /* owned; full token replacement */
+  char *label;       /* owned or NULL; display text, defaults to value */
+  char *description; /* owned or NULL; single-line description */
+} pg_tui_completion_item;
+typedef struct {
+  pg_tui_completion_item *items; /* owned array of count entries */
+  size_t count;
+} pg_tui_completion_result;
+void pg_tui_completion_result_free(pg_tui_completion_result *);
+typedef pg_tui_completion_result *(*pg_tui_complete_fn)(void *,
+                                                      const char *token,
+                                                      size_t length);
 void pangu_tui_chat_completion(pangu_tui_chat *, pg_tui_complete_fn, void *);
 #ifdef __cplusplus
 }

@@ -118,3 +118,153 @@ failed:
   free(p.text);
   return NULL;
 }
+
+/* List provider for the chat completion menu. Catalog matches keep catalog
+ * order; filesystem candidates are sorted by value for deterministic menus. */
+typedef struct {
+  char **v;
+  size_t n, cap;
+} namelist;
+static int namelist_add(namelist *l, char *s) {
+  if (l->n == PANGU_TUI_COMPLETION_MAX)
+    return 1;
+  if (l->n == l->cap) {
+    size_t cap = l->cap ? l->cap * 2 : 16;
+    char **v = realloc(l->v, cap * sizeof *v);
+    if (!v)
+      return 0;
+    l->v = v;
+    l->cap = cap;
+  }
+  l->v[l->n++] = s;
+  return 1;
+}
+static int namecmp(const void *a, const void *b) {
+  const char *const *x = a, *const *y = b;
+  return strcmp(*x, *y);
+}
+static void namelist_free(namelist *l) {
+  for (size_t i = 0; i < l->n; i++)
+    free(l->v[i]);
+  free(l->v);
+}
+static pg_tui_completion_result *items_result(namelist *catalog,
+                                            namelist *paths) {
+  if (!catalog->n && !paths->n)
+    return NULL;
+  pg_tui_completion_result *r = calloc(1, sizeof *r);
+  if (!r)
+    return NULL;
+  r->count = catalog->n + paths->n;
+  r->items = calloc(r->count, sizeof *r->items);
+  if (!r->items) {
+    free(r);
+    return NULL;
+  }
+  size_t i = 0;
+  for (; i < catalog->n; i++)
+    r->items[i].value = catalog->v[i];
+  for (size_t j = 0; j < paths->n; j++, i++)
+    r->items[i].value = paths->v[j];
+  catalog->n = paths->n = 0; /* ownership moved */
+  free(catalog->v);
+  free(paths->v);
+  return r;
+}
+static char *name_dup(const char *s, size_t n) {
+  char *p = malloc(n + 1);
+  if (p) {
+    memcpy(p, s, n);
+    p[n] = 0;
+  }
+  return p;
+}
+pg_tui_completion_result *pg_tui_complete_items(void *ctx, const char *token,
+                                              size_t len) {
+  if ((!token && len) || !len || memchr(token, 0, len))
+    return NULL;
+  pg_tui_completion_catalog *cat = ctx;
+  namelist commands = {0}, paths = {0};
+  if (token[0] == '/' || token[0] == '@') {
+    static const char *defaults[] = {"/help", "/quit"};
+    for (size_t i = 0; i < 2; i++) {
+      size_t n = strlen(defaults[i]);
+      if (n >= len && !memcmp(defaults[i], token, len) &&
+          !namelist_add(&commands, name_dup(defaults[i], n)))
+        goto failed;
+    }
+    if (cat)
+      for (size_t i = 0; i < cat->count; i++) {
+        const char *s = cat->entries[i].text;
+        size_t n = cat->entries[i].length;
+        if (n >= len && !memcmp(s, token, len) &&
+            !namelist_add(&commands, name_dup(s, n)))
+          goto failed;
+      }
+    /* A leading slash can also be an absolute filesystem path. */
+    if (commands.n || token[0] == '@')
+      return items_result(&commands, &paths);
+  }
+  size_t slash = len;
+  while (slash && token[slash - 1] != '/')
+    slash--;
+  size_t cwd = cat && cat->cwd ? strlen(cat->cwd) : 0;
+  if (cwd > SIZE_MAX - slash - 3)
+    goto failed;
+  char *dir = malloc(cwd + slash + 3);
+  if (!dir)
+    goto failed;
+  size_t used = 0;
+  if (cwd && token[0] != '/') {
+    memcpy(dir, cat->cwd, cwd);
+    used = cwd;
+    dir[used++] = '/';
+  }
+  if (slash) {
+    memcpy(dir + used, token, slash);
+    used += slash;
+  } else {
+    dir[used++] = '.';
+  }
+  dir[used] = 0;
+  uv_fs_t req;
+  int rc = uv_fs_scandir(NULL, &req, dir, 0, NULL);
+  free(dir);
+  if (rc >= 0) {
+    /* The typed suffix after the last '/' must prefix-match the entry name. */
+    size_t partial = len - slash;
+    uv_dirent_t entry;
+    while (uv_fs_scandir_next(&req, &entry) == 0 &&
+           paths.n < PANGU_TUI_COMPLETION_MAX) {
+      size_t n = strlen(entry.name);
+      if (n < partial || memcmp(entry.name, token + slash, partial))
+        continue;
+      if (entry.name[0] == '.' && (slash == len || token[slash] != '.'))
+        continue;
+      if (slash > SIZE_MAX - n - 2)
+        break;
+      char *s = malloc(slash + n + 2);
+      if (!s)
+        break;
+      if (slash)
+        memcpy(s, token, slash);
+      memcpy(s + slash, entry.name, n);
+      n += slash;
+      if (entry.type == UV_DIRENT_DIR)
+        s[n++] = '/';
+      s[n] = 0;
+      if (!namelist_add(&paths, s))
+        break;
+    }
+  }
+  uv_fs_req_cleanup(&req);
+  qsort(paths.v, paths.n, sizeof *paths.v, namecmp);
+  pg_tui_completion_result *r = items_result(&commands, &paths);
+  namelist_free(&commands);
+  namelist_free(&paths);
+  return r;
+failed:
+  namelist_free(&commands);
+  namelist_free(&paths);
+  return NULL;
+}

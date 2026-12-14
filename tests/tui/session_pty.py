@@ -11,7 +11,8 @@ class Terminal:
         self.saved = termios.tcgetattr(self.slave)
         self.proc = subprocess.Popen([executable, str(path), mode, *extra], stdin=self.slave,
                                     stdout=self.slave, stderr=self.slave,
-                                    env={**os.environ, 'TERM':'xterm-256color'})
+                                    env={**os.environ, 'TERM':'xterm-256color',
+                                         'PANGU_TUI_ALT_SCREEN':'0'})
         self.output = bytearray()
         self.cursor = 0
     def send(self, s):

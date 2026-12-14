@@ -60,7 +60,8 @@ with tempfile.TemporaryDirectory() as d:
     t = Terminal(path, 'open', executable=exe)
     try:
         t.until(b'Current leaf: 5')
-        t.send(b'/tree\r'); t.until(b'* id=5 parent=4 compaction')
+        t.send(b'/tree\r'); t.until(b'5 compaction')
+        t.send(b'\x03')  # Ctrl+C closes the tree picker modal
         t.close()
     finally:
         t.dispose()

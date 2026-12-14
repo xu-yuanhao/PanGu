@@ -24,6 +24,11 @@
 #define MODIFY_OTHER_KEYS_OFF "\x1b[>4;0m"
 #define PASTE_ON "\x1b[?2004h"
 #define PASTE_OFF "\x1b[?2004l"
+/* Alternate screen + SGR mouse, matching Pi tui-alt-screen.ts sequences. */
+#define ALT_ON "\x1b[?1049h\x1b[?7l"
+#define ALT_OFF "\x1b[?7h\x1b[?1049l"
+#define MOUSE_ON "\x1b[?1000h\x1b[?1002h\x1b[?1004h\x1b[?1006h"
+#define MOUSE_OFF "\x1b[?1006l\x1b[?1004l\x1b[?1003l\x1b[?1002l\x1b[?1000l"
 #define KEYBOARD_RESPONSE_FRAGMENT_TIMEOUT_MS 150
 
 struct pangu_tui_terminal {
@@ -40,6 +45,7 @@ struct pangu_tui_terminal {
   int modes_saved;
   int kitty_pushed;
   atomic_int kitty_active;
+  int alt_active;
   int modify_other_keys_active;
   int pending_da;
   /* Reassembly of split Kitty negotiation replies. */
@@ -521,6 +527,11 @@ void pangu_tui_terminal_stop(pangu_tui_terminal *terminal) {
   if (g_terminal == terminal)
     g_terminal = NULL;
   write_all(STDOUT_FILENO, PASTE_OFF, strlen(PASTE_OFF));
+  if (terminal->alt_active) {
+    write_all(STDOUT_FILENO, MOUSE_OFF, sizeof(MOUSE_OFF) - 1);
+    write_all(STDOUT_FILENO, ALT_OFF, sizeof(ALT_OFF) - 1);
+    terminal->alt_active = 0;
+  }
   if (terminal->kitty_pushed || terminal->kitty_active) {
     write_all(STDOUT_FILENO, KITTY_POP, strlen(KITTY_POP));
   }
@@ -589,6 +600,21 @@ size_t pangu_tui_terminal_exit_sequence(const pangu_tui_terminal *terminal,
 
 int pangu_tui_terminal_kitty_active(const pangu_tui_terminal *terminal) {
   return terminal ? terminal->kitty_active : 0;
+}
+
+void pangu_tui_terminal_set_alt_screen(pangu_tui_terminal *terminal, int on) {
+  if (!terminal || terminal->alt_active == on)
+    return;
+  terminal->alt_active = on;
+  write_all(STDOUT_FILENO, on ? ALT_ON : ALT_OFF, on ? sizeof(ALT_ON) - 1 : sizeof(ALT_OFF) - 1);
+  if (on)
+    write_all(STDOUT_FILENO, MOUSE_ON, sizeof(MOUSE_ON) - 1);
+  else
+    write_all(STDOUT_FILENO, MOUSE_OFF, sizeof(MOUSE_OFF) - 1);
+}
+
+int pangu_tui_terminal_alt_screen_active(const pangu_tui_terminal *terminal) {
+  return terminal ? terminal->alt_active : 0;
 }
 
 unsigned pangu_tui_terminal_columns(const pangu_tui_terminal *terminal) {

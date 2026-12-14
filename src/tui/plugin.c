@@ -6,6 +6,7 @@
 #include <string.h>
 #include <pangu/services/model.h>
 #include <pangu/services/approval.h>
+#include <pangu/services/resources.h>
 #include <stdlib.h>
 #include <uv.h>
 /* Pi interactive-mode.ts getUserMessageText/renderInitialMessages,
@@ -63,6 +64,9 @@ typedef struct {
   uint64_t approval_id;
   pg_approval_provider *answer_provider;
   int answering, stopped;
+  /* Resource picker backing store: command strings indexed by picker value. */
+  char **pick_cmds;
+  size_t pick_count;
 } presentation;
 #define HAS(p, slot) ((p)->api->size >= offsetof(pg_session_service, slot) + sizeof((p)->api->slot) && (p)->api->slot)
 static int approval_capable(const presentation *p) {
@@ -133,6 +137,11 @@ static void stop(void *ctx) {
 static void cleanup(void *ctx) {
   presentation *p = ctx;
   stop(p);
+  if (p->pick_cmds) {
+    for (size_t i = 0; i < p->pick_count; i++)
+      free(p->pick_cmds[i]);
+    free(p->pick_cmds);
+  }
   if (p->subscription)
     p->api->unsubscribe(p->session, p->subscription);
   pangu_tui_chat_destroy(p->chat);
@@ -222,6 +231,95 @@ static int command(presentation *p, const pg_tui_input *cmd) {
     }
     return 1;
   }
+  if (IS("/resources")) {
+    if (p->running) {
+      notice(p, "Resource picker requires idle; cancel or wait, then retry");
+    } else if (len) {
+      notice(p, "Usage: /resources");
+    } else {
+      /* Snapshot pangu.resources and offer SKILL/PROMPT entries in the
+       * modal picker; selection injects "/skill:name" or "/name". */
+      pg_lease *lease = NULL;
+      if (pg_service_acquire(p->scope, PG_NAME(PG_RESOURCES_SERVICE), 1,
+                             &lease) != PG_OK) {
+        notice(p, "Resource catalog is unavailable");
+      } else {
+        const pg_resources_service *res = pg_lease_table(lease);
+        pg_resource_snapshot *snap = NULL;
+        if (!res || !res->snapshot ||
+            res->snapshot(pg_lease_context(lease), &snap) != PG_OK || !snap) {
+          notice(p, "Resource catalog is unavailable");
+        } else {
+          size_t count = pg_resource_count(snap);
+          pg_tui_picker_item *items = calloc(count ? count : 1,
+                                             sizeof *items);
+          char **cmds = calloc(count ? count : 1, sizeof *cmds);
+          char **labels = calloc(count ? count : 1, sizeof *labels);
+          size_t n = 0;
+          for (size_t i = 0; items && cmds && labels && i < count; i++) {
+            const pg_resource *r = pg_resource_at(snap, i);
+            if (!r || (r->kind != PG_RESOURCE_SKILL &&
+                       r->kind != PG_RESOURCE_PROMPT) || !r->name.len)
+              continue;
+            int pre = r->kind == PG_RESOURCE_SKILL ? 7 : 1;
+            cmds[n] = malloc((size_t)pre + r->name.len + 1);
+            labels[n] = malloc(r->name.len + r->description.len + 32);
+            if (!cmds[n] || !labels[n])
+              break;
+            char *w = cmds[n];
+            if (pre == 7)
+              memcpy(w, "/skill:", 7), w += 7;
+            else
+              *w++ = '/';
+            memcpy(w, r->name.data, r->name.len);
+            w[r->name.len] = 0;
+            w = labels[n];
+            memcpy(w, r->name.data, r->name.len);
+            w += r->name.len;
+            *w++ = ' ';
+            *w++ = '(';
+            memcpy(w, r->kind == PG_RESOURCE_SKILL ? "skill" : "template",
+                   r->kind == PG_RESOURCE_SKILL ? 5 : 8);
+            w += r->kind == PG_RESOURCE_SKILL ? 5 : 8;
+            *w++ = ')';
+            if (r->description.len) {
+              *w++ = ' ';
+              memcpy(w, r->description.data, r->description.len);
+              w += r->description.len;
+            }
+            *w = 0;
+            items[n].value = n;
+            items[n].text = labels[n];
+            items[n].length = (size_t)(w - labels[n]);
+            n++;
+          }
+          if (n && pangu_tui_chat_picker_open(p->chat, items, n) ==
+                        PANGU_TUI_OK) {
+            for (size_t i = 0; i < p->pick_count; i++)
+              free(p->pick_cmds[i]);
+            free(p->pick_cmds);
+            p->pick_cmds = cmds;
+            p->pick_count = n;
+            cmds = NULL;
+            notice(p, "Resource picker: Up/Down select, Enter submit, Esc cancel");
+          } else {
+            notice(p, n ? "Resource picker unavailable" : "No submittable resources");
+          }
+          for (size_t i = 0; i < count; i++) {
+            free(cmds ? cmds[i] : NULL);
+            free(labels ? labels[i] : NULL);
+          }
+          free(cmds);
+          free(labels);
+          free(items);
+        }
+        if (snap)
+          pg_resource_snapshot_release(snap);
+        pg_lease_release(lease);
+      }
+    }
+    return 1;
+  }
   int tree = IS("/tree"), sw = IS("/switch") || IS("/branch");
   int reset = IS("/reset") || IS("/handoff"), compact = IS("/compact"), usage = IS("/usage");
   if (!(tree || sw || reset || compact || usage)) return 0;
@@ -234,18 +332,91 @@ static int command(presentation *p, const pg_tui_input *cmd) {
   if (tree) {
     if (!HAS(p, entry_count) || !HAS(p, entry_at) || !HAS(p, leaf)) goto unavailable;
     if (len) goto syntax;
+    size_t count = p->api->entry_count(p->session);
     notice(p, "Session tree: /switch ID (0 = root); /branch ID then send to fork");
-    for (size_t i = 0; i < p->api->entry_count(p->session); i++) {
-      pg_session_entry e;
-      st = p->api->entry_at(p->session, i, &e);
-      if (st) break;
-      char b[160];
-      int k = snprintf(b, sizeof b, "%c id=%llu parent=%llu %s", e.id == p->api->leaf(p->session) ? '*' : ' ',
-        (unsigned long long)e.id, (unsigned long long)e.parent,
-        e.kind == PG_ENTRY_RESET ? "reset" : e.kind == PG_ENTRY_COMPACTION ? "compaction" :
-        e.message && e.message->role == PANGU_USER ? "user" : "message");
-      pangu_tui_chat_append(p->chat, b, (size_t)k);
+    /* Render the actual branch structure: depth comes from the parent
+     * chain, entries keep service order. */
+    pg_session_entry *entries = malloc(count * sizeof *entries);
+    if (!entries) {
+      diagnostic(p, "Session tree allocation failed", PG_SESSION_NOMEM);
+      return 1;
     }
+    size_t got = 0;
+    for (size_t i = 0; i < count; i++) {
+      if (p->api->entry_at(p->session, i, &entries[i]))
+        break;
+      got++;
+    }
+    for (size_t i = 0; i < got; i++) {
+      /* Depth = number of ancestors still present in the entry set. */
+      size_t depth = 0;
+      for (uint64_t cur = entries[i].parent; cur;) {
+        size_t j;
+        for (j = 0; j < got; j++)
+          if (entries[j].id == cur)
+            break;
+        if (j == got)
+          break;
+        depth++;
+        cur = entries[j].parent;
+        if (depth > 64)
+          break;
+      }
+      char b[192];
+      int k = snprintf(b, sizeof b, "%c%*s%llu %s", entries[i].id == p->api->leaf(p->session) ? '*' : ' ',
+        (int)(depth * 2), "", (unsigned long long)entries[i].id,
+        entries[i].kind == PG_ENTRY_RESET ? "reset" : entries[i].kind == PG_ENTRY_COMPACTION ? "compaction" :
+        entries[i].message && entries[i].message->role == PANGU_USER ? "user" : "message");
+      if (k > 0)
+        pangu_tui_chat_append(p->chat, b, (size_t)k);
+    }
+    /* Interactive picker: select an entry to switch the leaf directly. */
+    if (got && HAS(p, switch_to)) {
+      pg_tui_picker_item *items = calloc(got, sizeof *items);
+      char **labels = calloc(got, sizeof *labels);
+      if (items && labels) {
+        for (size_t i = 0; i < got; i++) {
+          char tmp[96];
+          int m = snprintf(tmp, sizeof tmp, "%c%*s%llu %s",
+            entries[i].id == p->api->leaf(p->session) ? '*' : ' ',
+            0, "", (unsigned long long)entries[i].id,
+            entries[i].kind == PG_ENTRY_RESET ? "reset" :
+            entries[i].kind == PG_ENTRY_COMPACTION ? "compaction" :
+            entries[i].message && entries[i].message->role == PANGU_USER ? "user" : "message");
+          /* Include depth indentation in the picker label. */
+          size_t depth = 0;
+          for (uint64_t cur = entries[i].parent; cur;) {
+            size_t j;
+            for (j = 0; j < got; j++)
+              if (entries[j].id == cur)
+                break;
+            if (j == got)
+              break;
+            depth++;
+            cur = entries[j].parent;
+            if (depth > 64)
+              break;
+          }
+          labels[i] = malloc((size_t)m + depth * 2 + 1);
+          if (!labels[i])
+            break;
+          char *w = labels[i];
+          for (size_t d = 0; d < depth * 2; d++)
+            *w++ = ' ';
+          memcpy(w, tmp, (size_t)m);
+          labels[i][depth * 2 + (size_t)m] = 0;
+          items[i].value = entries[i].id;
+          items[i].text = labels[i];
+          items[i].length = strlen(labels[i]);
+        }
+        pangu_tui_chat_picker_open(p->chat, items, got);
+      }
+      for (size_t i = 0; i < got; i++)
+        free(labels ? labels[i] : NULL);
+      free(labels);
+      free(items);
+    }
+    free(entries);
   } else if (sw) {
     if (!HAS(p, switch_to)) goto unavailable;
     if (!number(arg, len, &value)) goto syntax;
@@ -336,6 +507,35 @@ static void poll(void *ctx) {
     }
     /* Do not transfer pre-approval commands to the waiting driver. */
     return;
+  }
+  /* Modal picker result: resource selection injects its command text;
+   * session-tree selection switches the leaf. */
+  uint64_t pick = 0;
+  if (pangu_tui_chat_picker_take(p->chat, &pick)) {
+    if (p->pick_cmds && pick < p->pick_count) {
+      pangu_tui_chat_inject(p->chat, p->pick_cmds[pick],
+                            strlen(p->pick_cmds[pick]));
+      for (size_t i = 0; i < p->pick_count; i++)
+        free(p->pick_cmds[i]);
+      free(p->pick_cmds);
+      p->pick_cmds = NULL;
+      p->pick_count = 0;
+    } else if (!p->running && HAS(p, switch_to)) {
+      pg_session_status z = p->api->switch_to(p->session, pick);
+      if (z != PG_SESSION_OK)
+        diagnostic(p, "Session switch failed", z);
+      if (p->context_dirty)
+        rebuild(p);
+    }
+  }
+  /* Picker cancelled (Esc) leaves pick_cmds stale; drop it so a later
+   * tree-picker selection cannot be misrouted into a resource inject. */
+  if (p->pick_cmds && !pangu_tui_chat_picker_active(p->chat)) {
+    for (size_t i = 0; i < p->pick_count; i++)
+      free(p->pick_cmds[i]);
+    free(p->pick_cmds);
+    p->pick_cmds = NULL;
+    p->pick_count = 0;
   }
   /* chat retains post-cancel/end inputs until run returns and busy clears. */
   if (pangu_tui_chat_take_cancel(p->chat))
@@ -456,16 +656,19 @@ static const pg_tui_service service = {
 /* Command completion is presentation-owned. Resource bodies/settings are never
  * expanded here: host completion may replace this catalog, while the driver
  * remains the sole consumer of raw submitted text. */
-static char *complete(void *ctx, const char *token, size_t length, size_t *out) {
+static pg_tui_completion_result *complete(void *ctx, const char *token,
+                                          size_t length) {
   presentation *p = ctx;
 #define ENTRY(s) {s, sizeof(s) - 1}
   static const pg_tui_completion_entry commands[] = {
     ENTRY("/tree"), ENTRY("/switch"), ENTRY("/branch"), ENTRY("/reset"),
-    ENTRY("/handoff"), ENTRY("/compact"), ENTRY("/usage"), ENTRY("/reload")};
+    ENTRY("/handoff"), ENTRY("/compact"), ENTRY("/usage"), ENTRY("/resources"),
+    ENTRY("/reload")};
 #undef ENTRY
   pg_tui_completion_catalog catalog = {
-    commands, sizeof(commands) / sizeof(commands[0]) - !p->actions.reload_resources, NULL};
-  return pg_tui_complete(&catalog, token, length, out);
+    commands, sizeof(commands) / sizeof(commands[0]) - !p->actions.reload_resources,
+    NULL};
+  return pg_tui_complete_items(&catalog, token, length);
 }
 static pg_status apply(pg_scope *scope, const void *config, size_t size) {
   if (!config || (size != offsetof(pg_tui_config, actions) &&

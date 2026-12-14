@@ -17,7 +17,7 @@ class Terminal:
         self.master, self.slave = pty.openpty()
         self.saved = termios.tcgetattr(self.slave)
         self.proc = subprocess.Popen([exe], stdin=self.slave, stdout=self.slave,
-                                     stderr=self.slave, env={**os.environ, 'TERM': 'xterm-256color'})
+                                     stderr=self.slave, env={**os.environ, 'TERM': 'xterm-256color', 'PANGU_TUI_ALT_SCREEN': '0'})
         self.output = bytearray()
         self.cursor = 0
     def send(self, data):
@@ -68,7 +68,7 @@ try:
     term.until(b'[cancelled]')
     # Cancel must settle and allow another model-tool-model roundtrip.
     term.send(b'/tool\r')
-    term.until(b'Tool started: read_readme')
+    term.until(b'Tool finished: read_readme')
     term.until(b'Tool result:')
     term.until(b'Tokens:')
     # Busy Enter and Alt+Enter must traverse the real Core queues, not only

@@ -22,7 +22,8 @@ with tempfile.TemporaryDirectory() as d:
         t.until(b'Current leaf: 0')
         for text in (b'alpha', b'old-branch'):
             t.send(text+b'\r'); t.until(b'Tokens:')
-        t.send(b'/tree\r'); t.until(b'* id=4 parent=3')
+        t.send(b'/tree\r'); t.until(b'4 message')
+        t.send(b'\x03')  # Ctrl+C closes the tree picker modal
         t.send(b'/branch 2\r'); t.until(b'Current leaf: 2')
         replay = t.until(b'Assistant: alpha')
         assert b'old-branch' not in replay
@@ -60,6 +61,7 @@ with tempfile.TemporaryDirectory() as d:
         replay = t.until(b'Assistant: old-branch')
         assert b'new-branch' not in replay and b'fixture model summary' not in replay
         t.send(b'/tree\r'); t.until(b'compaction')
+        t.send(b'\x03')
         t.close()
     finally:
         t.dispose()

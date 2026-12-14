@@ -281,13 +281,28 @@ static void reader_keys(void *ctx) {
   for (; *s; ++s)
     pangu_tui_chat_feed(t->chat, (const uint8_t *)s, 1, 0);
 }
-static char *owner_complete(void *ctx, const char *s, size_t n, size_t *len) {
+static pg_tui_completion_result *owner_items(const char *value,
+                                             const char *desc) {
+  pg_tui_completion_result *r = calloc(1, sizeof *r);
+  assert(r);
+  r->count = 2;
+  r->items = calloc(2, sizeof *r->items);
+  assert(r->items);
+  r->items[0].value = strdup(value);
+  r->items[0].description = desc ? strdup(desc) : NULL;
+  r->items[1].value = strdup("/help");
+  assert(r->items[0].value && r->items[1].value);
+  return r;
+}
+static pg_tui_completion_result *owner_complete(void *ctx, const char *s,
+                                              size_t n) {
   completion_test *t = ctx;
   uv_thread_t self = uv_thread_self();
   assert(uv_thread_equal(&self, &t->owner));
   ++t->calls;
   assert((n == 4 && !memcmp(s, "/rel", n)) ||
-         (n == 7 && !memcmp(s, "/reload", n)) ||
+         (n == 3 && !memcmp(s, "/re", n)) ||
+         (n == 7 && !memcmp(s, "/reload", n)) || (n == 0) ||
          (n == 2 && !memcmp(s, "/x", n)));
   if (t->during) {
     uv_thread_t reader;
@@ -295,17 +310,14 @@ static char *owner_complete(void *ctx, const char *s, size_t n, size_t *len) {
     assert(!uv_thread_join(&reader));
     t->during = NULL;
   }
-  if (n == 2)
+  if (!n || n == 2)
     return NULL;
-  char *result = malloc(8);
-  assert(result);
-  memcpy(result, "/reload", 8);
-  *len = 7;
-  return result;
+  return owner_items("/reload", "Reload resources");
 }
 static void completion_order(void) {
-  const char *keys[] = {"/rel\t\r", "/rel\t\t\r", "/rel\t!\x7f\r",
+  const char *keys[] = {"/rel\t\r", "/rel\t\t\r", "/rel\t\x7f\r",
                         "/x\t\r",   "/rel\t",     "/rel\t\r"};
+  const unsigned calls[] = {1, 1, 2, 1, 2, 1};
   for (unsigned i = 0; i < 6; ++i) {
     completion_test t = {.chat = pangu_tui_chat_create(),
                          .owner = uv_thread_self()};
@@ -324,14 +336,14 @@ static void completion_order(void) {
       assert(pangu_tui_chat_take_cancel(t.chat));
     }
     pangu_tui_chat_poll(t.chat);
-    assert(t.calls == (i == 1 ? 2u : 1u));
+    assert(t.calls == calls[i]);
     pg_tui_input cmd;
     if (i == 5) {
       assert(!pangu_tui_chat_take_input(t.chat, &cmd));
       pangu_tui_chat_busy(t.chat, 0);
     }
     assert(pangu_tui_chat_take_input(t.chat, &cmd));
-    const char *want = i == 3 ? "/x" : i == 4 ? "/reload extra" : "/reload";
+    const char *want = i == 3 ? "/x" : i == 4 ? "/rel extra" : "/reload";
     assert(cmd.length == strlen(want) && !memcmp(cmd.text, want, cmd.length));
     assert(cmd.kind == (i == 5 ? PG_TUI_STEER : PG_TUI_PROMPT));
     pangu_tui_input_release(&cmd);

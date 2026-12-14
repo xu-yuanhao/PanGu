@@ -22,7 +22,7 @@ int main(void) {
   if (!f.chat || !terminal) return 2;
   pg_tui_completion_entry entry = {"/reload", 7};
   pg_tui_completion_catalog catalog = {&entry, 1, NULL};
-  pangu_tui_chat_completion(f.chat, pg_tui_complete, &catalog);
+  pangu_tui_chat_completion(f.chat, pg_tui_complete_items, &catalog);
   pangu_tui_status st = pangu_tui_chat_start(f.chat, terminal, submitted, &f);
   if (!st) st = pangu_tui_chat_run(f.chat);
   pangu_tui_chat_destroy(f.chat);

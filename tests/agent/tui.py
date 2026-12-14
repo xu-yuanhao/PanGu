@@ -74,7 +74,11 @@ def cli_terminal(path, flags):
     t.saved = termios.tcgetattr(t.slave)
     t.proc = subprocess.Popen([cli, 'open', str(path), *flags, '--tui-demo'],
                              stdin=t.slave, stdout=t.slave, stderr=t.slave,
-                             env={**os.environ, 'TERM': 'xterm-256color'})
+                             env={**os.environ, 'TERM': 'xterm-256color',
+                                  # Main-screen mode: the test matches on
+                                  # scrollback text; alt-screen repaints make
+                                  # replayed lines reappear in the stream.
+                                  'PANGU_TUI_ALT_SCREEN': '0'})
     t.output, t.cursor = bytearray(), 0
     t.until(b'/tree /switch ID /branch ID /reset /handoff TEXT /compact [keep tokens] /usage')
     return t
