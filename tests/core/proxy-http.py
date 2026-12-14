@@ -18,11 +18,16 @@ class Handler(BaseHTTPRequestHandler):
             assert previous['role'] == 'assistant'
             assert previous['usage']['cost'] == dict(input=None, output=None, cacheRead=0, cacheWrite=0, total=None)
             parsed['context']['messages'] = []
+        model = {'id': '', 'provider': '', 'api': ''}
         if self.path == '/cancel':
             assert parsed['context']['messages'][-1]['role'] == 'user'
             assert len(parsed['context']['messages']) in (1, 3)
             parsed['context']['messages'] = []
-        assert parsed == {'model': {'id': '', 'provider': '', 'api': ''}, 'context': {'messages': []}, 'options': {'temperature': 0.5, 'sessionId': 'test-session'}}
+            model = dict(id='unknown', provider='unknown', api='unknown', name='unknown',
+                         baseUrl='', reasoning=False, input=[], contextWindow=0, maxTokens=0,
+                         cost=dict(input=0, output=0, cacheRead=0, cacheWrite=0))
+        assert parsed == {'model': model, 'context': {'messages': []},
+                          'options': {'temperature': 0.5, 'sessionId': 'test-session'}}, parsed
         self.send_response(403 if self.path == '/error' else 200)
         self.end_headers()
         if self.path == '/error':

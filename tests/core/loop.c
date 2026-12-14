@@ -255,6 +255,7 @@ static void failed_identities(int trace) {
         CHECK(pangu_core_is_cancelled(owner)==(mode==1 || mode==3));
         const pangu_message *m=pangu_core_message_at(owner,1);
         CHECK(m && m->thinking_level==PANGU_THINKING_HIGH);
+        CHECK(m->presence & PANGU_MESSAGE_HAS_THINKING_LEVEL);
         CHECK(f.events[f.n-2]==PANGU_TURN_END && f.events[f.n-1]==PANGU_AGENT_END);
         if (trace) printf("failure:%d:%.*s:%.*s:%.*s:%d\n",mode,(int)m->model.len,m->model.data,
             (int)m->provider.len,m->provider.data,(int)m->api.len,m->api.data,(int)m->stop_reason);

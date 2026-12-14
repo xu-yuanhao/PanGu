@@ -20,9 +20,13 @@ parser.add_argument('--native', type=Path, default=root / 'build/core-profile/pa
 parser.add_argument('--pi', type=Path, default=root / 'build/pi-full-diff')
 parser.add_argument('--output', type=Path, default=root / 'build/core-profile/results.json')
 parser.add_argument('--repeats', type=int, default=3)
+parser.add_argument('--stream-chunks', type=int, action='append', default=[],
+                    help='also measure a 1 MiB stream split into this many equal chunks')
 args = parser.parse_args()
 if platform.system() != 'Linux' or not 1 <= args.repeats <= 20:
     parser.error('Linux /proc and 1..20 repeats are required')
+if any(n < 1 or (1 << 20) % n for n in args.stream_chunks):
+    parser.error('--stream-chunks must be a positive divisor of 1 MiB')
 native, pi = args.native.resolve(), args.pi.resolve()
 manifest = json.loads((pi / 'source-sha256.json').read_text())
 for name, expected in manifest.items():
@@ -36,6 +40,9 @@ node = subprocess.check_output(['which', 'node'], text=True).strip()
 commands = {'pangu': [str(native)], 'pi': [node, str(root / 'tools/integration/profile-core.mjs'), str(pi)]}
 scenes = {'small': (1, 1, 16, 256), 'stream_1mib': (1, 1, 256, 4096),
           'many_sessions': (128, 4, 16, 256)}
+for chunks in args.stream_chunks:
+    if chunks != 256:  # The standard 1 MiB scene already uses 256 chunks.
+        scenes[f'stream_1mib_{chunks}_chunks'] = (1, 1, chunks, (1 << 20) // chunks)
 report = {'platform': platform.platform(), 'machine': platform.machine(),
           'node': subprocess.check_output([node, '--version'], text=True).strip(),
           'compiler': subprocess.check_output(['cc', '--version'], text=True).splitlines()[0],

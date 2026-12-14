@@ -148,4 +148,4 @@ Pi 差分另需支持原生 TypeScript 的 Node.js/npm；运行
 按原说明注入进程环境。不要将私密备份或真实用户会话加入公开仓库。
 `build/` 是可再生成目录；历史测量 JSON 中的构建路径仅记录当时环境，
 清理后不保证仍存在。已有测量与各 TODO 验证只对应注明的源码点；
-最新 presence/ABI4 跨层组合尚未集中验收，本次备份不推进功能或重跑整机。
+presence/ABI4 跨层组合已在 Linux Debug 集中验收，当前结果见 [Core TODO](docs/Core-TODO.md)。

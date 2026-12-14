@@ -649,6 +649,37 @@ if(process.argv[6]) {
   }
   assert.deepEqual(execFileSync(resolve(process.argv[6]),['--trace-content-presence'],{encoding:'utf8'}).trim().split('\n').map(JSON.parse),presenceRequests);
   console.log('identical absent versus explicitly empty optional content strings after owned transcript copy');
+  const messageRequests=[];
+  const messageModel={id:'mock',provider:'mock',api:'fixture'};
+  const text='a\u0000\u4e16\u754c';
+  const zeroUsage={input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,
+   cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}};
+  globalThis.fetch=async(_url,init)=>{
+   messageRequests.push(JSON.parse(init.body));
+   return new Response('data: '+JSON.stringify({type:'done',reason:'stop',usage})+'\n\n');
+  };
+  for(const mode of ['absent','explicit','legacy']) {
+   const content=mode==='absent'?[]:mode==='explicit'?'':text;
+   const system={role:'system',timestamp:31,content};
+   if(mode==='explicit') Object.assign(system,{sections:{},toolsAdded:[],toolsRemoved:[]});
+   const assistant={role:'assistant',timestamp:33,content:[],model:'mock',provider:'mock',
+    api:'fixture',stopReason:'stop',usage:zeroUsage};
+   const result={role:'toolResult',timestamp:34,content:[],toolCallId:'one',toolName:'lookup',isError:false};
+   if(mode!=='absent') {
+    Object.assign(assistant,{thinkingLevel:mode==='explicit'?'off':'high',responseModel:content,
+     responseId:content,rawStopReason:content,providerThinkingLevel:content,errorMessage:content});
+    result.usage={...zeroUsage,input:mode==='legacy'?1:0};
+   }
+   const fixtureContext={messages:[system,{role:'user',timestamp:32,content},assistant,result]};
+   const stream=streamProxy(messageModel,fixtureContext,
+    {proxyUrl:'https://synthetic.invalid',authToken:'synthetic-local'});
+   assert.equal((await stream.result()).stopReason,'stop');
+  }
+  const nativeMessages=execFileSync(resolve(process.argv[6]),['--trace-message-presence'],
+   {encoding:'utf8'}).trim().split('\n').map(JSON.parse);
+  assert.equal(messageRequests.length,3);
+  assert.deepEqual(nativeMessages,messageRequests);
+  console.log('identical absent, explicit and legacy message presence in complete proxy requests');
   // Independent JS fixtures for the native complete-message wire matrix.
   const wireText='a\u0000世界\n"\\';
   const wireBlocks=[{type:'text',text:wireText,textSignature:'text-sig'},{type:'image',data:'AAAA',mimeType:'image/png'}];

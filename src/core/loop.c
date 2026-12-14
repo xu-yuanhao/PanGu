@@ -5,7 +5,16 @@
 #include <stddef.h>
 typedef union snapshot_block snapshot_block;
 union snapshot_block {
+#if defined(_MSC_VER) && !defined(__clang__)
+    /* MSVC's C headers omit max_align_t. Match the CRT malloc alignment. */
+#if defined(_WIN64)
+    __declspec(align(16)) unsigned char alignment;
+#else
+    __declspec(align(8)) unsigned char alignment;
+#endif
+#else
     max_align_t alignment;
+#endif
     struct { size_t capacity; } allocation;
 };
 typedef struct {
@@ -43,7 +52,7 @@ typedef struct {
     const pangu_core *turn_results;
     const pangu_loop_config *config;
     const pangu_content *call;
-    int started, final, preserve, silent, skip_thinking;
+    int started, final, preserve, silent;
     int has_duration;
     uint64_t duration_ms;
     int64_t result_timestamp;
@@ -89,7 +98,7 @@ static pangu_status receive(void *ctx, const pangu_message *m, int final) {
     if (!m || r->final || (r->call ? m->role != PANGU_TOOL_RESULT : m->role != PANGU_ASSISTANT))
         return r->failure = PANGU_INVALID;
     pangu_message copy = *m;
-    if (!r->call && final && !r->skip_thinking) {
+    if (!r->call && final) {
         copy.thinking_level=r->config->thinking_level;
         copy.presence|=PANGU_MESSAGE_HAS_THINKING_LEVEL;
     }
@@ -941,8 +950,7 @@ static pangu_status run(pangu_core *c, const pangu_message *prompts, size_t coun
                 }
                 if (!m.error.len) m.error=str(aborted?"Operation aborted":"Model stream failed");
                 r.final=0;
-                r.skip_thinking=1;
-                status=receive(&r,&m,1);r.skip_thinking=0;
+                status=receive(&r,&m,1);
                 if (status!=PANGU_OK) goto done;
             }
         }

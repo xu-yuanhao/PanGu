@@ -45,8 +45,8 @@ Pi snapshot: `d5b3de22d0e24a3e9c38a9410d3329b099717283`, `references/pi/packages
 
 Additional native risk coverage includes allocation-failure sweeps, cancellation/reuse, borrowed callback buffers overwritten after return, deferred provider metadata, long text/image/signature messages and async release barriers. Those checks complement the source cases; they do not fill the Gap rows by implication.
 
-Latest verification (2026-11-16): Core ASan/UBSan with the full Pi differential module enabled passed 14/14 (7.07s), including installed consumer, source-loop comparisons and 74 incremental/316 strict JSON vectors. This proves the current fixtures pass together; it does not by itself prove every assertion in the original source tests.
+本轮 Linux Debug 使用固定 Pi 快照的原始入口。模型流失败的六个原生场景保留请求的 thinkingLevel 与 presence，覆盖无 partial、已有 partial、取消与错误。同步工具详细异常由 `tool-call.c:tool_diagnostics` 与 `loop-diff.mjs` 对照六个阶段及独立/循环入口，原生另外覆盖嵌套错误作用域与分配失败。
 
-Next acceptance review: reconcile source-specific diagnostic/Schema adapter differences and real-model service evidence against C02, then audit the remaining Agent state tests for C03. Reuse existing `loop.c`, `parallel.c`, `transcript.c` and the single differential driver rather than creating parallel execution implementations. C02 stays unchecked until the remaining source combinations and stated acceptance evidence are closed.
+Schema 来源入口为 `packages/ai/src/utils/validation.ts:validateToolArguments`。整机 `integration_schema_diff` 调用原始 TypeBox 路径和已交付的 `pg_schema_normalize`，比较参数转换、可选 null、嵌套数组、required 路径及诊断中的原始参数。诊断原因文案由各自校验引擎生成，差分断言工具名、路径和原始参数。默认文件工具通过 `validate_call` 接入，`tests/services/tools.c` 核对变换后副作用、原始调用未改写及无效参数拦截。
 
-2026-11-18 同步工具详细异常续接：`tool-call.c:tool_diagnostics`/`loop-diff.mjs`执行六阶段×独立/两工具循环，a报告详细错误、b不报告且保留独立默认错误，源序结果与Pi一致；stage validation使用lazy schema访问故障定位异常通道，不代表Schema转换实现。原生另覆盖两入口全阶段逐点OOM与内外错误不同的实际嵌套工具。已安装C消费者经公开report_error调用工具失败但不写转录。Core ASan **14/14，6.46s**通过。Schema宿主归一化/类型转换/格式差异仍未闭合。
+Core 独立差分 14/14。整机结果及真模型状态见 Core TODO 当前交接。
