@@ -32,3 +32,10 @@ if(TARGET PanGu::services_mcp AND NOT WIN32)
   list(APPEND mcp_arguments "-Dpython=${Python3_EXECUTABLE}" "-Dpeer=${CMAKE_CURRENT_SOURCE_DIR}/../services-consumer/mcp-server.py")
 endif()
 add_test(NAME installed_cli_reopen COMMAND ${CMAKE_COMMAND} "-Dcli=${installed_cli}" "-Dsession=${CMAKE_CURRENT_BINARY_DIR}/cli-session" "-Dplugin=$<TARGET_FILE:consumer_model>" ${mcp_arguments} -P "${CMAKE_CURRENT_SOURCE_DIR}/cli.cmake")
+
+if(UNIX AND PANGU_CONSUMER_PRESENTATION AND TARGET PanGu::services_resources)
+  find_package(Python3 COMPONENTS Interpreter REQUIRED)
+  add_test(NAME installed_cli_model_reload COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../model-reload.py" "${installed_cli}")
+  set_tests_properties(installed_cli_model_reload PROPERTIES TIMEOUT 45)
+endif()

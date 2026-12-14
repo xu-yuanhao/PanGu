@@ -188,8 +188,21 @@ if(PANGU_BUILD_AGENT AND BUILD_TESTING)
   target_link_libraries(pangu_integration_product PRIVATE PanGu::agent_app PanGu::services_deepseek PanGu::services_tools PanGu::services_schema)
   set_target_properties(pangu_integration_product PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
-  add_test(NAME integration_product COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/product.py $<TARGET_FILE:pangu_integration_product> "${PANGU_PI_DIFF_DIR}")
+  add_test(NAME integration_product COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/product.py $<TARGET_FILE:pangu_integration_product> "${PANGU_PI_DIFF_DIR}" "${PANGU_NODE_EXECUTABLE}")
   set_tests_properties(integration_product PROPERTIES LABELS integration TIMEOUT 45)
+  if(UNIX AND NOT CMAKE_CROSSCOMPILING AND TARGET pangu_agent_cli AND TARGET pangu_tui_plugin AND TARGET pangu_services_resources)
+    add_test(NAME integration_model_reload COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/model-reload.py $<TARGET_FILE:pangu_agent_cli>)
+    set_tests_properties(integration_model_reload PROPERTIES LABELS integration TIMEOUT 45)
+  endif()
+  if(WIN32 AND NOT CMAKE_CROSSCOMPILING AND TARGET pangu_agent_cli AND TARGET pangu_tui_plugin)
+    foreach(backend IN ITEMS jsonl db)
+      add_test(NAME integration_win_conpty_${backend} COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/win-conpty.py
+        $<TARGET_FILE:pangu_agent_cli> session.${backend})
+      set_tests_properties(integration_win_conpty_${backend} PROPERTIES LABELS integration TIMEOUT 35)
+    endforeach()
+  endif()
 endif()
 
 if(TARGET pangu_services)
@@ -204,6 +217,12 @@ if(TARGET pangu_services)
 endif()
 
 if(TARGET pangu_services_schema AND BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+  if(PANGU_PI_DIFF_DIR AND TARGET pangu_services_schema_test)
+    add_test(NAME integration_schema_diff COMMAND ${PANGU_NODE_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/schema-diff.mjs
+      $<TARGET_FILE:pangu_services_schema_test> "${PANGU_PI_DIFF_DIR}")
+    set_tests_properties(integration_schema_diff PROPERTIES LABELS integration TIMEOUT 20)
+  endif()
   add_test(NAME integration_installed_services COMMAND ${CMAKE_COMMAND}
     "-Dbinary=${CMAKE_CURRENT_BINARY_DIR}" "-Dsource=${CMAKE_CURRENT_SOURCE_DIR}"
     "-Dcompiler=${CMAKE_C_COMPILER}" "-Dflags=${CMAKE_C_FLAGS}" "-Dconfig=$<CONFIG>"
@@ -230,6 +249,7 @@ if(TARGET pangu_agent_app AND BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     "-Dctest=${CMAKE_CTEST_COMMAND}" "-Dfixture_name=installed-agent-consumer"
     "-Dconsumer_source=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/agent-consumer"
     "-Dinstall_component=" "-Drequire_agent_notices=ON"
+    "-Drequire_presentation=$<TARGET_EXISTS:pangu_tui_plugin>"
     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/core/install-consumer.cmake)
   set_tests_properties(integration_installed_agent PROPERTIES LABELS integration)
 endif()

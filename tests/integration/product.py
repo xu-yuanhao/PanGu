@@ -105,7 +105,7 @@ try:
             observed = [list(map(int, line.split(':')[1:])) for line in completed.stdout.splitlines() if line.startswith('state:')]
             assert observed == [[4, 0, 0], [6, 0, 1], [4, 1, 1], [6, 1, 2], [4, 2, 2], [6, 2, 3], [4, 3, 3], [6, 3, 4], [4, 2, 4], [6, 2, 5]], observed
             if len(sys.argv) > 2 and sys.argv[2]:
-                subprocess.run(['node', str(Path(__file__).resolve().parents[1] / 'core/loop-diff.mjs'), '--published-state', sys.argv[2], json.dumps(observed)], check=True, timeout=10)
+                subprocess.run([sys.argv[3], str(Path(__file__).resolve().parents[1] / 'core/loop-diff.mjs'), '--published-state', sys.argv[2], json.dumps(observed)], check=True, timeout=10)
             if 'HTTP413/omission/summary/retry/reopen passed' in completed.stdout:
                 assert len(server.recovery_traces) == 2
                 for trace in server.recovery_traces.values():
