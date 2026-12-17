@@ -80,6 +80,36 @@ pg_status pg_agent_app_load_plugin(pg_agent_app *, pg_name cwd, pg_name path,
 typedef enum { PG_APP_APPROVAL_DISABLED, PG_APP_APPROVAL_ASK,
                PG_APP_APPROVAL_NEVER } pg_app_approval_policy;
 pg_status pg_agent_app_set_approval(pg_agent_app *, pg_app_approval_policy);
+/* Optional owner-thread publication hook for default tools. Install while
+ * idle; ctx borrowed through app close. Before a model request, publish a
+ * replacement pangu.tools and return 1, or leave it unchanged and return 0.
+ * Do not dispose prior scopes here. drained runs after run leases release.
+ * Explicit tool selections and caller request preparation take precedence. */
+pg_status pg_agent_app_set_tool_refresh(pg_agent_app *, void *ctx,
+    int (*refresh)(void *, pangu_core *), void (*drained)(void *));
+/* Optional Code Mode composition. The host supplies pg_codemode_plugin so
+ * embedders without QuickJS need no plugin link. Set once on the idle app.
+ * Config copied, plugin, callback contexts and callbacks borrowed until close.
+ * Callbacks run synchronously on the owner thread. Names borrowed for the
+ * callback only. poll may pump input and return CANCELLED. Only registered,
+ * selected tools can be called. Deferred tools become direct on this branch
+ * after successful tool_search. Hidden tools are excluded even from scripts.
+ * Resource defaultTools can additionally select codemode and tool_search. */
+typedef enum {
+  PG_EXPOSE_DEFAULT, PG_EXPOSE_DIRECT, PG_EXPOSE_CODEMODE,
+  PG_EXPOSE_DEFERRED, PG_EXPOSE_HIDDEN
+} pg_tool_exposure;
+enum { PG_APP_CODEMODE = 1, PG_APP_TOOL_SEARCH = 2, PG_APP_CODEMODE_ONLY = 4 };
+typedef struct {
+  const pg_plugin *plugin;
+  unsigned flags;
+  pg_tool_exposure (*exposure)(void *, pangu_slice);
+  void *exposure_ctx;
+  pangu_status (*poll)(void *, pangu_core *);
+  void *poll_ctx;
+} pg_app_codemode;
+pg_status pg_agent_app_set_codemode(pg_agent_app *, const pg_app_codemode *);
+
 pg_session_status pg_agent_app_run(pg_agent_app *, const pangu_message *,
                                    size_t, const pangu_loop_config *);
 /* Enqueue copies/expands USER text with the active run's resource snapshot
@@ -93,6 +123,9 @@ pg_session_status pg_agent_app_enqueue(pg_agent_app *, pangu_queue_kind,
 pg_session_status pg_agent_app_compact(pg_agent_app *,
                                        size_t keep_recent_tokens,
                                        const pangu_loop_config *);
+/* Retry the last turn through app's model/tools/resources/approval resolution. */
+pg_session_status pg_agent_app_retry(pg_agent_app *,
+                                     const pangu_loop_config *);
 /* Install a presentation plugin after session creation. Config ABI is owned by
  * that plugin. Service must provide pangu.tui ABI1; starts, runs, stops and
  * disposes before return. Config and loop contexts live through return.

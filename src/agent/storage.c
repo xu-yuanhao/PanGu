@@ -79,8 +79,18 @@ static pg_session_status file_read(pangu_session *s,
   s->log[off] = 0;
   return PG_SESSION_OK;
 }
-pg_session_status pg_store_open(pangu_session *s, int create,
-                                pg_session_diagnostic *diag) {
+pg_session_status pg_agent_store_open(pangu_session *s, int create,
+                                      pg_session_diagnostic *diag) {
+  if (s->backend == PG_STORE_MEMORY) {
+    if (!create)
+      return PG_SESSION_NOT_FOUND;
+    s->log = malloc(sizeof(initial));
+    if (!s->log)
+      return PG_SESSION_NOMEM;
+    memcpy(s->log, initial, sizeof(initial));
+    s->log_len = sizeof(initial) - 1;
+    return PG_SESSION_OK;
+  }
   if (create) {
     uv_fs_t r;
     int fd =
@@ -118,7 +128,7 @@ pg_session_status pg_store_open(pangu_session *s, int create,
                       NULL, NULL, NULL);
     if (rc != SQLITE_OK)
       return PG_SESSION_IO;
-    pg_session_status z = pg_store_write(s, initial, sizeof(initial) - 1);
+    pg_session_status z = pg_agent_store_write(s, initial, sizeof(initial) - 1);
     if (z != PG_SESSION_OK)
       return z;
   }
@@ -147,8 +157,10 @@ pg_session_status pg_store_open(pangu_session *s, int create,
   sqlite3_finalize(q);
   return PG_SESSION_OK;
 }
-pg_session_status pg_store_write(pangu_session *s, const char *data,
-                                 size_t len) {
+pg_session_status pg_agent_store_write(pangu_session *s, const char *data,
+                                       size_t len) {
+  if (s->backend == PG_STORE_MEMORY)
+    return PG_SESSION_OK;
   if (s->backend == PG_STORE_SQLITE) {
     if (sqlite3_exec(s->db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK)
       return PG_SESSION_IO;
@@ -172,14 +184,16 @@ pg_session_status pg_store_write(pangu_session *s, const char *data,
    * boundary: a failed pre-rename write leaves the old log byte-for-byte
    * intact. fsync of the file protects process-crash reopen; parent-directory
    * fsync / power-loss guarantees remain an explicit platform follow-up. */
+  static uint64_t temp_counter;
   size_t plen = strlen(s->path);
-  if (plen > SIZE_MAX - 40)
+  if (plen > SIZE_MAX - 64)
     return PG_SESSION_NOMEM;
-  char *temp = malloc(plen + 40);
+  char *temp = malloc(plen + 64);
   if (!temp)
     return PG_SESSION_NOMEM;
-  snprintf(temp, plen + 40, "%s.tmp.%llu", s->path,
-           (unsigned long long)uv_hrtime());
+  snprintf(temp, plen + 64, "%s.tmp.%llu.%llu", s->path,
+           (unsigned long long)uv_hrtime(),
+           (unsigned long long)++temp_counter);
   uv_fs_t r;
   int fd = uv_fs_open(NULL, &r, temp, O_WRONLY | O_CREAT | O_EXCL, 0600, NULL);
   uv_fs_req_cleanup(&r);

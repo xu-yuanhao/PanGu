@@ -37,8 +37,13 @@ static void rich(void) {
          .arguments_error = S("diagnostic")},
         {.kind = PANGU_TEXT, .data = {"a\0b", 3}}};
     pangu_system_section section = {S("system"), S("prompt"), 1};
-    pangu_tool_declaration tool = {S("read"), S("Read file"),
-                                   S("{\"type\":\"object\"}"), 1, 1};
+    char lark[] = "start: \"x\"\n";
+    pangu_tool_declaration tool = {.name=S("read"), .description=S("Read file"),
+        .schema_json=S("{\"type\":\"object\"}"),
+        .has_constrained_sampling=1, .constrained_sampling=1};
+    pangu_tool_declaration rich_tool = tool;
+    rich_tool.sampling = (pangu_sampling_config){.kind=PANGU_SAMPLING_GRAMMAR,
+        .openai_lark={lark,sizeof(lark)-1}, .openai_regex=S("x+")};
     pangu_slice removed = S("write");
     char response_id[] = {'r', '\0', 's', 'p'};
     pangu_message m = {.role = PANGU_CUSTOM,
@@ -99,11 +104,13 @@ static void rich(void) {
     assert(pg_session_append(s, &absent) == PG_SESSION_OK);
     pangu_message ended = m;
     ended.end_turn = 1;
+    ended.tools_added = &rich_tool;
     ended.stop_reason = PANGU_DEFERRED;
     ended.diagnostics_json = S("[{\"details\":{\"zero\":0,\"nil\":null}}]");
     ended.deferred_json = S("{\"pollAfterMs\":0,\"data\":null}");
     ended.nested_calls_json = S("{}");
     assert(pg_session_append(s, &ended) == PG_SESSION_OK);
+    memset(lark, '!', sizeof(lark)-1);
     assert(pg_session_commit(s) == PG_SESSION_OK);
     pg_session_destroy(s);
     pg_session_options o = {{path, strlen(path)}, (pg_session_backend)b, 0, 1};
@@ -134,6 +141,14 @@ static void rich(void) {
            !legacy->deferred_json.len && !legacy->nested_calls_json.len);
     const pangu_message *end = pangu_core_message_at(pg_session_messages(s), 2);
     assert(end->has_end_turn && end->end_turn && end->stop_reason == PANGU_DEFERRED);
+    assert(legacy->tools_added[0].sampling.kind == PANGU_SAMPLING_NONE &&
+           legacy->tools_added[0].constrained_sampling);
+    assert(end->tools_added_count == 1);
+    const pangu_sampling_config *sampling = &end->tools_added[0].sampling;
+    assert(sampling->kind == PANGU_SAMPLING_GRAMMAR &&
+           sampling->openai_lark.len == sizeof(lark)-1 &&
+           !memcmp(sampling->openai_lark.data, "start: \"x\"\n", sizeof(lark)-1) &&
+           sampling->openai_regex.len == 2 && !memcmp(sampling->openai_regex.data, "x+", 2));
     assert(end->deferred_json.len == ended.deferred_json.len &&
            !memcmp(end->deferred_json.data, ended.deferred_json.data,
                    ended.deferred_json.len));
@@ -195,12 +210,23 @@ typedef struct {
   pangu_session *session;
   int models, queue, cancel, events;
 } run_state;
+static pangu_status route_driver(void *ctx, const pg_route_request *q,
+                                 pg_route_result *out) {
+  run_state *s = ctx;
+  assert(q->selection.id.len == 7 && !memcmp(q->selection.id.data, "virtual", 7));
+  assert(q->reason == (s->models == 2 ? PG_ROUTE_RETRY : PG_ROUTE_USER));
+  assert(!!q->failed == (s->models == 2));
+  out->model.id = s->models ? S("B") : S("A");
+  return PANGU_OK;
+}
 static pangu_status model(void *ctx, pangu_core *core, pangu_model_sink sink,
                           void *data) {
   run_state *state = ctx;
   assert(core);
   if (pangu_core_is_cancelled(core))
     return PANGU_CANCELLED;
+  const pangu_model_config *active = pangu_core_active_model(core);
+  assert(active && active->id.len == 1 && active->id.data[0] == (state->models ? 'B' : 'A'));
   state->models++;
   pangu_content c = {.kind = PANGU_TEXT, .data = S("reply")};
   pangu_message m = {.role = PANGU_ASSISTANT,
@@ -230,14 +256,19 @@ static void driver(void) {
   pangu_content c;
   pangu_message m = user(&c);
   run_state state = {.session = s, .queue = 1};
-  pangu_loop_config cfg = {.ctx = &state, .model = model, .event = events};
+  const pg_model_router router = {sizeof(router), route_driver};
+  assert(pg_session_set_model_router(s, &router, &state) == PG_SESSION_OK);
+  pangu_loop_config cfg = {.ctx = &state, .model = model, .event = events,
+                           .model_config = {.id = S("virtual"), .provider = S("test")}};
   assert(pg_session_run(s, &m, 1, &cfg) == PG_SESSION_OK);
   assert(state.models == 2 && state.events > 0);
   assert(pangu_core_message_count(pg_session_messages(s)) == 4);
+  assert(pg_session_retry(s, &cfg) == PG_SESSION_OK);
+  assert(state.models == 3);
   state.cancel = 1;
   pg_session_status rc = pg_session_run(s, &m, 1, &cfg);
   assert(rc == PG_SESSION_OK || rc == PG_SESSION_CANCELLED);
-  assert(state.models == 2);
+  assert(state.models == 3);
   pg_session_destroy(s);
   pg_session_options o = {S("driver.jsonl"), PG_STORE_JSONL, 0, 0};
   assert(pg_session_open(&o, &s, NULL) == PG_SESSION_OK);
@@ -346,6 +377,10 @@ static pangu_status classified_request(void *ctx, pangu_core *owner,
                      .model = S("classified"),
                      .provider = S("synthetic"),
                      .usage = {.total = 3}};
+  {
+    const pangu_model_config *model = pangu_core_active_model(owner);
+    assert(model && model->id.len == 10 && !memcmp(model->id.data, "classified", 10));
+  }
   if (summary)
     s->summaries++;
   else if (++s->provider_calls == 1) {
@@ -353,6 +388,25 @@ static pangu_status classified_request(void *ctx, pangu_core *owner,
     m.error = S("context_length_exceeded");
   }
   return sink(out, &m, 1);
+}
+static pangu_status route_classifier(void *ctx, const pg_route_request *q,
+                                     pg_route_result *out) {
+  classifier_state *s = ctx;
+  assert(q->selection.id.len == 7 && !memcmp(q->selection.id.data, "virtual", 7));
+  if (q->reason == PG_ROUTE_DIRECT) {
+    assert(!q->failed && !q->state_json.len);
+    out->state_json = S("99");
+  } else if (!s->provider_calls) {
+    assert(q->reason == PG_ROUTE_USER && !q->failed && !q->state_json.len);
+    out->state_json = S("1");
+  } else {
+    assert(q->reason == PG_ROUTE_RETRY && q->failed);
+    assert(q->failed->stop_reason == PANGU_ERROR && q->failed->error.len);
+    assert(q->state_json.len == 1 && *q->state_json.data == '1');
+    out->state_json = S("2");
+  }
+  out->model.id = S("classified");
+  return PANGU_OK;
 }
 static void classifier_consumer(void) {
   static const pg_context_classifier api = {sizeof(pg_context_classifier),
@@ -408,6 +462,16 @@ static void classifier_consumer(void) {
           .model_config = {.id = S("classified"), .provider = S("synthetic")}};
       pangu_content c;
       pangu_message input = user(&c);
+      uint64_t branch = 0;
+      if (!explicit) {
+        static const pg_model_router router = {sizeof(router), route_classifier};
+        assert(pg_service_register(pg_agent_app_scope(s.app),
+            PG_NAME(PG_MODEL_ROUTER_SERVICE), PG_MODEL_ROUTER_ABI, &router, &s) == PG_OK);
+        pg_session_model selected = {S("synthetic"), S("virtual"), {0}};
+        assert(pg_session_set_model(session, &selected) == PG_SESSION_OK);
+        branch = pg_session_leaf(session);
+        cfg.model_config.id = (pangu_slice){0};
+      }
       pg_session_status result = pg_agent_app_run(s.app, &input, 1, &cfg);
       int recovered = explicit == 0 || explicit == 2;
       assert(result == (recovered       ? PG_SESSION_OK
@@ -431,6 +495,19 @@ static void classifier_consumer(void) {
       assert(pg_agent_app_open(&options, NULL, 0, &s.app) == PG_OK);
       session = pg_agent_app_session(s.app);
       assert(!pg_session_context_classifier(session, NULL));
+      if (!explicit) {
+        uint64_t leaf = pg_session_leaf(session);
+        assert(pg_session_model_state(session).model_id.len == 7);
+        pangu_slice state = pg_session_route_state(session, S("synthetic"), S("virtual"));
+        assert(state.len == 1 && *state.data == '2');
+        assert(!pg_session_route_state(session, S("other"), S("virtual")).len);
+        assert(pg_session_switch(session, branch) == PG_SESSION_OK);
+        assert(!pg_session_route_state(session, S("synthetic"), S("virtual")).len);
+        assert(pg_session_set_route_state(session, S("synthetic"), S("virtual"), S("3")) == PG_SESSION_OK);
+        assert(pg_session_switch(session, leaf) == PG_SESSION_OK);
+        state = pg_session_route_state(session, S("synthetic"), S("virtual"));
+        assert(state.len == 1 && *state.data == '2');
+      }
       assert(pg_session_usage(session).total == usage &&
              usage == (recovered ? 9 : 3));
       pg_agent_app_close(s.app);

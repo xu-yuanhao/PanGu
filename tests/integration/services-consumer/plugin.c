@@ -29,7 +29,7 @@ static const pg_plugin *factory(const pg_plugin_host_api *api) {
 }
 PG_PLUGIN_EXPORT const pg_dynamic_descriptor pangu_plugin_descriptor_v1={
 #ifdef PANGU_TEST_LEGACY_ABI
-    .abi=2,
+    .abi=4, /* most recent layout without structured sampling */
 #else
     .abi=PG_DYNAMIC_ABI,
 #endif

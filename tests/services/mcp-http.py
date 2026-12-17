@@ -26,7 +26,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def handle(self):
         try:
             super().handle()
-        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
             pass
         except BaseException as error:
             with lock: errors.append(traceback.format_exc())
@@ -139,6 +139,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if mode == 'oversize-init': self.response(200, b' ' * 9000); return
             result = {'protocolVersion': '1999-01-01' if mode == 'bad-version' else '2024-11-05',
                       'capabilities': {'tools': {}}, 'serverInfo': {'name': 'fixture', 'version': '1'}}
+            if mode == 'resources': result['capabilities'] = {'resources': {}}
             if mode == 'init-invalid': del result['capabilities']
             emit = self.sse if mode == 'init-sse' else self.json
             emit({'jsonrpc': '2.0', 'id': mid, 'result': result}, {'Mcp-Session-Id': 'fixture-' + mode})
@@ -147,6 +148,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if method == 'notifications/initialized':
             initialized.add(mode); self.response(202); return
         assert mode in initialized
+        if mode == 'resources':
+            assert method == 'resources/list'
+            reply({'resources': [{'uri': 'demo://one'}]})
+            return
         if method == 'tools/list':
             if mode == 'list-invalid': reply({'tools': [{'name': 'missing schema'}]}); return
             if mode == 'repeat-cursor': reply({'tools': [], 'nextCursor': 'same'}); return
@@ -159,6 +164,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 for name in selected], 'nextCursor': '第二页' if cursor is None else ''})
         elif method == 'tools/call':
             name = message['params']['name']
+            if name == 'echo' and message['params']['arguments'].get('text') == 'progress':
+                assert message['params']['_meta']['progressToken'] == mid
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.send_header('Connection', 'close')
+                self.end_headers()
+                def event(data):
+                    self.wfile.write(b'data: ' + json.dumps(data).encode() + b'\n\n')
+                    self.wfile.flush()
+                for step in range(3):
+                    time.sleep(.13)
+                    event({'jsonrpc': '2.0', 'method': 'notifications/progress',
+                           'params': {'progressToken': mid, 'progress': step}})
+                event({'jsonrpc': '2.0', 'id': mid, 'result': {'content': []}})
+                return
             if name == 'wait':
                 pending[(mode, mid)] = threading.Event()
                 self.send_response(200); self.send_header('Content-Type', 'text/event-stream')
@@ -221,6 +241,9 @@ try:
         if len(sys.argv) > 2:
             example = subprocess.run([sys.argv[2], 'echo', '{"text":"HTTP example"}', url + '/example'], capture_output=True, text=True, timeout=5, check=True)
             assert example.stdout == 'HTTP example\n'
+            resources = subprocess.run([sys.argv[2], '--resources', '*', url + '/resources'],
+                                       capture_output=True, text=True, timeout=5, check=True)
+            assert json.loads(resources.stdout) == {'resources': [{'uri': 'demo://one', 'name': 'demo://one'}]}
     assert not errors, errors
     normal = [x for x in logs if x['mode'] == 'normal']
     posts = [x['message'] for x in normal if x['verb'] == 'POST']

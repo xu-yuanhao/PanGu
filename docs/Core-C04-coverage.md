@@ -39,7 +39,7 @@ index.ts 不导出 getDefaultStreamFn；未把内部读取函数误列成必须�
 | context.messages | system/user/assistant/toolResult 顺序、时间戳和内容；本轮四角色同请求，源 append 后覆写 stack text，源 Core 销毁后解析 output |
 | options 11 字段 | temperature、samplingParams、maxTokens、reasoning、cacheRetention、sessionId、headers、metadata、transport、thinkingBudgets、maxRetryDelayMs：空对象全省略；同请求完整有效值（0/off/none、中文/NUL session、嵌套数组/null/false）；同请求全部 null；每字段 yyjson_equals 对比输入并断言成员数 |
 | 本地/未知 options | apiKey/authToken/proxyUrl/signal/onPayload/onResponse/customOption 全部被过滤；这些是合成测试值，不用真实凭据。null 场景仅验证 JSON.stringify 保留，并不声称 TS 类型或 provider 接受 null |
-| system sections/tools | 删除 null、显式空文本；toolsRemoved 两项；两个 toolsAdded，constrainedSampling false/true；嵌套 array/anyOf/null/string/enum/required/additionalProperties=false 的 Schema 与原 JSON 完整相等，无 Schema 转换声明 |
+| system sections/tools | 删除 null、显式空文本；toolsRemoved 两项；toolsAdded 覆盖旧布尔 false/true、JSON Schema prefer/require、Lark + Regex 双变体；嵌套 array/anyOf/null/string/enum/required/additionalProperties=false 的 Schema 与原 JSON 完整相等，无 Schema 转换声明 |
 | content | text 的中文/NUL/换行/引号/反斜杠及 textSignature；image base64/mimeType；thinkingSignature/redacted true（原 false）；toolCall arguments 嵌套 null/空串/中文/0/false、namespace/thoughtSignature/argumentsError |
 | assistant | 原 responseModel/responseId（内含NUL）、rawStopReason、diagnostics/deferred、endTurn=false、非有限成本 null；本轮 max/length/endTurn=true/errorMessage/durationMs=0、非零 usage 与 totalFromProvider=true |
 | toolResult | 原 isError=true/details/nestedCalls；本轮 isError=false、text+image、details 数组（null/false/object）、durationMs=7；structured_json 为本地工具结果能力，不属于来源 ToolResultMessage wire，继续断言不发送 structuredContent |

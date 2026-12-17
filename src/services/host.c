@@ -1,3 +1,4 @@
+#include "extension-internal.h"
 /* Native scope/lease adaptation of Cordis fiber effects and Harness scope.
  * Sources and adopted revisions: examples/services/README.md. */
 #include <pangu/services/host.h>
@@ -29,7 +30,7 @@ struct listener {
 };
 struct pg_scope {
   pg_host *host;
-  pg_scope *parent, *next, *publication;
+  pg_scope *parent, *next, *publication, *excluded;
   int state;
   size_t users;
   effect *effects;
@@ -128,6 +129,31 @@ pg_status pg_scope_defer(pg_scope *s, pg_cleanup_fn fn, void *ctx) {
   s->effects = e;
   return PG_OK;
 }
+/* A candidate generation is private until every plugin has applied. It
+ * must not acquire an old generation's services or keep it alive at commit. */
+pg_status pg_stage_create(pg_scope *owner, pg_scope *old, pg_scope **next) {
+  if (!owner || !owner->parent || owner->host->dispatches) return PG_FAILED;
+  pg_status st = pg_scope_create(owner, next);
+  if (!st) (*next)->excluded = old;
+  return st;
+}
+/* Export one nested plugin alongside the extension which owns it. Its
+ * dependencies, leases and teardown still belong to the child scope. */
+void pg_export_child(pg_scope *child) {
+  pg_scope *owner=child->parent;
+  child->publication=owner->publication ? owner->publication : owner;
+}
+void pg_stage_publish(pg_scope *stage) {
+  for (pg_scope *c = stage->host->scopes; c; c = c->next)
+    if (c->publication == stage && within(c,stage))
+      c->publication = stage->parent->parent;
+  stage->excluded = NULL;
+}
+static int visible(pg_scope *requester, pg_scope *owner) {
+  for (pg_scope *s = requester; s; s = s->parent)
+    if (s->excluded && within(owner, s->excluded)) return 0;
+  return 1;
+}
 pg_status pg_service_register(pg_scope *s, pg_name n, uint32_t abi,
                               const void *table, void *ctx) {
   if (!s || !valid(n) || !abi || !table)
@@ -163,7 +189,7 @@ pg_status pg_service_acquire(pg_scope *s, pg_name n, uint32_t abi,
   for (pg_scope *p = s; p && !b; p = p->parent)
     for (binding *q = s->host->bindings; q; q = q->next)
       if ((q->owner->publication ? q->owner->publication : q->owner) == p &&
-          active(q->owner) && equal(n, q->name)) {
+          active(q->owner) && equal(n, q->name) && visible(s, q->owner)) {
         b = q;
         break;
       }

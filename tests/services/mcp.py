@@ -22,7 +22,8 @@ with tempfile.TemporaryDirectory(prefix='pangu MCP 中文 space ') as directory:
                 pass
         raise
     logs = [json.loads(line) for line in (root / 'normal.jsonl').read_text().splitlines()]
-    assert [m.get('method') for m in logs[:4]] == ['initialize', 'notifications/initialized', 'tools/list', 'tools/list']
+    assert any(m.get('id') == 'roots' and m.get('result', {}).get('roots') == [{'uri': 'file:///workspace', 'name': 'workspace'}] for m in logs)
+    assert [m.get('method') for m in logs if m.get('method')][:4] == ['initialize', 'notifications/initialized', 'tools/list', 'tools/list']
     calls = [m for m in logs if m.get('method') == 'tools/call']
     # Invalid arguments were rejected by production Schema before remote dispatch.
     assert all(m['params']['arguments'].get('text') != 17 for m in calls)
@@ -57,3 +58,14 @@ with tempfile.TemporaryDirectory(prefix='pangu MCP 中文 space ') as directory:
                              sys.executable, server, 'example', str(example_root)],
                             check=True, capture_output=True, text=True, timeout=10)
     assert result.stdout == 'stdio example\n'
+
+    listing = subprocess.run([sys.argv[3], '--list-tools', '*', sys.executable,
+                              server, 'example', str(example_root)],
+                             check=True, capture_output=True, timeout=10)
+    items = json.loads(listing.stdout)
+    assert len(items) == 8 and items[0]['name'] == 'echo'
+    assert 'annotations' not in items[0]
+    assert items[4]['name'] == 'structured'
+    assert items[4]['outputSchema'] == {'type': 'object'}
+    assert items[4]['annotations'] == {'readOnlyHint': True}
+    assert items[4]['_meta'] == {'example/id': '元数据'}

@@ -1,7 +1,11 @@
 #include <pangu/agent/app.h>
 #include <uv.h>
+#ifdef PANGU_AGENT_CODEMODE
+#include <pangu/services/codemode.h>
+#endif
 #ifdef PANGU_AGENT_MCP
 #include "mcp_config.h"
+#include <yyjson.h>
 #endif
 #ifdef PANGU_AGENT_RESOURCES
 #include <pangu/services/resources.h>
@@ -10,14 +14,16 @@
 #include <pangu/tui/plugin.h>
 #endif
 #ifdef PANGU_AGENT_REAL
+#include <pangu/services/execution.h>
 #include <pangu/services/model.h>
 #include <pangu/services/tools.h>
-#include <uv.h>
+#include <sys/stat.h>
 #endif
 #if defined(PANGU_AGENT_SCHEMA) || defined(PANGU_AGENT_MCP)
 #include <pangu/services/schema.h>
 #endif
 #include <errno.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,9 +85,15 @@ static pangu_status poll(void *ctx, pangu_core *owner) {
     pangu_core_cancel(owner);
   return pangu_core_is_cancelled(owner) ? PANGU_CANCELLED : PANGU_OK;
 }
+static void exec_poll(void *ctx) {
+  pg_agent_app *app = ctx;
+  pg_agent_app_poll(app, NULL);
+  if (interrupted)
+    pg_session_cancel(pg_agent_app_session(app));
+}
 #endif
 typedef enum {
-  INPUT,
+  ACTION_INPUT,
   TREE,
   SWITCH,
   RESET,
@@ -92,11 +104,18 @@ typedef enum {
   RESUME,
   QUEUES,
   CLEAR_QUEUE,
-  RELOAD
+  RELOAD,
+  SET_NAME,
+  SET_LABEL,
+  SET_MODEL,
+  SET_THINKING,
+  RETRY,
+  FORK
 } action_kind;
 typedef struct {
   action_kind kind;
   const char *text;
+  const char *extra;
   uint64_t number;
 } action;
 static int number(const char *text, uint64_t *out) {
@@ -111,6 +130,9 @@ static int number(const char *text, uint64_t *out) {
   return 1;
 }
 static void show_tree(pangu_session *s) {
+  pangu_slice sname = pg_session_name(s);
+  if (sname.len)
+    printf("Session: %.*s\n", (int)sname.len, sname.data);
   for (size_t i = 0; i < pg_session_entry_count(s); i++) {
     pg_session_entry e;
     if (pg_session_entry_at(s, i, &e) != PG_SESSION_OK)
@@ -118,34 +140,130 @@ static void show_tree(pangu_session *s) {
     printf("%c entry=%llu parent=%llu kind=%s",
            e.id == pg_session_leaf(s) ? '*' : ' ', (unsigned long long)e.id,
            (unsigned long long)e.parent,
-           e.kind == PG_ENTRY_MESSAGE ? "message"
-           : e.kind == PG_ENTRY_RESET ? "reset"
+           e.kind == PG_ENTRY_MESSAGE    ? "message"
+           : e.kind == PG_ENTRY_RESET    ? "reset"
            : e.kind == PG_ENTRY_OMISSION ? "omission"
+           : e.kind == PG_ENTRY_MODEL    ? "model"
+           : e.kind == PG_ENTRY_THINKING ? "thinking"
                                          : "compaction");
     if (e.first_kept)
       printf(" kept=%llu", (unsigned long long)e.first_kept);
+    pangu_slice lbl = pg_session_label(s, e.id);
+    if (lbl.len)
+      printf(" label=%.*s", (int)lbl.len, lbl.data);
     putchar('\n');
   }
 }
 static int usage(void) {
   fputs("usage: pangu_agent_cli create|open FILE [--approval ask|never] [--sqlite] [--demo TEXT ... | "
-        "--deepseek TEXT ... | --tui-demo | --tui] [--cwd DIR] [--agent-dir "
-        "DIR] [--trust-project] [--no-tools] [--plugin LOCAL_PATH ...]\n"
+        "--prompt TEXT ... | --deepseek TEXT ... | --tui-demo | --tui] [--cwd DIR] [--agent-dir "
+        "DIR] [--trust-project] [--no-tools] [--exec-tools] [--plugin LOCAL_PATH ...]\n"
+#ifdef PANGU_AGENT_CODEMODE
+        "--codemode enables JavaScript tools. --tool-search defers MCP tools until discovery.\n"
+#endif
         "--plugin explicitly executes trusted native code, in path order; "
         "relative paths use --cwd. Plugins accept NULL/0 config.\n"
         "--mcp-config FILE explicitly executes trusted stdio server commands; "
         "relative config/cwd paths use --cwd.\n"
-        "DeepSeek reads user auth.json (when resources are built), "
-        "DEEPSEEK_API_KEY, PANGU_MODEL, PANGU_DEEPSEEK_ENDPOINT "
-        "from process environment.\n"
+        "Models: loads <agent-dir>/models.json via model catalog when present; "
+        "otherwise falls back to DeepSeek (auth.json, DEEPSEEK_API_KEY, "
+        "PANGU_MODEL, PANGU_DEEPSEEK_ENDPOINT).\n"
         "Resources: user ~/.pangu/agent (or PANGU_AGENT_DIR/--agent-dir); "
         "project .pangu requires --trust-project; --reload between inputs.\n"
         "Commands in order: --tree --switch ID --reset --handoff TEXT "
-        "--compact KEEP_TOKENS --compact-summary FIRST_KEPT TEXT --usage\n"
+        "--compact KEEP_TOKENS --compact-summary FIRST_KEPT TEXT --usage "
+        "--name TEXT --label ID TEXT --model PROVIDER MODEL_ID "
+        "--thinking off|minimal|low|medium|high|xhigh --retry --fork FILE\n"
         "Mailbox: --steer TEXT --follow-up TEXT --queues --resume "
         "--resume-demo --clear-queue steering|follow-up\n",
         stderr);
   return 2;
+}
+#ifdef PANGU_AGENT_REAL
+static int read_models_json(const char *agent_dir, char **out, size_t *out_len) {
+  *out = NULL;
+  *out_len = 0;
+  if (!agent_dir || !*agent_dir)
+    return 0;
+  size_t n = strlen(agent_dir);
+  static const char suffix[] = "/models.json";
+  if (n > SIZE_MAX - sizeof(suffix))
+    return -1;
+  char *path = malloc(n + sizeof(suffix));
+  if (!path)
+    return -1;
+  memcpy(path, agent_dir, n);
+  memcpy(path + n, suffix, sizeof(suffix));
+  uv_fs_t req;
+  int fd = uv_fs_open(NULL, &req, path, UV_FS_O_RDONLY, 0, NULL);
+  uv_fs_req_cleanup(&req);
+  free(path);
+  if (fd < 0)
+    return (fd == UV_ENOENT || fd == UV_ENOTDIR) ? 0 : -1;
+  int st = uv_fs_fstat(NULL, &req, fd, NULL);
+  uint64_t size = st == 0 ? req.statbuf.st_size : 0;
+  uint64_t mode = st == 0 ? req.statbuf.st_mode : 0;
+  uv_fs_req_cleanup(&req);
+  if (st != 0 || (mode & S_IFMT) != S_IFREG || size > 16u * 1024u * 1024u) {
+    uv_fs_close(NULL, &req, fd, NULL);
+    uv_fs_req_cleanup(&req);
+    return -1;
+  }
+  char *buf = malloc((size_t)size + 1);
+  if (!buf) {
+    uv_fs_close(NULL, &req, fd, NULL);
+    uv_fs_req_cleanup(&req);
+    return -1;
+  }
+  size_t total = 0;
+  while (total < (size_t)size) {
+    size_t chunk = (size_t)size - total;
+    if (chunk > (size_t)UINT_MAX)
+      chunk = (size_t)UINT_MAX;
+    uv_buf_t b = uv_buf_init(buf + total, (unsigned int)chunk);
+    ssize_t got = uv_fs_read(NULL, &req, fd, &b, 1, (int64_t)total, NULL);
+    uv_fs_req_cleanup(&req);
+    if (got < 0) {
+      free(buf);
+      uv_fs_close(NULL, &req, fd, NULL);
+      uv_fs_req_cleanup(&req);
+      return -1;
+    }
+    if (got == 0)
+      break;
+    total += (size_t)got;
+  }
+  uv_fs_close(NULL, &req, fd, NULL);
+  uv_fs_req_cleanup(&req);
+  buf[total] = '\0';
+  *out = buf;
+  *out_len = total;
+  return 1;
+}
+#endif
+static pangu_loop_config effective_loop(pangu_loop_config base,
+                                        pangu_session *session, int real,
+                                        int has_catalog,
+                                        const char *env_model) {
+  if (!real)
+    return base;
+  pg_session_model sm = pg_session_model_state(session);
+  if (sm.provider.len || sm.model_id.len) {
+    base.model_config = (pangu_model_config){0};
+    return base;
+  }
+  base.model_config = (pangu_model_config){0};
+  if (env_model && *env_model)
+    base.model_config.id = string(env_model);
+  if (!has_catalog) {
+    base.model_config.provider = SL("deepseek");
+    base.model_config.api = SL("openai-completions");
+#ifndef PANGU_AGENT_RESOURCES
+    if (!base.model_config.id.len)
+      base.model_config.id = SL("deepseek-chat");
+#endif
+  }
+  return base;
 }
 #if defined(PANGU_AGENT_REAL) && !defined(PANGU_AGENT_RESOURCES)
 static pangu_status environment_key(void *ctx, pangu_core *owner,
@@ -166,27 +284,106 @@ static void mcp_poll(void *ctx) {
   if (interrupted)
     pg_session_cancel(pg_agent_app_session(app));
 }
-static int install_mcp(pg_agent_app *app, const char *file, const char *cwd) {
-  pg_cli_mcp_config *parsed = NULL;
-  if (pg_cli_mcp_read(file, cwd, &parsed) != PG_OK)
-    return 0;
-  size_t count = pg_cli_mcp_count(parsed), used = 0;
-  if (count >= SIZE_MAX / sizeof(pg_dependency)) {
-    pg_cli_mcp_free(parsed);
-    return 0;
+#ifdef PANGU_AGENT_MCP_OAUTH
+static pangu_status oauth_poll(void *ctx) {
+  mcp_poll(ctx);
+  if (interrupted || pg_session_is_cancelled(pg_agent_app_session(ctx)))
+    return PANGU_CANCELLED;
+  return PANGU_OK;
+}
+#endif
+typedef struct {
+  int dirty;
+  pg_scope *catalog;
+} mcp_server;
+
+typedef struct retired_mcp {
+  struct retired_mcp *next;
+  pg_scope *aggregate, *catalog;
+} retired_mcp;
+
+typedef struct {
+  pg_cli_mcp_config *parsed;
+  pg_scope *root, *aggregate;
+  pg_dependency *sources;
+  mcp_server *servers;
+  size_t count, base;
+  retired_mcp *retired;
+} mcp_runtime;
+
+static void mcp_notification(void *ctx, pangu_slice frame) {
+  mcp_server *server = ctx;
+  yyjson_doc *doc = yyjson_read(frame.data, frame.len, 0);
+  yyjson_val *method = yyjson_obj_get(yyjson_doc_get_root(doc), "method");
+  if (yyjson_equals_str(method, "notifications/tools/list_changed"))
+    server->dirty = 1;
+  yyjson_doc_free(doc);
+}
+
+static void mcp_drained(void *ctx) {
+  mcp_runtime *m = ctx;
+  while (m->retired) {
+    retired_mcp *old = m->retired;
+    m->retired = old->next;
+    pg_scope_dispose(old->aggregate);
+    if (old->catalog) pg_scope_dispose(old->catalog);
+    free(old);
   }
-  pg_dependency *sources = calloc(count + 1, sizeof(*sources));
-  if (!sources) {
-    pg_cli_mcp_free(parsed);
-    return 0;
+}
+
+static pg_status publish_mcp(mcp_runtime *m, pg_scope **out) {
+  return pg_tools_aggregate_install(m->root, PG_NAME(PG_TOOLS_SERVICE),
+                                    m->sources, m->base + m->count, out);
+}
+
+static int refresh_mcp(void *ctx, pangu_core *core) {
+  mcp_runtime *m = ctx;
+  int changed = 0;
+  for (size_t i = 0; i < m->count && !pangu_core_is_cancelled(core); ++i) {
+    mcp_server *server = &m->servers[i];
+    if (!server->dirty) continue;
+    retired_mcp *old = malloc(sizeof(*old));
+    if (!old) break;
+    /* Coalesce notifications, but keep any arriving during this listing. */
+    server->dirty = 0;
+    pg_scope *catalog = NULL, *aggregate = NULL;
+    pg_name name = m->sources[m->base + i].name;
+    if (pg_mcp_tools_refresh(m->root, name, core, &catalog) != PG_OK ||
+        publish_mcp(m, &aggregate) != PG_OK) {
+      if (catalog) pg_scope_dispose(catalog);
+      free(old);
+      if (!pangu_core_is_cancelled(core))
+        fputs("MCP tools refresh failed, keeping previous tools\n", stderr);
+      continue;
+    }
+    *old = (retired_mcp){m->retired, m->aggregate, server->catalog};
+    m->retired = old;
+    m->aggregate = aggregate;
+    server->catalog = catalog;
+    changed = 1;
   }
-  pg_scope *root = pg_agent_app_scope(app), *scope = NULL;
-  pg_lease *base = NULL;
-  pg_status status = pg_service_acquire(root, PG_NAME(PG_TOOLS_SERVICE), 1, &base);
-  if (status == PG_OK) {
-    sources[used++] = (pg_dependency){PG_NAME(PG_TOOLS_SERVICE), 1};
-    pg_lease_release(base);
-  } else if (status == PG_NOT_FOUND)
+  return changed;
+}
+
+static int install_mcp(pg_agent_app *app, const char *file, const char *cwd,
+                       const char *agent_dir, mcp_runtime *m) {
+  (void)agent_dir;
+  if (pg_cli_mcp_read(file, cwd, &m->parsed) != PG_OK) return 0;
+  pg_cli_mcp_config *parsed = m->parsed;
+  size_t count = m->count = pg_cli_mcp_count(parsed);
+  if (count >= SIZE_MAX / sizeof(pg_dependency)) return 0;
+  m->sources = calloc(count + 1, sizeof(*m->sources));
+  m->servers = calloc(count, sizeof(*m->servers));
+  if (!m->sources || (count && !m->servers)) return 0;
+  pg_scope *root = m->root = pg_agent_app_scope(app), *scope = NULL;
+  /* Preserve a stable local-only dependency. Using pangu.tools again would
+   * pull the previous aggregate and its removed tools into the new one. */
+  pg_dependency local = {PG_NAME(PG_TOOLS_SERVICE), 1};
+  pg_name base = PG_NAME("pangu.agent.mcp.local");
+  pg_status status = pg_tools_aggregate_install(root, base, &local, 1, &scope);
+  if (status == PG_OK)
+    m->sources[m->base++] = (pg_dependency){base, 1};
+  else if (status == PG_NOT_FOUND)
     status = PG_OK;
   for (size_t i = 0; status == PG_OK && i < count; i++) {
     const pg_mcp_http_config *http = pg_cli_mcp_http_at(parsed, i);
@@ -196,7 +393,15 @@ static int install_mcp(pg_agent_app *app, const char *file, const char *cwd) {
       config.validate = pg_schema_validate;
       config.poll = mcp_poll;
       config.poll_ctx = app;
-      status = pg_plugin_install(root, &pg_mcp_http_plugin, &config,
+      config.events = (pg_mcp_events){.ctx = &m->servers[i],
+                                       .notification = mcp_notification};
+#ifdef PANGU_AGENT_MCP_OAUTH
+      pg_cli_oauth *auth = pg_cli_oauth_at(parsed, i);
+      if (auth)
+        status = pg_cli_oauth_install(auth, root, &config, agent_dir, oauth_poll);
+      else
+#endif
+        status = pg_plugin_install(root, &pg_mcp_http_plugin, &config,
                                  sizeof(config), &scope);
 #else
       status = PG_NOT_FOUND;
@@ -206,30 +411,33 @@ static int install_mcp(pg_agent_app *app, const char *file, const char *cwd) {
       config.validate = pg_schema_validate;
       config.poll = mcp_poll;
       config.poll_ctx = app;
+      config.events = (pg_mcp_events){.ctx = &m->servers[i],
+                                       .notification = mcp_notification};
       status = pg_plugin_install(root, &pg_mcp_stdio_plugin, &config,
                                  sizeof(config), &scope);
     }
     if (status == PG_OK)
-      sources[used++] = (pg_dependency){pg_cli_mcp_at(parsed, i)->service_name, 1};
+      m->sources[m->base + i] = (pg_dependency){pg_cli_mcp_at(parsed, i)->service_name, 1};
   }
-  if (status == PG_OK)
-    status = pg_tools_aggregate_install(root, PG_NAME(PG_TOOLS_SERVICE),
-                                         sources, used, &scope);
-  free(sources);
-  pg_cli_mcp_free(parsed);
-  /* Caller closes app on failure, disposing every successfully started child. */
-  return status == PG_OK;
+  return status == PG_OK && publish_mcp(m, &m->aggregate) == PG_OK &&
+         pg_agent_app_set_tool_refresh(app, m, refresh_mcp, mcp_drained) == PG_OK;
 }
 #endif
 int main(int argc, char **argv) {
   if (argc < 3 || (strcmp(argv[1], "create") && strcmp(argv[1], "open")))
     return usage();
-  int real = 0, tui = 0, no_tools = 0, mode = 0;
+  int real = 0, tui = 0, no_tools = 0, exec_tools = 0, mode = 0;
   const char *cwd_arg = NULL, *agent_dir = getenv("PANGU_AGENT_DIR");
   const char *mcp_file = NULL;
   int trust_project = 0;
   pg_session_backend backend = PG_STORE_JSONL;
   pg_app_approval_policy approval = PG_APP_APPROVAL_DISABLED;
+#ifdef PANGU_AGENT_MCP
+  mcp_runtime mcp = {0};
+#endif
+#ifdef PANGU_AGENT_CODEMODE
+  unsigned code_flags = 0;
+#endif
   action *prompts = calloc((size_t)argc, sizeof(*prompts));
   int needs_model = 0;
   if (!prompts)
@@ -244,8 +452,16 @@ int main(int argc, char **argv) {
       else if (!strcmp(policy, "never")) approval = PG_APP_APPROVAL_NEVER;
       else { free(prompts); return usage(); }
     }
+#ifdef PANGU_AGENT_CODEMODE
+    else if (!strcmp(argv[i], "--codemode"))
+      code_flags |= PG_APP_CODEMODE;
+    else if (!strcmp(argv[i], "--tool-search"))
+      code_flags |= PG_APP_TOOL_SEARCH;
+#endif
     else if (!strcmp(argv[i], "--no-tools"))
       no_tools = 1;
+    else if (!strcmp(argv[i], "--exec-tools"))
+      exec_tools = 1;
     else if (!strcmp(argv[i], "--trust-project"))
       trust_project = 1;
     else if (!strcmp(argv[i], "--agent-dir") && i + 1 < argc)
@@ -255,20 +471,49 @@ int main(int argc, char **argv) {
       mcp_file = argv[++i];
     else if (!strcmp(argv[i], "--plugin") && i + 1 < argc && argv[i + 1][0])
       prompts[(size_t)argc - 1 - native_count++] =
-          (action){INPUT, argv[++i], 0}; /* Paths occupy the unused tail. */
+          (action){ACTION_INPUT, argv[++i], NULL, 0}; /* Paths occupy the unused tail. */
     else if (!strcmp(argv[i], "--reload") && !tui)
-      prompts[count++] = (action){RELOAD, NULL, 0};
+      prompts[count++] = (action){RELOAD, NULL, NULL, 0};
+    else if (!strcmp(argv[i], "--name") && i + 1 < argc && !tui)
+      prompts[count++] = (action){SET_NAME, argv[++i], NULL, 0};
+    else if (!strcmp(argv[i], "--label") && i + 2 < argc && !tui) {
+      uint64_t id;
+      if (!number(argv[++i], &id)) {
+        free(prompts);
+        return usage();
+      }
+      prompts[count++] = (action){SET_LABEL, argv[++i], NULL, id};
+    } else if (!strcmp(argv[i], "--model") && i + 2 < argc && !tui) {
+      const char *prov = argv[++i], *mid = argv[++i];
+      prompts[count++] = (action){SET_MODEL, prov, mid, 0};
+    } else if (!strcmp(argv[i], "--thinking") && i + 1 < argc && !tui) {
+      const char *lv = argv[++i];
+      pangu_thinking_level tl;
+      if (!strcmp(lv, "off")) tl = PANGU_THINKING_OFF;
+      else if (!strcmp(lv, "minimal")) tl = PANGU_THINKING_MINIMAL;
+      else if (!strcmp(lv, "low")) tl = PANGU_THINKING_LOW;
+      else if (!strcmp(lv, "medium")) tl = PANGU_THINKING_MEDIUM;
+      else if (!strcmp(lv, "high")) tl = PANGU_THINKING_HIGH;
+      else if (!strcmp(lv, "xhigh")) tl = PANGU_THINKING_XHIGH;
+      else { free(prompts); return usage(); }
+      prompts[count++] = (action){SET_THINKING, NULL, NULL, (uint64_t)tl};
+    } else if (!strcmp(argv[i], "--retry") && !tui) {
+      needs_model = 1;
+      prompts[count++] = (action){RETRY, NULL, NULL, 0};
+    } else if (!strcmp(argv[i], "--fork") && i + 1 < argc && !tui)
+      prompts[count++] = (action){FORK, argv[++i], NULL, 0};
     else if (!strcmp(argv[i], "--cwd") && i + 1 < argc)
       cwd_arg = argv[++i];
-    else if (!strcmp(argv[i], "--demo") || !strcmp(argv[i], "--deepseek")) {
-      int next = !strcmp(argv[i], "--deepseek") ? 2 : 1;
+    else if (!strcmp(argv[i], "--demo") || !strcmp(argv[i], "--deepseek") ||
+             !strcmp(argv[i], "--prompt")) {
+      int next = !strcmp(argv[i], "--demo") ? 1 : 2;
       if (tui || (mode && mode != next) || i + 1 >= argc) {
         free(prompts);
         return usage();
       }
       mode = next;
       real = next == 2;
-      prompts[count++] = (action){INPUT, argv[++i], 0};
+      prompts[count++] = (action){ACTION_INPUT, argv[++i], NULL, 0};
     } else if (!strcmp(argv[i], "--tui-demo") || !strcmp(argv[i], "--tui")) {
       if (mode || count) {
         free(prompts);
@@ -282,7 +527,7 @@ int main(int argc, char **argv) {
                i + 1 < argc && !tui) {
       pangu_queue_kind kind =
           !strcmp(argv[i], "--steer") ? PANGU_STEERING : PANGU_FOLLOW_UP;
-      prompts[count++] = (action){ENQUEUE, argv[++i], kind};
+      prompts[count++] = (action){ENQUEUE, argv[++i], NULL, kind};
     } else if ((!strcmp(argv[i], "--resume") ||
                 !strcmp(argv[i], "--resume-demo")) &&
                !tui) {
@@ -295,16 +540,16 @@ int main(int argc, char **argv) {
         real = 0;
       } else
         needs_model = 1;
-      prompts[count++] = (action){RESUME, NULL, 0};
+      prompts[count++] = (action){RESUME, NULL, NULL, 0};
     } else if (!strcmp(argv[i], "--queues") && !tui) {
-      prompts[count++] = (action){QUEUES, NULL, 0};
+      prompts[count++] = (action){QUEUES, NULL, NULL, 0};
     } else if (!strcmp(argv[i], "--clear-queue") && i + 1 < argc && !tui) {
       const char *name = argv[++i];
       if (strcmp(name, "steering") && strcmp(name, "follow-up")) {
         free(prompts);
         return usage();
       }
-      prompts[count++] = (action){CLEAR_QUEUE, NULL,
+      prompts[count++] = (action){CLEAR_QUEUE, NULL, NULL,
                                   !strcmp(name, "steering") ? PANGU_STEERING
                                                             : PANGU_FOLLOW_UP};
     } else if (!strcmp(argv[i], "--tree") || !strcmp(argv[i], "--usage") ||
@@ -316,9 +561,9 @@ int main(int argc, char **argv) {
       prompts[count++] = (action){!strcmp(argv[i], "--tree")    ? TREE
                                   : !strcmp(argv[i], "--usage") ? USAGE
                                                                 : RESET,
-                                  NULL, 0};
+                                  NULL, NULL, 0};
     } else if (!strcmp(argv[i], "--handoff") && i + 1 < argc && !tui) {
-      prompts[count++] = (action){RESET, argv[++i], 0};
+      prompts[count++] = (action){RESET, argv[++i], NULL, 0};
     } else if ((!strcmp(argv[i], "--switch") || !strcmp(argv[i], "--compact") ||
                 !strcmp(argv[i], "--compact-summary")) &&
                i + 1 < argc && !tui) {
@@ -340,7 +585,7 @@ int main(int argc, char **argv) {
       }
       if (kind == COMPACT)
         needs_model = 1;
-      prompts[count++] = (action){kind, text, n};
+      prompts[count++] = (action){kind, text, NULL, n};
     } else {
       free(prompts);
       return usage();
@@ -357,7 +602,7 @@ int main(int argc, char **argv) {
 #endif
 #ifndef PANGU_AGENT_REAL
   if (real) {
-    fputs("DeepSeek service was not built\n", stderr);
+    fputs("Model service was not built\n", stderr);
     free(prompts);
     return 1;
   }
@@ -370,7 +615,11 @@ int main(int argc, char **argv) {
   }
 #endif
 #ifndef PANGU_AGENT_RESOURCES
-  int wants_resources = trust_project || agent_dir != NULL;
+  int wants_resources = trust_project
+#ifndef PANGU_AGENT_REAL
+                        || agent_dir != NULL
+#endif
+      ;
   for (size_t i = 0; i < count; i++)
     if (prompts[i].kind == RELOAD)
       wants_resources = 1;
@@ -445,7 +694,7 @@ int main(int argc, char **argv) {
     free(prompts);
     return 1;
   }
-#ifdef PANGU_AGENT_RESOURCES
+#if defined(PANGU_AGENT_RESOURCES) || defined(PANGU_AGENT_REAL) || defined(PANGU_AGENT_MCP_OAUTH)
   if (!agent_dir) {
     size_t home_size = 4096;
     char *home = malloc(home_size);
@@ -503,13 +752,16 @@ int main(int argc, char **argv) {
     memcpy(user_dir + n + 1, agent_dir, m + 1);
     agent_dir = user_dir;
   }
+#else
+  (void)agent_dir;
+#endif
+#ifdef PANGU_AGENT_RESOURCES
   pg_resources_config resources = {.user_directory = agent_dir,
                                    .cwd = cwd,
                                    .project_trusted = trust_project};
   pg_app_plugin plugins[] = {
       {&pg_resources_plugin, &resources, sizeof(resources)}};
 #else
-  (void)agent_dir;
   (void)trust_project;
 #endif
   pg_session_options options = {string(argv[2]), backend,
@@ -528,26 +780,18 @@ int main(int argc, char **argv) {
     free(prompts);
     return 1;
   }
-  int rc = 0;
-  pg_lease *tools = NULL;
+  int rc = 0, has_catalog = 0;
+  const char *env_model = NULL;
   pangu_loop_config loop = {.request = real ? NULL : demo};
 #ifdef PANGU_AGENT_REAL
   pg_deepseek_config provider = {.poll = poll, .poll_ctx = app};
   if (real) {
-    const char *endpoint = getenv("PANGU_DEEPSEEK_ENDPOINT"),
-               *model = getenv("PANGU_MODEL");
+    const char *endpoint = getenv("PANGU_DEEPSEEK_ENDPOINT");
+    env_model = getenv("PANGU_MODEL");
 #ifndef PANGU_AGENT_RESOURCES
     loop.get_api_key = environment_key;
 #endif
-    loop.model_config =
-        (pangu_model_config){.id = string(model && *model ? model : NULL),
-                             .provider = SL("deepseek"),
-                             .api = SL("openai-completions")};
     provider.endpoint = string(endpoint);
-#ifndef PANGU_AGENT_RESOURCES
-    if (!loop.model_config.id.len)
-      loop.model_config.id = SL("deepseek-chat");
-#endif
 #ifdef PANGU_AGENT_SCHEMA
     if (!no_tools) {
       pg_file_tools_config files = {.environment =
@@ -555,20 +799,58 @@ int main(int argc, char **argv) {
                                     .validate = pg_schema_validate};
       pg_scope *scope = NULL;
       if (pg_plugin_install(pg_agent_app_scope(app), &pg_file_tools_plugin,
-                            &files, sizeof(files), &scope) != PG_OK ||
-          pg_service_acquire(pg_agent_app_scope(app), PG_NAME(PG_TOOLS_SERVICE),
-                             1, &tools) != PG_OK) {
+                            &files, sizeof(files), &scope) != PG_OK) {
         rc = 1;
         goto done;
       }
-      const pg_tools_service *table = pg_lease_table(tools);
-      provider.tools = table->tools;
-      provider.tool_count = table->count;
+      if (exec_tools) {
+        pg_execution_tools_config exec = {
+            .environment = pg_local_execution_environment(),
+            .cwd = cwd,
+            .validate = pg_schema_validate,
+            .poll = exec_poll,
+            .poll_ctx = app};
+        pg_dependency sources[2] = {{PG_NAME(PG_TOOLS_SERVICE), 1},
+                                    {PG_NAME(PG_EXECUTION_TOOLS_SERVICE), 1}};
+        if (pg_plugin_install(pg_agent_app_scope(app),
+                              &pg_execution_tools_plugin, &exec, sizeof(exec),
+                              &scope) != PG_OK ||
+            pg_tools_aggregate_install(pg_agent_app_scope(app),
+                                       PG_NAME(PG_TOOLS_SERVICE), sources, 2,
+                                       &scope) != PG_OK) {
+          rc = 1;
+          goto done;
+        }
+      }
     }
+#else
+    (void)exec_tools;
 #endif
+    char *models_json = NULL;
+    size_t models_len = 0;
+    int models_loaded = read_models_json(agent_dir, &models_json, &models_len);
+    if (models_loaded < 0) {
+      fputs("models.json read failed\n", stderr);
+      rc = 1;
+      goto done;
+    }
     pg_scope *scope = NULL;
-    if (pg_plugin_install(pg_agent_app_scope(app), &pg_deepseek_plugin,
-                          &provider, sizeof(provider), &scope) != PG_OK) {
+    if (models_loaded == 1) {
+      pg_catalog_config catalog = {
+          .json = {models_json, models_len}, .poll = poll, .poll_ctx = app};
+      pg_status installed = pg_plugin_install(
+          pg_agent_app_scope(app), &pg_model_catalog_plugin, &catalog,
+          sizeof(catalog), &scope);
+      free(models_json);
+      if (installed != PG_OK) {
+        fputs("model catalog plugin installation failed\n", stderr);
+        rc = 1;
+        goto done;
+      }
+      has_catalog = 1;
+    } else if (pg_plugin_install(pg_agent_app_scope(app), &pg_deepseek_plugin,
+                                 &provider, sizeof(provider),
+                                 &scope) != PG_OK) {
       fputs("model plugin installation failed\n", stderr);
       rc = 1;
       goto done;
@@ -577,6 +859,7 @@ int main(int argc, char **argv) {
 #else
   (void)cwd_arg;
   (void)no_tools;
+  (void)exec_tools;
 #endif
   for (size_t i = 0; i < native_count; i++) {
     const char *path = prompts[(size_t)argc - 1 - i].text;
@@ -593,10 +876,29 @@ int main(int argc, char **argv) {
   }
   signal(SIGINT, interrupt_handler);
 #ifdef PANGU_AGENT_MCP
-  if (mcp_file && !install_mcp(app, mcp_file, cwd)) {
+  if (mcp_file && !no_tools && !install_mcp(app, mcp_file, cwd, agent_dir, &mcp)) {
     fputs("MCP configuration or server installation failed\n", stderr);
     rc = 1;
     goto done;
+  }
+#endif
+  if (no_tools) loop.override_fields |= PANGU_RUN_OVERRIDE_TOOLS;
+#ifdef PANGU_AGENT_CODEMODE
+  if (!no_tools) {
+    pg_app_codemode code = {.plugin = &pg_codemode_plugin, .flags = code_flags};
+#ifdef PANGU_AGENT_REAL
+    code.poll = poll;
+    code.poll_ctx = app;
+#endif
+#ifdef PANGU_AGENT_MCP
+    code.exposure = pg_cli_mcp_exposure;
+    code.exposure_ctx = mcp.parsed;
+#endif
+    if (pg_agent_app_set_codemode(app, &code) != PG_OK) {
+      fputs("Code Mode configuration failed\n", stderr);
+      rc = 1;
+      goto done;
+    }
   }
 #endif
   if (have_policy &&
@@ -606,7 +908,8 @@ int main(int argc, char **argv) {
     goto done;
   }
   if (pg_agent_app_set_approval(app, approval) != PG_OK) {
-    pg_agent_app_close(app); free(prompts); return 1;
+    rc = 1;
+    goto done;
   }
   pangu_session *session = pg_agent_app_session(app);
   if (!tui) {
@@ -616,7 +919,8 @@ int main(int argc, char **argv) {
   }
 #ifdef PANGU_AGENT_TUI
   if (tui) {
-    pg_tui_config config = {.loop = loop};
+    pg_tui_config config = {
+        .loop = effective_loop(loop, session, real, has_catalog, env_model)};
     rc = pg_agent_app_present(app, pg_tui_plugin(), &config, sizeof(config)) !=
          PG_OK;
   }
@@ -661,9 +965,11 @@ int main(int argc, char **argv) {
             .role = PANGU_USER, .content = &c, .content_count = 1};
         status =
             pg_agent_app_enqueue(app, (pangu_queue_kind)command.number, &m);
-      } else if (command.kind == RESUME)
-        status = pg_agent_app_run(app, NULL, 0, &loop);
-      else if (command.kind == CLEAR_QUEUE)
+      } else if (command.kind == RESUME) {
+        pangu_loop_config run_loop =
+            effective_loop(loop, session, real, has_catalog, env_model);
+        status = pg_agent_app_run(app, NULL, 0, &run_loop);
+      } else if (command.kind == CLEAR_QUEUE)
         status =
             pg_session_clear_queue(session, (pangu_queue_kind)command.number);
       else if (command.kind == SWITCH)
@@ -673,9 +979,36 @@ int main(int argc, char **argv) {
       else if (command.kind == SUMMARY)
         status = pg_session_compact_summary(session, command.number,
                                             string(command.text), NULL);
-      else if (command.kind == COMPACT)
-        status = pg_agent_app_compact(app, (size_t)command.number, &loop);
-      if (command.kind != INPUT) {
+      else if (command.kind == COMPACT) {
+        pangu_loop_config run_loop =
+            effective_loop(loop, session, real, has_catalog, env_model);
+        status = pg_agent_app_compact(app, (size_t)command.number, &run_loop);
+      } else if (command.kind == SET_NAME)
+        status = pg_session_set_name(session, string(command.text));
+      else if (command.kind == SET_LABEL)
+        status = pg_session_set_label(session, command.number, string(command.text));
+      else if (command.kind == SET_MODEL) {
+        pg_session_model m = {.provider = string(command.text),
+                              .model_id = string(command.extra)};
+        status = pg_session_set_model(session, &m);
+      } else if (command.kind == SET_THINKING)
+        status = pg_session_set_thinking_level(
+            session, (pangu_thinking_level)command.number);
+      else if (command.kind == RETRY) {
+        pangu_loop_config run_loop =
+            effective_loop(loop, session, real, has_catalog, env_model);
+        status = pg_agent_app_retry(app, &run_loop);
+      } else if (command.kind == FORK) {
+        pg_session_fork_options fo = {
+            .target = {string(command.text), backend, 1, 0},
+            .default_doc_policy = PG_FORK_DOC_CURRENT,
+            .copy_queues = 1};
+        pangu_session *forked = NULL;
+        status = pg_session_fork(session, &fo, &forked, NULL);
+        if (forked)
+          pg_session_destroy(forked);
+      }
+      if (command.kind != ACTION_INPUT) {
         if (status != PG_SESSION_OK) {
           fprintf(stderr, "Session command failed (%d)\n", status);
           rc = 1;
@@ -687,7 +1020,9 @@ int main(int argc, char **argv) {
                                .data = string(command.text)};
       pangu_message message = {
           .role = PANGU_USER, .content = &content, .content_count = 1};
-      status = pg_agent_app_run(app, &message, 1, &loop);
+      pangu_loop_config run_loop =
+          effective_loop(loop, session, real, has_catalog, env_model);
+      status = pg_agent_app_run(app, &message, 1, &run_loop);
       if (status != PG_SESSION_OK && status != PG_SESSION_CANCELLED) {
         rc = 1;
         break;
@@ -697,7 +1032,8 @@ int main(int argc, char **argv) {
       const pangu_message *tail =
           n ? pangu_core_message_at(history, n - 1) : NULL;
       if (tail && tail->role == PANGU_ASSISTANT &&
-          tail->stop_reason == PANGU_ERROR) {
+          (tail->stop_reason == PANGU_ERROR ||
+           tail->stop_reason == PANGU_ABORTED)) {
         rc = 1;
         break;
       }
@@ -705,9 +1041,12 @@ int main(int argc, char **argv) {
     pg_session_unsubscribe(session, subscription);
   }
 done:
-  if (tools)
-    pg_lease_release(tools);
   pg_agent_app_close(app);
+#ifdef PANGU_AGENT_MCP
+  free(mcp.sources);
+  free(mcp.servers);
+  pg_cli_mcp_free(mcp.parsed);
+#endif
   free(cwd);
   free(user_dir);
   free(prompts);

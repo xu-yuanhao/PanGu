@@ -141,7 +141,10 @@ with tempfile.TemporaryDirectory(prefix='PanGu MCP product 中文 ') as temp:
                         raise AssertionError('MCP call not reached')
                     process.send_signal(signal.SIGINT)
                 output, error = process.communicate(timeout=7)
-                assert process.returncode == 0, (output, error)
+                if cancel:
+                    assert process.returncode != -signal.SIGINT and process.returncode != 0, (output, error)
+                else:
+                    assert process.returncode == 0, (output, error)
                 assert (folder / 'written.txt').read_text() == 'actual local write'
                 assert 'fixture stderr' not in output + error
                 assert not list((folder / 'disabled').iterdir())

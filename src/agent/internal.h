@@ -4,6 +4,7 @@
 #include <pangu/agent/approval.h>
 #include <pangu/agent/session.h>
 #include <pangu/agent/tree.h>
+#include "model_internal.h"
 #include <sqlite3.h>
 #include <yyjson.h>
 typedef struct {
@@ -15,7 +16,17 @@ typedef struct {
   uint64_t parent, first_kept;
   pg_entry_kind kind;
   pangu_core *value, *input;
+  char *label;
+  size_t label_len;
+  /* Tagged payload is API for MODEL, serialized JSON for ROUTE. */
+  char *model_provider, *model_id, *model_payload;
+  size_t model_provider_len, model_id_len, model_payload_len;
+  pangu_thinking_level thinking_level;
 } pg_tree_node;
+typedef struct {
+  uint64_t entry_id;
+  char *documents;
+} pg_doc_snapshot;
 typedef struct {
   pg_tree_node *nodes;
   size_t count;
@@ -27,6 +38,10 @@ typedef struct pg_notification {
 } pg_notification;
 struct pangu_session {
   char *path, *documents, *draft_documents, *log;
+  char *name, *draft_name, *parent_path;
+  uint64_t parent_entry;
+  pg_doc_snapshot *doc_history, *draft_doc_history;
+  size_t doc_history_count, draft_doc_history_count;
   char *approval_events, *draft_approval_events;
   uint64_t approval_active;
   int approval_settling, approval_answered;
@@ -42,6 +57,9 @@ struct pangu_session {
   pg_notification *notifications, *notification_tail;
   int draining, prepared_hook;
   int operation, cancel_requested, recovery_attempted;
+  const pg_model_router *router;
+  void *router_ctx;
+  pg_branch_catalog catalog;
   const pg_context_classifier *classifier;
   void *classifier_ctx;
   uint64_t seq, next_listener;
@@ -54,12 +72,19 @@ struct pangu_session {
   pg_session_backend backend;
   sqlite3 *db;
   pg_session_status run_error;
+  /* Internal declaration-only refresh cannot inject messages or own queues. */
+  pangu_prepare_update_fn refresh_declarations;
 };
 pg_session_status pg_approval_decode(yyjson_val *, char **);
 pg_session_status pg_approval_recover(pangu_session *);
 pg_session_status pg_input_copy(const pangu_message *, pangu_core **);
 pg_session_status pg_input_attach(pangu_session *, const pangu_message *);
 pg_session_status pg_raw_queues_restore(yyjson_val *, const pangu_core *, pangu_core **);
+pangu_status pg_run_summary(pangu_session *, pangu_core *, const pangu_message *,
+                            pangu_loop_config *);
+pg_session_status pg_session_run_attempt(pangu_session *, const pangu_message *,
+                                         size_t, const pangu_loop_config *, uint64_t);
+pg_session_status pg_commit_route(pangu_session *, pangu_slice, pangu_slice, pangu_slice);
 pg_session_status pg_session_omit_attempt(pangu_session *, uint64_t);
 pg_session_status pg_session_compact_internal(pangu_session *, size_t,
                                               const pangu_loop_config *);
@@ -76,6 +101,11 @@ const pangu_core *pg_queue_source(const pangu_session *);
 pg_session_status pg_queues_clone(const pangu_core *, pangu_core **);
 yyjson_mut_val *pg_queues_encode(yyjson_mut_doc *, const pangu_core *);
 pg_session_status pg_queues_decode(yyjson_val *, pangu_core **);
+void pg_doc_history_clear(pg_doc_snapshot **, size_t *);
+pg_session_status pg_doc_history_clone(const pg_doc_snapshot *, size_t,
+                                       pg_doc_snapshot **, size_t *);
+pg_session_status pg_doc_history_record(pg_doc_snapshot **, size_t *,
+                                        uint64_t entry_id, const char *docs);
 void pg_tree_clear(pg_tree *);
 pg_session_status pg_tree_clone(const pg_tree *, pg_tree *);
 pg_session_status pg_tree_append(pg_tree *, pg_entry_kind,
@@ -90,6 +120,7 @@ pg_session_status pg_session_begin_internal(pangu_session *);
 void pg_session_rollback_internal(pangu_session *);
 yyjson_mut_val *pg_encode_message(yyjson_mut_doc *, const pangu_message *);
 pg_session_status pg_decode_message(yyjson_val *, pangu_core *);
-pg_session_status pg_store_open(pangu_session *, int, pg_session_diagnostic *);
-pg_session_status pg_store_write(pangu_session *, const char *, size_t);
+pg_session_status pg_agent_store_open(pangu_session *, int,
+                                      pg_session_diagnostic *);
+pg_session_status pg_agent_store_write(pangu_session *, const char *, size_t);
 #endif

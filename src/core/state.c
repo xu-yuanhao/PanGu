@@ -1,5 +1,6 @@
 /* Pi agent.ts PendingMessageQueue and subscription lifecycle, d5b3de22. */
 #include "internal.h"
+#include "sampling.h"
 #include <string.h>
 void pangu_core_state_init(pangu_core *c) {
     static const char metadata[]="{\"name\":\"unknown\",\"baseUrl\":\"\",\"reasoning\":false,\"input\":[],\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0},\"contextWindow\":0,\"maxTokens\":0}";
@@ -48,7 +49,9 @@ pangu_status pangu_core_set_tools(pangu_core *c,const pangu_tool *tools,size_t c
     size_t bytes=count*sizeof(*tools);
     for(size_t i=0;i<count;++i)
         if(!state_size(&bytes,tools[i].name) || !state_size(&bytes,tools[i].description) ||
-           !state_size(&bytes,tools[i].schema_json))return PANGU_INVALID;
+           !state_size(&bytes,tools[i].schema_json) || !pangu_sampling_valid(tools[i].sampling) ||
+           !state_size(&bytes,tools[i].sampling.openai_lark) ||
+           !state_size(&bytes,tools[i].sampling.openai_regex))return PANGU_INVALID;
     pangu_tool *next=bytes?c->memory.alloc(c->memory.ctx,bytes):NULL;
     if(bytes && !next)return PANGU_NOMEM;
     char *cursor=count?(char *)(next+count):NULL;
@@ -56,6 +59,8 @@ pangu_status pangu_core_set_tools(pangu_core *c,const pangu_tool *tools,size_t c
         next[i]=tools[i]; next[i].name=state_copy(tools[i].name,&cursor);
         next[i].description=state_copy(tools[i].description,&cursor);
         next[i].schema_json=state_copy(tools[i].schema_json,&cursor);
+        next[i].sampling.openai_lark=state_copy(tools[i].sampling.openai_lark,&cursor);
+        next[i].sampling.openai_regex=state_copy(tools[i].sampling.openai_regex,&cursor);
     }
     if(c->state_tools)c->memory.free(c->memory.ctx,c->state_tools);
     c->state_tools=next; c->state_tool_count=count; return PANGU_OK;

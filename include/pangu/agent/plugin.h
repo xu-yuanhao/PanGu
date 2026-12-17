@@ -49,6 +49,28 @@ typedef struct {
   pg_session_status (*approval_reply)(pangu_session *, uint64_t, pg_approval_outcome);
   uint64_t (*approval_pending)(const pangu_session *);
   pg_session_status (*approval_events)(const pangu_session *, pg_approval_event_sink, void *);
+  /* Optional R05 session properties, model/thinking switching, retry, fork,
+   * queue visibility, and compaction policy tail. Check size before use. */
+  pangu_slice (*name)(const pangu_session *);
+  pg_session_status (*set_name)(pangu_session *, pangu_slice);
+  pangu_slice (*label)(const pangu_session *, uint64_t);
+  pg_session_status (*set_label)(pangu_session *, uint64_t, pangu_slice);
+  pg_session_status (*find_label)(const pangu_session *, pangu_slice, uint64_t *);
+  pg_session_model (*model_state)(const pangu_session *);
+  pg_session_status (*set_model)(pangu_session *, const pg_session_model *);
+  pangu_thinking_level (*thinking_level)(const pangu_session *);
+  int (*has_thinking_level)(const pangu_session *);
+  pg_session_status (*set_thinking_level)(pangu_session *, pangu_thinking_level);
+  pg_session_status (*retry)(pangu_session *, const pangu_loop_config *);
+  pg_session_status (*fork)(const pangu_session *, const pg_session_fork_options *,
+                            pangu_session **, pg_session_diagnostic *);
+  size_t (*queue_count)(const pangu_session *, pangu_queue_kind);
+  const pangu_message *(*queue_at)(const pangu_session *, pangu_queue_kind, size_t);
+  pg_session_status (*clear_queue)(pangu_session *, pangu_queue_kind);
+  pg_session_status (*queue_mode)(pangu_session *, pangu_queue_kind, pangu_queue_mode);
+  pg_compaction_policy (*compaction_policy)(const pangu_session *);
+  pg_session_status (*set_compaction_policy)(pangu_session *, const pg_compaction_policy *);
+  size_t (*context_tokens)(const pangu_session *);
 } pg_session_service;
 /* Config is pg_session_options, copied/consumed synchronously by installation.
  * This default plugin owns Core driver + selected storage and the session. */

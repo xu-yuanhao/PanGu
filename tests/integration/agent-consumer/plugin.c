@@ -13,15 +13,18 @@ static pangu_status request(void *ctx,pangu_core *owner,const pangu_core *input,
     pangu_message reply={.role=PANGU_ASSISTANT,.content=&content,.content_count=1,.stop_reason=PANGU_DEFERRED,
         .diagnostics_json={"[]",2},.deferred_json={handle,sizeof(handle)-1},.has_end_turn=1};
     pangu_assistant_event event={.kind=PANGU_ASSISTANT_DONE,.reason=PANGU_DEFERRED};
-    char name[256];pg_lease *lease=0;
+    static const char echo[]="mcp__sdk__echo";
+    pg_lease *lease=0;
     if (requests++==0 && host->acquire(installed_scope,PG_NAME(PG_TOOLS_SERVICE),1,&lease)==PG_OK) {
         const pg_tools_service *tools=host->table(lease);
-        if (tools && tools->count && tools->tools[0].name.len<sizeof(name)) {
-            size_t len=tools->tools[0].name.len;memcpy(name,tools->tools[0].name.data,len);
-            content=(pangu_content){.kind=PANGU_TOOL_CALL,.name={name,len},.id={"installed-mcp",13},
-                .data={"{\"text\":\"SDK\"}",14}};
+        for (size_t i=0;tools && i<tools->count;++i) {
+            pangu_slice name=tools->tools[i].name;
+            if (name.len!=sizeof(echo)-1 || memcmp(name.data,echo,sizeof(echo)-1)) continue;
+            content=(pangu_content){.kind=PANGU_TOOL_CALL,.name={echo,sizeof(echo)-1},
+                .id={"installed-mcp",13},.data={"{\"text\":\"SDK\"}",14}};
             reply.stop_reason=PANGU_TOOL_USE;event.reason=PANGU_TOOL_USE;
             reply.deferred_json=(pangu_slice){0};
+            break;
         }
         host->release(lease);
     }

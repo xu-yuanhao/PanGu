@@ -1,3 +1,4 @@
+#include "../core/sampling.h"
 /* Source: Pi Durable harness/compaction.ts, d5b3de22 (MIT). Prompt text and
  * summary wrapping preserved. Synchronous Core model consumer, no task
  * scheduler. */
@@ -112,7 +113,10 @@ static size_t tool_tokens(const pangu_message *m, int removed) {
          yyjson_mut_obj_add_val(
              d, v, "parameters",
              yyjson_val_mut_copy(d, yyjson_doc_get_root(schema)));
-    if (ok && t->has_constrained_sampling)
+    if (ok && t->sampling.kind != PANGU_SAMPLING_NONE)
+      ok = yyjson_mut_obj_add_val(d, v, "constrainedSampling",
+                                  pangu_sampling_json(d, t->sampling));
+    else if (ok && t->has_constrained_sampling)
       ok = yyjson_mut_obj_add_bool(d, v, "constrainedSampling",
                                    t->constrained_sampling);
     if (ok)
@@ -372,7 +376,7 @@ pg_session_status pg_session_compact_internal(pangu_session *s, size_t keep,
   config.finish_turn_context = NULL;
   s->compaction_core = summary;
   s->running_flag = 1;
-  pangu_status code = pangu_core_run(summary, &question, 1, &config);
+  pangu_status code = pg_run_summary(s, summary, &question, &config);
   s->running_flag = 0;
   s->compaction_core = NULL;
   free(prompt.data);

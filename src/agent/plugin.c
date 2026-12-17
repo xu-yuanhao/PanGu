@@ -38,7 +38,26 @@ static const pg_session_service table = {.abi = PG_SESSION_ABI,
                                          .approval_request = pg_session_approval_request,
                                          .approval_reply = pg_session_approval_reply,
                                          .approval_pending = pg_session_approval_pending,
-                                         .approval_events = pg_session_approval_events};
+                                         .approval_events = pg_session_approval_events,
+                                         .name = pg_session_name,
+                                         .set_name = pg_session_set_name,
+                                         .label = pg_session_label,
+                                         .set_label = pg_session_set_label,
+                                         .find_label = pg_session_find_label,
+                                         .model_state = pg_session_model_state,
+                                         .set_model = pg_session_set_model,
+                                         .thinking_level = pg_session_thinking_level,
+                                         .has_thinking_level = pg_session_has_thinking_level,
+                                         .set_thinking_level = pg_session_set_thinking_level,
+                                         .retry = pg_session_retry,
+                                         .fork = pg_session_fork,
+                                         .queue_count = pg_session_queue_count,
+                                         .queue_at = pg_session_queue_at,
+                                         .clear_queue = pg_session_clear_queue,
+                                         .queue_mode = pg_session_queue_mode,
+                                         .compaction_policy = pg_session_compaction_policy,
+                                         .set_compaction_policy = pg_session_set_compaction_policy,
+                                         .context_tokens = pg_session_context_tokens};
 static pg_status apply(pg_scope *scope, const void *config, size_t size) {
   if (!config || size != sizeof(pg_session_options))
     return PG_INVALID;

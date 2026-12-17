@@ -6,14 +6,15 @@ extern "C" {
 #endif
 /* Native boundary version covers BOTH the injected host function table and
  * the current public Core message/content/tool/callback layouts used by modules.
+ * ABI 5 adds typed sampling configuration to pangu_tool and pangu_tool_declaration.
  * ABI 4 appends uint32_t presence (six optional-field bits) to pangu_message;
  * pangu_tool is unchanged from ABI 3 (owner-aware validate_call).
- * ABI 1/2/3 modules must be rebuilt: their shorter messages cannot be passed
- * to current Core consumers safely (ABI 1/2 also have older tool layouts).
+ * ABI 1–4 modules must be rebuilt: their messages and/or tool arrays are
+ * not layout-compatible with current Core consumers.
  * Loader checks this version before invoking factory/apply. Constructors still
  * run at dlopen. The export name below is a stable descriptor bootstrap symbol;
  * its historical v1 suffix does not override descriptor.abi compatibility. */
-#define PG_DYNAMIC_ABI 4u
+#define PG_DYNAMIC_ABI 5u
 #define PG_DYNAMIC_SYMBOL "pangu_plugin_descriptor_v1"
 #if defined(_WIN32)
 #define PG_PLUGIN_EXPORT __declspec(dllexport)

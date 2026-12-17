@@ -464,9 +464,118 @@ CLI errors remain generic and do not echo header values. Command values starting
 with `!` and resolved CR/LF are rejected; `$!` may produce a literal leading `!`. HTTP entries cannot
 contain command/args/cwd. HTTP support requires `PanGu::services_mcp_http` in the
 CLI build; enabled HTTP entries otherwise fail before any server starts.
-This explicit direct subset rejects env/auth/exposure and unknown fields;
-OAuth discovery/refresh and automatic configuration discovery remain unavailable. Diagnostics do
-not print configuration contents or child stderr.
+This explicit subset rejects env/auth and unknown fields. Without Code Mode,
+exposure settings are rejected before any server starts.
+
+### MCP OAuth in the CLI
+
+On POSIX hosts with `PanGu::services_mcp_oauth` (HTTP and OpenSSL Crypto),
+pass a trusted file with `--mcp-config`. For example, a public client with
+a registered ID can use the following server entry.
+
+```json
+{"mcpServers":{"remote":{"url":"https://example.com/mcp","oauth":{"clientId":"demo","scope":"read"}}}}
+```
+
+Omit `clientId` for dynamic registration (`clientRegistration: "dcr"`).
+Optional `authServerMetadataUrl` selects a trusted authorization server
+metadata document. Both endpoints require HTTPS except for loopback HTTP.
+Set `clientName` to a nonblank name to override PanGu during dynamic
+registration. For a confidential client, supply `clientId` and `clientSecret`.
+Secrets use the same single-pass environment expansion as headers. Shell
+commands are rejected. Prefer an environment reference in a trusted file.
+
+```json
+{"mcpServers":{"remote":{"url":"https://example.com/mcp","oauth":{"clientId":"demo","clientSecret":"${MCP_CLIENT_SECRET}"}}}}
+```
+
+The service selects Basic or POST from the authorization server metadata.
+A cross-origin token endpoint for a secret requires a trusted
+`authServerMetadataUrl`. The CLI rejects an Authorization header alongside
+OAuth. Builds without the plugin reject OAuth entries.
+
+For `"clientRegistration":"cimd"`, omit `clientId`, `clientSecret` and
+`clientName`. Set `PANGU_MCP_CIMD_BASE_URL` to the HTTPS directory where
+your host publishes PanGu client metadata. Do not include a query or fragment.
+The CLI uses `<base>/<id>/client.json` and the matching loopback redirect
+`http://127.0.0.1:<port>/callback/<id>`. The ID is the unpadded base64url
+encoding of the first nine SHA-256 bytes of the exact configured MCP URL.
+Each server gets its own path even when issuer identification is available.
+If specifying `callbackUrl`, use localhost or 127.0.0.1 and the base path
+`/callback`. PanGu appends the ID. The document must register this redirect
+and the server must support public CIMD. Disabled entries need no publication
+base. The CLI does not publish documents.
+
+The default redirect is `http://127.0.0.1:<free-port>/callback`. Set
+`callbackPort` for a fixed port or `callbackUrl` for an exact HTTP loopback
+path on 127.0.0.1, localhost (IPv4), or [::1]. Ports must agree. Queries
+and fragments are not allowed in the configured redirect. The browser
+launcher is `xdg-open` on Linux and `/usr/bin/open` on macOS. To override it,
+set `BROWSER` to a trusted executable that accepts one URL argument. No shell
+expansion or extra arguments are supported. Press Ctrl+C to cancel. The
+browser callback wait expires after three minutes.
+
+The CLI stores credentials as private JSON (0600) under
+`<agent-dir>/mcp-oauth/` (0700), keyed by the SHA-256 of the exact MCP URL.
+Use a private user-owned agent directory. One live connection holds the lock
+per URL. Close it before opening another. The service checks the server,
+client, issuer and token endpoint on reuse. The records contain plaintext
+tokens. Keep them out of projects and logs. Diagnostics omit authorization
+URLs, credentials and child stderr.
+
+### Code Mode and deferred MCP tools
+
+Build with `-DPANGU_SERVICES_CODEMODE=ON`. The CLI links QuickJS through
+`PanGu::services_codemode`. To enable scripts and discovery, pass
+`--codemode --tool-search` or select `"codemode"` and `"tool_search"` in
+`defaultTools` in the agent's `settings.json`. For example, this configuration
+keeps local file reading available and enables both optional tools.
+
+```json
+{"defaultTools":["read","codemode","tool_search"],"codemode":{"mode":"on"}}
+```
+
+Use `codemode.mode` of `only` to omit ordinary direct tools while keeping them
+available to scripts. The MCP configuration can set exposure by server and
+override it by the server's original tool name.
+
+```json
+{"mcpServers":{"docs":{"command":"/absolute/server","exposure":"deferred","toolExposure":{"status":"direct","internal":"hidden"}}}}
+```
+
+- `direct` declares the tool immediately in normal mode.
+- `deferred` enables `tool_search`. A successful result records its loaded names
+  on the active session branch. The next model request declares those tools.
+- `codemode` enables script access. If search is enabled it can load these tools too.
+- `hidden` excludes the tool from scripts, search and model declarations.
+
+With no explicit exposure the CLI keeps its existing direct MCP behavior
+unless discovery or scripting is selected. Discovery takes precedence when
+both are selected. `--no-tools` suppresses this composition and MCP startup.
+Use the same MCP configuration when reopening. Only available tools can be
+restored. Switching branches restores the corresponding loaded names and reset
+clears the selection. The ordinary app's script store lasts for its plugin
+scope. Durable uses its own private store transaction.
+
+SDK hosts pass `pg_codemode_plugin` to `pg_agent_app_set_codemode` before
+running the app. Each run binds the current tool lease and approval wrappers
+to the nested loop. Approval for a script does not grant permission to its
+nested calls. See `tests/agent/codemode.c` and `tests/agent/codemode_cli.py`.
+
+### MCP lifetime
+
+The CLI subscribes to `notifications/tools/list_changed` on stdio and HTTP
+connections, including OAuth. Once the transport delivers a notification,
+the next model request re-lists that server on the same connection. Repeated
+notifications coalesce. Each complete list replaces its previous declarations
+and script bindings. A failed page or aggregate leaves the previous tools
+available. A subsequent notification can trigger another attempt. The CLI
+does not poll idle connections in a background thread.
+
+SDK hosts can use `pg_mcp_tools_refresh` and `pg_agent_app_set_tool_refresh`.
+Keep local dependencies separate from the aggregate and retain prior scopes
+until the application releases the run leases. See `tests/agent/mcp_refresh.py`
+for a two-prompt session with a failed paginated refresh.
 
 Each enabled server installs the Services MCP plugin under its own service name.
 The Services aggregate retains the existing local/native `pangu.tools` and every

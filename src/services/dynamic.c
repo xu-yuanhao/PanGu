@@ -1,3 +1,4 @@
+#include "extension-internal.h"
 #include <pangu/services/dynamic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,7 +55,7 @@ static int absolute(pg_name p) {
   return p.size && p.data[0] == '/';
 #endif
 }
-pg_status pg_dynamic_plugin_load(pg_scope *parent, pg_name cwd, pg_name path,
+pg_status pg_load_named(pg_scope *parent, pg_name cwd, pg_name path, pg_name expected,
                                  const void *config, size_t size,
                                  pg_scope **out, pg_dynamic_diagnostic *d) {
   if (d)
@@ -134,6 +135,11 @@ pg_status pg_dynamic_plugin_load(pg_scope *parent, pg_name cwd, pg_name path,
     return fail(d, PG_DYNAMIC_DESCRIPTOR, PG_INVALID,
                 "invalid native plugin lifecycle descriptor");
   }
+  if (expected.size && (plugin->name.size != expected.size ||
+                        memcmp(plugin->name.data, expected.data, expected.size))) {
+    close_library(m);
+    return fail(d, PG_DYNAMIC_DESCRIPTOR, PG_INVALID, "package name differs from plugin name");
+  }
   install_context context = {m, plugin, config, size, 0};
   pg_plugin wrapper = *plugin;
   wrapper.apply = apply;
@@ -147,4 +153,10 @@ pg_status pg_dynamic_plugin_load(pg_scope *parent, pg_name cwd, pg_name path,
         "native plugin dependencies or apply failed; scope rolled back");
   }
   return PG_OK;
+}
+
+pg_status pg_dynamic_plugin_load(pg_scope *parent, pg_name cwd, pg_name path,
+                                 const void *config, size_t size,
+                                 pg_scope **out, pg_dynamic_diagnostic *d) {
+  return pg_load_named(parent, cwd, path, (pg_name){0}, config, size, out, d);
 }

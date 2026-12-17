@@ -183,7 +183,7 @@ static void legacy_sessions(void) {
       memcpy(log, session->log, prefix);
     memcpy(log + prefix, text, len);
     log[prefix + len] = '\n';
-    assert(pg_store_write(session, log, prefix + len + 1) == PG_SESSION_OK);
+    assert(pg_agent_store_write(session, log, prefix + len + 1) == PG_SESSION_OK);
     free(log);
     free(text);
     yyjson_mut_doc_free(d);

@@ -3,6 +3,7 @@
 #include <pangu/agent/app.h>
 #include <pangu/services/model.h>
 #include <pangu/services/resources.h>
+#include <pangu/services/tools.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -188,9 +189,378 @@ static pg_session_status raw_item(void *ctx, pangu_slice text) {
   (*n)++;
   return PG_SESSION_OK;
 }
+static pangu_status allow_tool_args(void *ctx, pangu_slice schema,
+                                    pangu_slice args) {
+  (void)ctx;
+  (void)schema;
+  (void)args;
+  return PANGU_OK;
+}
+static pangu_status stub_tool_exec(void *ctx, pangu_core *core,
+                                   const pangu_content *call,
+                                   pangu_tool_sink sink, void *out) {
+  (void)ctx;
+  (void)core;
+  pangu_content c = {.kind = PANGU_TEXT, .data = SL("stub-ok")};
+  pangu_message r = {.role = PANGU_TOOL_RESULT,
+                     .tool_call_id = call->id,
+                     .tool_name = call->name,
+                     .content = &c,
+                     .content_count = 1};
+  return sink(out, &r, 1);
+}
+static pangu_tool make_tool(pangu_slice name) {
+  return (pangu_tool){.name = name,
+                      .description = name,
+                      .schema_json = SL("{\"type\":\"object\"}"),
+                      .validate = allow_tool_args,
+                      .execute = stub_tool_exec};
+}
+typedef struct {
+  int turn;
+  int emit_tool_calls;
+  size_t tool_counts[4];
+  char tool_names[4][128];
+  char prompts[4][4096];
+} bind_spy;
+static pangu_status bind_request(void *ctx, pangu_core *owner,
+                                 const pangu_core *request,
+                                 pangu_model_sink sink, void *out) {
+  bind_spy *s = ctx;
+  assert(s->turn < 4);
+  int idx = s->turn++;
+  size_t tc = pangu_core_active_tool_count(owner);
+  s->tool_counts[idx] = tc;
+  s->tool_names[idx][0] = 0;
+  for (size_t i = 0; i < tc; i++) {
+    const pangu_tool *t = pangu_core_active_tool_at(owner, i);
+    assert(t);
+    if (i)
+      strcat(s->tool_names[idx], ",");
+    strncat(s->tool_names[idx], t->name.data, t->name.len);
+  }
+  const pangu_message *sys = pangu_core_message_at(request, 0);
+  assert(sys && sys->role == PANGU_SYSTEM && sys->content_count);
+  size_t plen = sys->content[0].data.len < sizeof(s->prompts[idx]) - 1
+                    ? sys->content[0].data.len
+                    : sizeof(s->prompts[idx]) - 1;
+  memcpy(s->prompts[idx], sys->content[0].data.data, plen);
+  s->prompts[idx][plen] = 0;
+  if (idx < s->emit_tool_calls) {
+    pangu_content call = {.kind = PANGU_TOOL_CALL,
+                          .id = idx == 0 ? SL("b1") : SL("b2"),
+                          .name = idx == 0 ? SL("custom_ping") : SL("write"),
+                          .data = SL("{}")};
+    pangu_message asst = {.role = PANGU_ASSISTANT,
+                          .content = &call,
+                          .content_count = 1,
+                          .stop_reason = PANGU_TOOL_USE};
+    return sink(out, &asst, 1);
+  }
+  pangu_content text = {.kind = PANGU_TEXT, .data = SL("bind-reply")};
+  pangu_message asst = {.role = PANGU_ASSISTANT,
+                        .content = &text,
+                        .content_count = 1,
+                        .stop_reason = PANGU_STOP};
+  return sink(out, &asst, 1);
+}
+typedef struct {
+  pangu_tool *next_tools;
+  size_t next_count;
+  int step;
+} dyn_update_ctx;
+static pangu_status dyn_next_turn(void *ctx, pangu_core *owner,
+                                  pangu_request_update_sink sink, void *out) {
+  (void)owner;
+  dyn_update_ctx *u = ctx;
+  u->step++;
+  if (u->step == 1) {
+    pangu_request_update upd = {.fields = PANGU_UPDATE_TOOLS,
+                                .tools = u->next_tools,
+                                .tool_count = u->next_count};
+    return sink(out, &upd);
+  }
+  if (u->step == 2) {
+    pangu_request_update upd = {
+        .fields = PANGU_UPDATE_TOOLS, .tools = NULL, .tool_count = 0};
+    return sink(out, &upd);
+  }
+  return PANGU_OK;
+}
+typedef struct {
+  const pangu_tool *tools;
+  size_t count;
+} test_tools_cfg;
+static pg_status install_test_tools(pg_scope *scope, const void *cfg_ptr,
+                                    size_t sz) {
+  assert(cfg_ptr && sz == sizeof(test_tools_cfg));
+  const test_tools_cfg *c = cfg_ptr;
+  pg_tools_service *svc = malloc(sizeof(*svc));
+  assert(svc);
+  svc->tools = c->tools;
+  svc->count = c->count;
+  assert(pg_scope_defer(scope, free, svc) == PG_OK);
+  return pg_service_register(scope, PG_NAME(PG_TOOLS_SERVICE), 1, svc, NULL);
+}
+static const pg_plugin test_tools_plugin = {
+    1, sizeof(pg_plugin), {"test.bind.tools", 15}, NULL, 0, install_test_tools};
+static void tool_binding_suite(const char *user_dir, const char *project_dir,
+                               const char *base_path, int sqlite) {
+  size_t n = strlen(user_dir) + 64;
+  char *buser = malloc(n), *bproj = malloc(n), *bpangu = malloc(n),
+       *bskills = malloc(n), *bskill = malloc(n), *bpath = malloc(strlen(base_path) + 32);
+  assert(buser && bproj && bpangu && bskills && bskill && bpath);
+  snprintf(buser, n, "%s/bind_u", user_dir);
+  snprintf(bproj, n, "%s/bind_p", project_dir);
+  snprintf(bpangu, n, "%s/.pangu", bproj);
+  snprintf(bskills, n, "%s/skills", buser);
+  snprintf(bskill, n, "%s/skills/vis", buser);
+  snprintf(bpath, strlen(base_path) + 32, "%s.bind", base_path);
+  uv_fs_t req;
+  uv_fs_mkdir(NULL, &req, buser, 0700, NULL); uv_fs_req_cleanup(&req);
+  uv_fs_mkdir(NULL, &req, bproj, 0700, NULL); uv_fs_req_cleanup(&req);
+  uv_fs_mkdir(NULL, &req, bpangu, 0700, NULL); uv_fs_req_cleanup(&req);
+  uv_fs_mkdir(NULL, &req, bskills, 0700, NULL); uv_fs_req_cleanup(&req);
+  uv_fs_mkdir(NULL, &req, bskill, 0700, NULL); uv_fs_req_cleanup(&req);
+  write_path(bskill, "SKILL.md",
+             "---\nname: vis\ndescription: Visible skill\n---\nSkill body\n");
+  write_path(buser, "settings.json", "{\"defaultProvider\":\"deepseek\"}");
+
+  pangu_tool all_tools[] = {make_tool(SL("read")), make_tool(SL("write")),
+                            make_tool(SL("edit")), make_tool(SL("grep")),
+                            make_tool(SL("find")), make_tool(SL("ls")),
+                            make_tool(SL("custom_ping"))};
+  test_tools_cfg tcfg = {all_tools, sizeof(all_tools) / sizeof(*all_tools)};
+  pg_resources_config rcfg = {
+      .user_directory = buser, .cwd = bproj, .project_trusted = 1};
+  pg_app_plugin plugins[] = {
+      {&pg_resources_plugin, &rcfg, sizeof(rcfg)},
+      {&test_tools_plugin, &tcfg, sizeof(tcfg)}};
+  pg_session_options opts = {{bpath, strlen(bpath)},
+                             sqlite ? PG_STORE_SQLITE : PG_STORE_JSONL,
+                             1,
+                             0};
+  pg_agent_app *app = NULL;
+  assert(pg_agent_app_open(&opts, plugins, 2, &app) == PG_OK);
+
+  pangu_content uc = {.kind = PANGU_TEXT, .data = SL("check tools")};
+  pangu_message um = {.role = PANGU_USER, .content = &uc, .content_count = 1};
+
+  /* 1. Default service tools without defaultTools -> read,write,edit + custom_ping */
+  bind_spy spy = {0};
+  pangu_loop_config cfg = {
+      .request = bind_request, .has_request_ctx = 1, .request_ctx = &spy};
+  assert(pg_agent_app_run(app, &um, 1, &cfg) == PG_SESSION_OK);
+  assert(!strcmp(spy.tool_names[0], "read,write,edit,custom_ping"));
+  assert(strstr(spy.prompts[0], "- read:") && strstr(spy.prompts[0], "- write:") &&
+         strstr(spy.prompts[0], "- edit:") && !strstr(spy.prompts[0], "- grep:") &&
+         strstr(spy.prompts[0], "<available_skills>"));
+
+  /* 2. Reload settings with defaultTools=["read","grep"] -> prompt & tools match */
+  write_path(bpangu, "settings.json", "{\"defaultTools\":[\"read\",\"grep\"]}");
+  assert(pg_agent_app_reload_resources(app) == PG_OK);
+  memset(&spy, 0, sizeof(spy));
+  assert(pg_agent_app_run(app, &um, 1, &cfg) == PG_SESSION_OK);
+  assert(!strcmp(spy.tool_names[0], "read,grep,custom_ping"));
+  assert(strstr(spy.prompts[0], "- read:") && strstr(spy.prompts[0], "- grep:") &&
+         !strstr(spy.prompts[0], "- write:") && strstr(spy.prompts[0], "<available_skills>"));
+
+  /* 3. Explicit caller tool selection ignores defaultTools and renders matching prompt */
+  pangu_tool explicit_tools[] = {make_tool(SL("write")), make_tool(SL("ls"))};
+  pangu_loop_config ecfg = cfg;
+  ecfg.tools = explicit_tools;
+  ecfg.tool_count = 2;
+  memset(&spy, 0, sizeof(spy));
+  assert(pg_agent_app_run(app, &um, 1, &ecfg) == PG_SESSION_OK);
+  assert(!strcmp(spy.tool_names[0], "write,ls"));
+  assert(strstr(spy.prompts[0], "- write:") && strstr(spy.prompts[0], "- ls:") &&
+         !strstr(spy.prompts[0], "- read:") && !strstr(spy.prompts[0], "<available_skills>"));
+
+  /* 4. Explicit empty override PANGU_RUN_OVERRIDE_TOOLS bypasses PG_TOOLS_SERVICE */
+  pangu_loop_config empty_cfg = cfg;
+  empty_cfg.override_fields = PANGU_RUN_OVERRIDE_TOOLS;
+  memset(&spy, 0, sizeof(spy));
+  assert(pg_agent_app_run(app, &um, 1, &empty_cfg) == PG_SESSION_OK);
+  assert(spy.tool_counts[0] == 0);
+  assert(strstr(spy.prompts[0], "(none)") && !strstr(spy.prompts[0], "- read:") &&
+         !strstr(spy.prompts[0], "<available_skills>"));
+
+  /* 5. Dynamic mid-run replacement via PANGU_UPDATE_TOOLS updates request_view prompt */
+  pangu_tool next_only[] = {make_tool(SL("write"))};
+  dyn_update_ctx dctx = {next_only, 1, 0};
+  pangu_loop_config dcfg = cfg;
+  dcfg.ctx = &dctx;
+  dcfg.prepare_next_turn_update = dyn_next_turn;
+  memset(&spy, 0, sizeof(spy));
+  spy.emit_tool_calls = 2;
+  assert(pg_agent_app_run(app, &um, 1, &dcfg) == PG_SESSION_OK);
+  assert(spy.turn == 3);
+  assert(!strcmp(spy.tool_names[0], "read,grep,custom_ping") &&
+         strstr(spy.prompts[0], "- read:") && strstr(spy.prompts[0], "<available_skills>"));
+  assert(!strcmp(spy.tool_names[1], "write") &&
+         strstr(spy.prompts[1], "- write:") && !strstr(spy.prompts[1], "- read:") &&
+         !strstr(spy.prompts[1], "<available_skills>"));
+  assert(spy.tool_counts[2] == 0 &&
+         strstr(spy.prompts[2], "(none)") && !strstr(spy.prompts[2], "- write:"));
+
+  /* 6. Dynamic PG_TOOLS_SERVICE replacement & scope unload cleanup */
+  pangu_tool alt_tools[] = {make_tool(SL("grep")), make_tool(SL("ls"))};
+  test_tools_cfg acfg = {alt_tools, 2};
+  pg_scope *child = NULL;
+  assert(pg_plugin_install(pg_agent_app_scope(app), &test_tools_plugin, &acfg,
+                           sizeof(acfg), &child) == PG_OK);
+  memset(&spy, 0, sizeof(spy));
+  assert(pg_agent_app_run(app, &um, 1, &cfg) == PG_SESSION_OK);
+  assert(!strcmp(spy.tool_names[0], "grep"));
+  assert(strstr(spy.prompts[0], "- grep:") && !strstr(spy.prompts[0], "- read:") &&
+         !strstr(spy.prompts[0], "<available_skills>"));
+  pg_scope_dispose(child);
+  memset(&spy, 0, sizeof(spy));
+  assert(pg_agent_app_run(app, &um, 1, &cfg) == PG_SESSION_OK);
+  assert(!strcmp(spy.tool_names[0], "read,grep,custom_ping"));
+
+  /* 7. Invalid tool descriptor fails cleanly without leaking binding */
+  pangu_tool bad_tool = make_tool((pangu_slice){"", 0});
+  pangu_loop_config bcfg = cfg;
+  bcfg.tools = &bad_tool;
+  bcfg.tool_count = 1;
+  assert(pg_agent_app_run(app, &um, 1, &bcfg) == PG_SESSION_INVALID);
+
+  pg_agent_app_close(app);
+  free(buser);
+  free(bproj);
+  free(bpangu);
+  free(bskills);
+  free(bskill);
+  free(bpath);
+}
+typedef struct {
+  int legacy_calls;
+  int request_calls;
+  int cancel_on_request;
+  int register_request;
+  int mismatch_base;
+  int mismatch_ctx;
+  pangu_core *seen_owner;
+  char last_key[32];
+  size_t last_key_len;
+  pg_credentials_service creds;
+  pg_credentials_service other_creds;
+  pg_credential_request_service req;
+} cred_req_state;
+static pg_status cr_legacy_get(void *ctx, pangu_slice provider, char **out,
+                               size_t *len) {
+  (void)provider;
+  cred_req_state *s = ctx;
+  s->legacy_calls++;
+  const char *k = "legacy-key";
+  size_t n = strlen(k);
+  *out = malloc(n);
+  if (!*out)
+    return PG_NOMEM;
+  memcpy(*out, k, n);
+  *len = n;
+  return PG_OK;
+}
+static pg_status cr_legacy_put(void *ctx, pangu_slice provider,
+                               pangu_slice key) {
+  (void)ctx;
+  (void)provider;
+  (void)key;
+  return PG_OK;
+}
+static pangu_status cr_request_get(void *ctx, pangu_core *owner,
+                                   pangu_slice provider,
+                                   pangu_api_key_sink sink, void *out) {
+  (void)provider;
+  cred_req_state *s = ctx;
+  s->request_calls++;
+  s->seen_owner = owner;
+  if (s->cancel_on_request) {
+    assert(owner != NULL);
+    pangu_core_cancel(owner);
+    return PANGU_CANCELLED;
+  }
+  return sink(out, SL("req-key"));
+}
+static pg_status cr_install(pg_scope *scope, const void *cfg, size_t size) {
+  assert(size == sizeof(cred_req_state *));
+  cred_req_state *s = *(cred_req_state *const *)cfg;
+  s->creds = (pg_credentials_service){cr_legacy_get, cr_legacy_put};
+  s->other_creds = (pg_credentials_service){cr_legacy_get, cr_legacy_put};
+  pg_status st = pg_service_register(scope, PG_NAME(PG_CREDENTIALS_SERVICE), 1,
+                                     &s->creds, s);
+  if (st != PG_OK || !s->register_request)
+    return st;
+  s->req = (pg_credential_request_service){
+      s->mismatch_base ? &s->other_creds : &s->creds, cr_request_get};
+  return pg_service_register(scope, PG_NAME(PG_CREDENTIAL_REQUEST_SERVICE), 1,
+                             &s->req, s->mismatch_ctx ? (void *)&s->req : s);
+}
+static const pg_plugin cr_plugin = {
+    1, sizeof(pg_plugin), {"test.cred.request", 17}, NULL, 0, cr_install};
+static pangu_status cr_model(void *ctx, pangu_core *owner,
+                             const pangu_core *input, pangu_model_sink sink,
+                             void *out) {
+  (void)input;
+  cred_req_state *s = ctx;
+  pangu_slice k = pangu_core_active_api_key(owner);
+  assert(k.len < sizeof(s->last_key));
+  if (k.len)
+    memcpy(s->last_key, k.data, k.len);
+  s->last_key[k.len] = 0;
+  s->last_key_len = k.len;
+  pangu_content c = {.kind = PANGU_TEXT, .data = SL("ok")};
+  pangu_message m = {.role = PANGU_ASSISTANT,
+                     .content = &c,
+                     .content_count = 1,
+                     .stop_reason = PANGU_STOP};
+  return sink(out, &m, 1);
+}
+static void credential_request_suite(const char *base_path,
+                                     pg_session_backend backend) {
+  for (int mode = 0; mode < 5; mode++) {
+    char session_path[512];
+    int n = snprintf(session_path, sizeof(session_path), "%s.cr.%d", base_path,
+                     mode);
+    assert(n > 0 && (size_t)n < sizeof(session_path));
+    remove(session_path);
+    cred_req_state st = {.register_request = mode != 0,
+                         .cancel_on_request = mode == 2,
+                         .mismatch_base = mode == 3,
+                         .mismatch_ctx = mode == 4};
+    cred_req_state *sp = &st;
+    pg_app_plugin plugins[] = {{&cr_plugin, &sp, sizeof(sp)}};
+    pg_session_options opts = {
+        {session_path, strlen(session_path)}, backend, 1, 0};
+    pg_agent_app *app = NULL;
+    assert(pg_agent_app_open(&opts, plugins, 1, &app) == PG_OK);
+    pangu_loop_config cfg = {
+        .ctx = &st,
+        .request = cr_model,
+        .model_config = {.provider = SL("xai"), .id = SL("test")}};
+    pangu_content tc = {.kind = PANGU_TEXT, .data = SL("hi")};
+    pangu_message pm = {.role = PANGU_USER, .content = &tc, .content_count = 1};
+    pg_session_status z = pg_agent_app_run(app, &pm, 1, &cfg);
+    if (mode == 1) {
+      assert(z == PG_SESSION_OK && st.request_calls == 1 &&
+             st.legacy_calls == 0 && st.seen_owner != NULL &&
+             strcmp(st.last_key, "req-key") == 0);
+    } else if (mode == 2) {
+      assert(z == PG_SESSION_CANCELLED && st.request_calls == 1 &&
+             st.legacy_calls == 0 && st.seen_owner != NULL);
+    } else {
+      assert(z == PG_SESSION_OK && st.request_calls == 0 &&
+             st.legacy_calls == 1 && strcmp(st.last_key, "legacy-key") == 0);
+    }
+    pg_agent_app_close(app);
+    remove(session_path);
+  }
+}
 int main(int argc, char **argv) {
   assert(argc == 5);
   independent_credentials(argv[3], atoi(argv[4]));
+  tool_binding_suite(argv[1], argv[2], argv[3], atoi(argv[4]));
   pg_resources_config resources = {
       .user_directory = argv[1], .cwd = argv[2], .project_trusted = 1};
   pg_app_plugin plugins[] = {
@@ -285,6 +655,7 @@ int main(int argc, char **argv) {
   write_path(argv[1], "auth.json", "invalid synthetic-private-marker");
   assert(pg_agent_app_run(caller.app, &prompt, 1, &cfg) == PG_SESSION_OK);
   pg_agent_app_close(caller.app);
+  credential_request_suite(argv[3], options.backend);
   puts("app resource model lease/context, reload rollback, request-only "
        "prompt, persisted expansion passed");
 }

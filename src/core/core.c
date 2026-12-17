@@ -5,6 +5,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "internal.h"
+#include "sampling.h"
 static void *allocate(void *ctx, size_t n) { (void)ctx; return malloc(n); }
 static void release(void *ctx, void *p) { (void)ctx; free(p); }
 static int valid(pangu_slice s) { return s.data || !s.len; }
@@ -88,7 +89,8 @@ pangu_status pangu_core_append_internal(pangu_core *c, const pangu_message *m) {
         const pangu_tool_declaration *t=&m->tools_added[i];
         if (!valid(t->name) || !valid(t->description) || !valid(t->schema_json) ||
             !add_size(&bytes,t->name.len) || !add_size(&bytes,t->description.len) ||
-            !add_size(&bytes,t->schema_json.len)) return PANGU_INVALID;
+            !add_size(&bytes,t->schema_json.len) || !pangu_sampling_valid(t->sampling) ||
+            !add_size(&bytes,t->sampling.openai_lark.len) || !add_size(&bytes,t->sampling.openai_regex.len)) return PANGU_INVALID;
     }
     for (size_t i=0;i<m->tools_removed_count;++i)
         if (!valid(m->tools_removed[i]) || !add_size(&bytes,m->tools_removed[i].len)) return PANGU_INVALID;
@@ -126,6 +128,8 @@ pangu_status pangu_core_append_internal(pangu_core *c, const pangu_message *m) {
         tools[i].name=copy_slice(tools[i].name,&cursor);
         tools[i].description=copy_slice(tools[i].description,&cursor);
         tools[i].schema_json=copy_slice(tools[i].schema_json,&cursor);
+        tools[i].sampling.openai_lark=copy_slice(tools[i].sampling.openai_lark,&cursor);
+        tools[i].sampling.openai_regex=copy_slice(tools[i].sampling.openai_regex,&cursor);
     }
     for (size_t i=0;i<m->tools_removed_count;++i) removed[i]=copy_slice(m->tools_removed[i],&cursor);
     owned->content = m->content_count ? blocks : NULL;

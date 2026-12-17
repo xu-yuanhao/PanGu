@@ -687,7 +687,11 @@ if(process.argv[6]) {
   const wireContext={messages:[
    {role:'system',content:[wireBlocks[0]],sections:{empty:'',removed:null},toolsAdded:[
     {name:'lookup',description:'世界',parameters:wireSchema,constrainedSampling:false},
-    {name:'other',description:'',parameters:{type:'object'},constrainedSampling:true}],toolsRemoved:[{name:'old'},{name:'世界'}],timestamp:17},
+    {name:'other',description:'',parameters:{type:'object'},constrainedSampling:true},
+    {name:'prefer',description:'',parameters:{type:'object'},constrainedSampling:{type:'json_schema',strict:'prefer'}},
+    {name:'require',description:'',parameters:{type:'object'},constrainedSampling:{type:'json_schema',strict:'require'}},
+    {name:'grammar',description:'',parameters:{type:'object'},constrainedSampling:{type:'grammar',
+      variants:{openai_lark:'start: "世界"\n',openai_regex:'^世界$'}}}],toolsRemoved:[{name:'old'},{name:'世界'}],timestamp:17},
    {role:'user',content:wireBlocks,timestamp:18},
    {role:'assistant',content:[wireBlocks[0],{type:'thinking',thinking:'reason',thinkingSignature:'think-sig',redacted:true},
     {type:'toolCall',id:'one',name:'lookup',arguments:{items:[null,'','世界'],zero:0,flag:false},thoughtSignature:'thought-sig',namespace:'dynamic_tools',argumentsError:'fixture-error'}],

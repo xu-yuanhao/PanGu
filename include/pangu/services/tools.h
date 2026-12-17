@@ -57,14 +57,16 @@ typedef struct {
  * carries diff/patch/firstChangedLine; sink borrows them only during callback.
  * read accepts integer offset (1-based) and limit (>=0), returning complete
  * lines bounded by 2000 lines/51200 bytes plus a continuation diagnostic.
- * Mutations hold a process-wide recursive lock through read/write settlement;
- * unrelated files are currently serialized too. No callbacks may re-enter
- * tool execution from another thread while waiting for their own completion.
+ * Write/edit run FIFO by registration until synchronous callbacks settle,
+ * including cancellation. Local keys use realpath (resolved path if missing).
+ * Injected hosts use (ctx, exact path bytes) and must support simultaneous
+ * callbacks on different paths. Do not wait for a nested mutation of the
+ * same path on another thread. Waiting cancellation is checked before IO.
  */
 extern const pg_plugin pg_file_tools_plugin;
 /* Local libuv filesystem implementation. cwd is borrowed, absolute UTF-8 with
  * trailing NUL, owned by caller; it must outlive env users. Thread-safe across
- * contexts; write operations are serialized process-wide, including mkdir.
+ * contexts; writes serialize per path, including parent creation.
  * Mobile hosts can supply their own allowed operations instead. */
 pg_file_environment pg_local_file_environment(const char *cwd);
 #ifdef __cplusplus

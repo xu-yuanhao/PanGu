@@ -21,8 +21,11 @@ else:
 
 def snapshot(path, backend):
     if backend == 'sqlite':
-        with sqlite3.connect(path) as database:
+        database = sqlite3.connect(path)
+        try:
             return json.loads(database.execute('SELECT snapshot FROM pangu_session WHERE id=1').fetchone()[0])
+        finally:
+            database.close()
     return json.loads(path.read_text().splitlines()[-1])
 
 def fixture(root):
@@ -72,6 +75,9 @@ with tempfile.TemporaryDirectory(prefix='pangu-agent-resources 空格 ') as dire
                 (project / '.pangu/settings.json').write_text('{"defaultModel":"reloaded-model"}')
                 (project / '.pangu/SYSTEM.md').write_text('reloaded-system')
                 (user / 'prompts/hello.md').write_text('after $1')
+            if self.server.mutate_tools and len(self.server.requests) == 1:
+                _, project = self.server.paths
+                (project / '.pangu/settings.json').write_text(json.dumps({'defaultTools': ['write', 'ls']}))
             chunks = [
                 {'choices': [{'index': 0, 'delta': {'role': 'assistant', 'content': 'synthetic resource response'}, 'finish_reason': None}]},
                 {'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'stop'}]},
@@ -132,6 +138,7 @@ with tempfile.TemporaryDirectory(prefix='pangu-agent-resources 空格 ') as dire
 
     with http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
         server.auth, server.rotate, server.tool_round = [], False, False
+        server.mutate_tools = False
         server.recovery = None
         server.file_phase, server.file_step = None, 0
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -356,6 +363,89 @@ with tempfile.TemporaryDirectory(prefix='pangu-agent-resources 空格 ') as dire
                 assert b'<modified-files>' in reopened.stdout
                 assert b'synthetic-test-key' not in path.read_bytes()
             server.file_phase = None
+
+            # R02/R06 CLI tool binding & system prompt consistency:
+            # defaultTools, --exec-tools, --no-tools, empty defaultTools, and --reload.
+            for backend in ('jsonl', 'sqlite'):
+                broot = root / f'tool-bind-{backend}'
+                buser, bproj = broot / 'user/.pangu/agent', broot / 'project'
+                (buser / 'skills/visible').mkdir(parents=True)
+                (bproj / '.pangu').mkdir(parents=True)
+                (buser / 'settings.json').write_text(json.dumps({'defaultProvider': 'deepseek'}))
+                (buser / 'skills/visible/SKILL.md').write_text(
+                    '---\nname: visible\ndescription: Visible skill\n---\nVisible body\n')
+                bflags = ['--agent-dir', str(buser), '--cwd', str(bproj), '--trust-project']
+                if backend == 'sqlite':
+                    bflags += ['--sqlite']
+
+                # 1. Default file tools without defaultTools -> [read, write, edit] + prompt + visible skill
+                server.requests, server.auth = [], []
+                server.mutate, server.rotate, server.tool_round, server.recovery = False, False, False, None
+                subprocess.run([cli, 'create', str(broot / 'def.db'), *bflags,
+                                '--deepseek', 'default tools'],
+                               env=env, capture_output=True, check=True, timeout=10)
+                req = server.requests[0]
+                names = [t['function']['name'] for t in req.get('tools', [])]
+                sys_prompt = req['messages'][0]['content']
+                assert names == ['read', 'write', 'edit'], names
+                assert '- read:' in sys_prompt and '- write:' in sys_prompt and '- edit:' in sys_prompt
+                assert '- grep:' not in sys_prompt and '- find:' not in sys_prompt and '- ls:' not in sys_prompt
+                assert '- bash:' not in sys_prompt and '<available_skills>' in sys_prompt
+
+                # 2. --exec-tools adds bash into default [read, bash, edit, write] set & prompt rules
+                server.requests = []
+                subprocess.run([cli, 'create', str(broot / 'exec.db'), *bflags, '--exec-tools',
+                                '--deepseek', 'exec tools'],
+                               env=env, capture_output=True, check=True, timeout=10)
+                req = server.requests[0]
+                names = [t['function']['name'] for t in req.get('tools', [])]
+                sys_prompt = req['messages'][0]['content']
+                assert set(names) == {'read', 'write', 'edit', 'bash'}, names
+                assert '- bash:' in sys_prompt and 'Use bash for file operations' in sys_prompt
+                assert '- grep:' not in sys_prompt
+
+                # 3. --no-tools omits tools declaration and binds empty prompt without skills
+                server.requests = []
+                subprocess.run([cli, 'create', str(broot / 'none.db'), *bflags, '--no-tools',
+                                '--deepseek', 'no tools'],
+                               env=env, capture_output=True, check=True, timeout=10)
+                req = server.requests[0]
+                sys_prompt = req['messages'][0]['content']
+                assert not req.get('tools'), req.get('tools')
+                assert '(none)' in sys_prompt and '- read:' not in sys_prompt
+                assert '<available_skills>' not in sys_prompt
+
+                # 4. settings.json defaultTools + in-process --reload updates BOTH tools & system prompt
+                (bproj / '.pangu/settings.json').write_text(json.dumps({'defaultTools': ['read', 'grep']}))
+                server.requests, server.mutate, server.mutate_tools, server.paths = [], False, False, (buser, bproj)
+                # Without --exec-tools, unavailable 'grep' in defaultTools must not appear in tools or prompt.
+                subprocess.run([cli, 'create', str(broot / 'missing-grep.db'), *bflags, '--deepseek', 'only read'],
+                               env=env, capture_output=True, check=True, timeout=10)
+                req = server.requests[0]
+                assert [t['function']['name'] for t in req.get('tools', [])] == ['read']
+                assert '- read:' in req['messages'][0]['content'] and '- grep:' not in req['messages'][0]['content']
+                assert '<available_skills>' in req['messages'][0]['content']
+
+                # With --exec-tools, all built-ins are available; defaultTools + in-process --reload switches cleanly.
+                server.requests, server.mutate_tools = [], True
+                rpath = broot / 'reload.db'
+                subprocess.run([cli, 'create', str(rpath), *bflags, '--exec-tools',
+                                '--deepseek', 'phase1', '--reload', '--deepseek', 'phase2'],
+                               env=env, capture_output=True, check=True, timeout=10)
+                server.mutate_tools = False
+                (bproj / '.pangu/settings.json').write_text(json.dumps({'defaultTools': []}))
+                subprocess.run([cli, 'open', str(rpath), *bflags, '--exec-tools', '--deepseek', 'phase3'],
+                               env=env, capture_output=True, check=True, timeout=10)
+                assert len(server.requests) == 3
+                r1, r2, r3 = server.requests
+                assert [t['function']['name'] for t in r1.get('tools', [])] == ['read', 'grep']
+                assert '- read:' in r1['messages'][0]['content'] and '- grep:' in r1['messages'][0]['content']
+                assert '- write:' not in r1['messages'][0]['content'] and '<available_skills>' in r1['messages'][0]['content']
+                assert [t['function']['name'] for t in r2.get('tools', [])] == ['write', 'ls']
+                assert '- write:' in r2['messages'][0]['content'] and '- ls:' in r2['messages'][0]['content']
+                assert '- read:' not in r2['messages'][0]['content'] and '<available_skills>' not in r2['messages'][0]['content']
+                assert not r3.get('tools')
+                assert '(none)' in r3['messages'][0]['content'] and '<available_skills>' not in r3['messages'][0]['content']
         server.shutdown()
         thread.join(timeout=3)
 print('agent resources: ' + ('resource-OFF HTTP env auth/numeric recovery/reopen' if env_only else

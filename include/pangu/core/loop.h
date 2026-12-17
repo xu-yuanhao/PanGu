@@ -157,6 +157,7 @@ typedef struct {
         and mode; a selected sequential tool serializes the entire batch */
     int has_constrained_sampling, constrained_sampling;
     pangu_validate_call_fn validate_call; /* preferred over other validators */
+    pangu_sampling_config sampling; /* same contract as pangu_tool_declaration */
 } pangu_tool;
 /* Legacy return-by-value hooks borrow reason through run return. Prefer the
  * update sink below for callback-local buffers that must be copied. */

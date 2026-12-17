@@ -1,3 +1,4 @@
+#include "../core/sampling.h"
 /* Native adaptation of Pi message unions; Pi MIT license:
  * third-party/Pi-LICENSE. */
 #include "internal.h"
@@ -169,6 +170,8 @@ yyjson_mut_val *pg_encode_message(yyjson_mut_doc *d, const pangu_message *m) {
                                  v->has_constrained_sampling) ||
         !yyjson_mut_obj_add_bool(d, x, "constrained_sampling",
                                  v->constrained_sampling) ||
+        (v->sampling.kind != PANGU_SAMPLING_NONE &&
+         !yyjson_mut_obj_add_val(d, x, "sampling", pangu_sampling_json(d, v->sampling))) ||
         !yyjson_mut_arr_add_val(a, x))
       return NULL;
   }
@@ -462,8 +465,12 @@ pg_session_status pg_decode_message(yyjson_val *o, pangu_core *core) {
     if (!yyjson_is_str(n) || !yyjson_is_str(x) || !yyjson_is_str(j) ||
         !yyjson_is_bool(h) || !yyjson_is_bool(b))
       goto done;
-    tools[i] = (pangu_tool_declaration){slice(n), slice(x), slice(j),
-                                        yyjson_get_bool(h), yyjson_get_bool(b)};
+    tools[i] = (pangu_tool_declaration){.name=slice(n), .description=slice(x),
+        .schema_json=slice(j), .has_constrained_sampling=yyjson_get_bool(h),
+        .constrained_sampling=yyjson_get_bool(b)};
+    yyjson_val *sampling = yyjson_obj_get(v, "sampling");
+    if (sampling && !pangu_sampling_read(sampling, &tools[i].sampling))
+      goto done;
   }
   a = yyjson_obj_get(o, "tools_removed");
   if (!yyjson_is_arr(a))

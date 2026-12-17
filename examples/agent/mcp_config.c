@@ -1,14 +1,21 @@
 /* Pi d5b3de22 extensions/mcp/config.ts and core/mcp-servers.ts (MIT).
- * Explicit-file stdio/HTTP direct subset; process/protocol lives in Services. */
+ * Explicit-file stdio/HTTP subset; process/protocol lives in Services. */
 #include "mcp_config.h"
 #include <stdlib.h>
 #include <string.h>
+#ifdef PANGU_AGENT_MCP_OAUTH
+#include <strings.h>
+#endif
 #include <uv.h>
 #include <yyjson.h>
 struct pg_cli_mcp_config {
   yyjson_doc *doc;
   pg_mcp_stdio_config *servers;
+#ifdef PANGU_AGENT_MCP_OAUTH
+  pg_cli_oauth **oauth;
+#endif
   pg_mcp_http_config *http;
+  yyjson_val **exposure; /* validated server settings borrowed from doc */
   size_t count;
 };
 static const char *cstring(yyjson_val *v) {
@@ -18,6 +25,13 @@ static const char *cstring(yyjson_val *v) {
 static int equal(yyjson_val *v, const char *s) {
   const char *a = cstring(v);
   return a && !strcmp(a, s);
+}
+static pg_tool_exposure parse_exposure(yyjson_val *v) {
+  if (equal(v, "direct")) return PG_EXPOSE_DIRECT;
+  if (equal(v, "codemode")) return PG_EXPOSE_CODEMODE;
+  if (equal(v, "deferred")) return PG_EXPOSE_DEFERRED;
+  if (equal(v, "hidden")) return PG_EXPOSE_HIDDEN;
+  return PG_EXPOSE_DEFAULT;
 }
 static char *absolute(const char *cwd, const char *path, pg_status *status) {
   size_t a = strlen(cwd), b = strlen(path);
@@ -66,6 +80,11 @@ void pg_cli_mcp_free(pg_cli_mcp_config *c) {
     free((void *)c->servers[i].service_name.data);
     free((void *)c->servers[i].tool_prefix.data);
   }
+#ifdef PANGU_AGENT_MCP_OAUTH
+  for (size_t i = 0; i < c->count; i++) pg_cli_oauth_free(c->oauth[i]);
+  free(c->oauth);
+#endif
+  free(c->exposure);
   free(c->servers);
   free(c->http);
   yyjson_doc_free(c->doc);
@@ -86,7 +105,7 @@ static int env_start(unsigned char c) {
 static int env_rest(unsigned char c) {
   return env_start(c) || (c >= '0' && c <= '9');
 }
-static char *header_value(const char *s, pg_status *status) {
+char *pg_cli_mcp_expand(const char *s, pg_status *status) {
   if (*s == '!') return NULL; /* Explicitly unsupported, never invoke a shell. */
   size_t len = 0;
   char *out = calloc(1, 1);
@@ -168,10 +187,15 @@ pg_status pg_cli_mcp_read(const char *path, const char *cwd,
   }
   c->servers = total ? calloc(total, sizeof(*c->servers)) : NULL;
   c->http = total ? calloc(total, sizeof(*c->http)) : NULL;
-  if (total && (!c->servers || !c->http)) {
+  c->exposure = total ? calloc(total, sizeof(*c->exposure)) : NULL;
+  if (total && (!c->servers || !c->http || !c->exposure)) {
     status = PG_NOMEM;
     goto fail;
   }
+#ifdef PANGU_AGENT_MCP_OAUTH
+  c->oauth = total ? calloc(total, sizeof(*c->oauth)) : NULL;
+  if (total && !c->oauth) { status = PG_NOMEM; goto fail; }
+#endif
   size_t index, maximum;
   yyjson_val *key, *value;
   yyjson_obj_foreach(servers, index, maximum, key, value) {
@@ -190,10 +214,24 @@ pg_status pg_cli_mcp_read(const char *path, const char *cwd,
     yyjson_obj_foreach(value, vi, vmax, k, v) {
       if (!equal(k, "command") && !equal(k, "args") && !equal(k, "cwd") &&
           !equal(k, "enabled") && !equal(k, "type") && !equal(k, "timeout") &&
+#ifdef PANGU_AGENT_CODEMODE
+          !equal(k, "exposure") && !equal(k, "toolExposure") &&
+#endif
+#ifdef PANGU_AGENT_MCP_OAUTH
+          !equal(k, "oauth") &&
+#endif
           !equal(k, "url") && !equal(k, "headers"))
-        goto fail; /* Unsupported credentials/transport/exposure never ignored.
-                    */
+        goto fail;
     }
+    yyjson_val *exposure = yyjson_obj_get(value, "exposure");
+    if (exposure && parse_exposure(exposure) == PG_EXPOSE_DEFAULT) goto fail;
+    yyjson_val *overrides = yyjson_obj_get(value, "toolExposure");
+    if (overrides && !yyjson_is_obj(overrides)) goto fail;
+    yyjson_obj_foreach(overrides, vi, vmax, k, v) {
+      if (!cstring(k) || !yyjson_get_len(k) ||
+          parse_exposure(v) == PG_EXPOSE_DEFAULT) goto fail;
+    }
+    c->exposure[c->count] = value;
     yyjson_val *command = yyjson_obj_get(value, "command");
     yyjson_val *args = yyjson_obj_get(value, "args");
     yyjson_val *enabled = yyjson_obj_get(value, "enabled");
@@ -210,7 +248,7 @@ pg_status pg_cli_mcp_read(const char *path, const char *cwd,
         command || args || dir || (headers && !yyjson_is_obj(headers)) ||
         (type && !equal(type, "http") && !equal(type, "streamable-http"))))
       goto fail;
-    if (!http && headers) goto fail;
+    if (!http && (headers || yyjson_obj_get(value, "oauth"))) goto fail;
     const char *exe = cstring(command);
     if ((!http && (!exe || !*exe || (args && !yyjson_is_arr(args)))) ||
         (enabled && !yyjson_is_bool(enabled)) ||
@@ -250,6 +288,14 @@ pg_status pg_cli_mcp_read(const char *path, const char *cwd,
       h->service_name = s->service_name; h->tool_prefix = s->tool_prefix;
       h->url = (pg_name){endpoint, strlen(endpoint)};
       h->timeout_ms = (uint64_t)ms;
+#ifdef PANGU_AGENT_MCP_OAUTH
+      yyjson_val *oauth = yyjson_obj_get(value, "oauth");
+      if (oauth) {
+        c->oauth[c->count - 1] = pg_cli_oauth_parse(
+            oauth, endpoint, !enabled || yyjson_get_bool(enabled));
+        if (!c->oauth[c->count - 1]) goto fail;
+      }
+#endif
       size_t hn = yyjson_obj_size(headers);
       pg_mcp_http_header *table = hn ? calloc(hn, sizeof(*table)) : NULL;
       if (hn && !table) { status = PG_NOMEM; goto fail; }
@@ -260,7 +306,10 @@ pg_status pg_cli_mcp_read(const char *path, const char *cwd,
         for (const char *p = key; *p; p++)
           if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
                 (*p >= '0' && *p <= '9') || strchr("!#$%&'*+-.^_`|~", *p))) goto fail;
-        char *expanded = header_value(raw, &status);
+#ifdef PANGU_AGENT_MCP_OAUTH
+        if (oauth && !strcasecmp(key, "Authorization")) goto fail;
+#endif
+        char *expanded = pg_cli_mcp_expand(raw, &status);
         if (!expanded) goto fail;
         table[h->header_count++] = (pg_mcp_http_header){
             {key, strlen(key)}, {expanded, strlen(expanded)}};
@@ -290,6 +339,10 @@ pg_status pg_cli_mcp_read(const char *path, const char *cwd,
     /* Keep validated disabled entries out of installation, releasing their data. */
     if (enabled && !yyjson_get_bool(enabled)) {
       size_t i = --c->count;
+#ifdef PANGU_AGENT_MCP_OAUTH
+      pg_cli_oauth_free(c->oauth[i]);
+      c->oauth[i] = NULL;
+#endif
       for (size_t j = 0; j < c->http[i].header_count; j++)
         free((void *)c->http[i].headers[j].value.data);
       free((void *)c->http[i].headers);
@@ -304,3 +357,27 @@ fail:
   pg_cli_mcp_free(c);
   return status;
 }
+
+pg_tool_exposure pg_cli_mcp_exposure(void *ctx, pangu_slice name) {
+  const pg_cli_mcp_config *c = ctx;
+  size_t best = 0;
+  pg_tool_exposure result = PG_EXPOSE_DEFAULT;
+  for (size_t i = 0; c && i < c->count; ++i) {
+    pg_name prefix = c->servers[i].tool_prefix;
+    if (prefix.size > best && name.len > prefix.size &&
+        !memcmp(name.data, prefix.data, prefix.size)) {
+      yyjson_val *server = c->exposure[i];
+      yyjson_val *override = yyjson_obj_getn(yyjson_obj_get(server, "toolExposure"),
+                                             name.data + prefix.size, name.len - prefix.size);
+      result = parse_exposure(override ? override : yyjson_obj_get(server, "exposure"));
+      best = prefix.size;
+    }
+  }
+  return result;
+}
+
+#ifdef PANGU_AGENT_MCP_OAUTH
+pg_cli_oauth *pg_cli_oauth_at(pg_cli_mcp_config *c, size_t i) {
+  return c && i < c->count ? c->oauth[i] : NULL;
+}
+#endif

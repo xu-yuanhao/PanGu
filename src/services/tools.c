@@ -1,3 +1,4 @@
+#include "tool-path.h"
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
@@ -15,41 +16,32 @@ typedef struct {
   pg_tools_service service;
   pangu_tool tools[3];
 } file_tools;
+static char *key_copy(const char *data, size_t len) {
+  if (len == SIZE_MAX) return NULL;
+  char *copy = malloc(len + 1);
+  if (copy) { memcpy(copy, data, len); copy[len] = 0; }
+  return copy;
+}
 static int valid(pangu_slice s) {
   return s.data && s.len && !memchr(s.data, 0, s.len);
 }
-static char *resolve(const char *cwd, pangu_slice path) {
-  if (!cwd || !valid(path))
-    return NULL;
-  size_t prefix = 0;
-  int absolute = path.data[0] == '/' || path.data[0] == '\\' ||
-                 (path.len > 2 && path.data[1] == ':');
-  if (!absolute)
-    prefix = strlen(cwd) + 1;
-  if (path.len > SIZE_MAX - prefix - 1)
-    return NULL;
-  char *p = malloc(prefix + path.len + 1);
-  if (!p)
-    return NULL;
-  if (prefix) {
-    memcpy(p, cwd, prefix - 1);
-    p[prefix - 1] = '/';
-  }
-  memcpy(p + prefix, path.data, path.len);
-  p[prefix + path.len] = 0;
-  return p;
+static int separator(char c) {
+#ifdef _WIN32
+  if (c == '\\') return 1;
+#endif
+  return c == '/';
 }
-static pangu_status local_read(void *ctx, pangu_core *owner, pangu_slice path,
-                               char **out, size_t *len) {
+static pangu_status read_path(void *ctx, pangu_core *owner, pangu_slice path,
+                               char **out, size_t *len, int variants) {
   *out = NULL;
   *len = 0;
   if (pangu_core_is_cancelled(owner))
     return PANGU_CANCELLED;
   if (!ctx || !valid(path))
     return PANGU_INVALID;
-  char *name = resolve(ctx, path);
-  if (!name)
-    return PANGU_NOMEM;
+  char *name = NULL;
+  pangu_status resolved = pg_tool_path(ctx, path, variants, &name);
+  if (resolved) return resolved;
   uv_fs_t req;
   int fd = uv_fs_open(NULL, &req, name, O_RDONLY, 0, NULL);
   uv_fs_req_cleanup(&req);
@@ -103,29 +95,102 @@ static pangu_status local_read(void *ctx, pangu_core *owner, pangu_slice path,
   *len = size;
   return PANGU_OK;
 }
+/* Pi file-mutation-queue.ts. Stack nodes live until synchronous settlement.
+ * Only registration and removal hold the mutex, never the host callbacks. */
+typedef struct mutation {
+  struct mutation *next;
+  char *key;
+  void *domain;
+  uv_thread_t thread;
+} mutation;
+static mutation *pending;
 static uv_once_t once = UV_ONCE_INIT;
-static uv_mutex_t mutation;
+static uv_mutex_t registry;
+static uv_cond_t changed;
 static int lock_status;
-static void init_lock(void) { lock_status = uv_mutex_init_recursive(&mutation); }
+static void init_lock(void) {
+  lock_status = uv_mutex_init(&registry);
+  if (!lock_status) {
+    lock_status = uv_cond_init(&changed);
+    if (lock_status) uv_mutex_destroy(&registry);
+  }
+}
+static mutation **position(mutation *m) {
+  mutation **slot = &pending;
+  while (*slot && *slot != m) slot = &(*slot)->next;
+  return slot;
+}
+static void leave(mutation *m) {
+  if (!m->key) return;
+  uv_mutex_lock(&registry);
+  *position(m) = m->next;
+  uv_cond_broadcast(&changed);
+  uv_mutex_unlock(&registry);
+  free(m->key);
+}
+static pangu_status enter(mutation *m, void *domain, char *key, int local) {
+  if (!key) return PANGU_NOMEM;
+  uv_once(&once, init_lock);
+  if (lock_status) { free(key); return PANGU_TOOL_ERROR; }
+  uv_mutex_lock(&registry);
+  if (local) {
+    uv_fs_t req;
+    int rc = uv_fs_realpath(NULL, &req, key, NULL);
+    if (!rc) {
+      free(key);
+      key = key_copy(req.ptr, strlen(req.ptr));
+    }
+    uv_fs_req_cleanup(&req);
+    if (!key || (rc && rc != UV_ENOENT && rc != UV_ENOTDIR)) {
+      uv_mutex_unlock(&registry);
+      pangu_status error = !key || rc == UV_ENOMEM ? PANGU_NOMEM : PANGU_TOOL_ERROR;
+      free(key);
+      return error;
+    }
+  }
+  *m = (mutation){.domain = domain, .key = key, .thread = uv_thread_self()};
+  *position(m) = m;
+  for (;;) {
+    mutation *prior = pending;
+    while (prior != m && (prior->domain != domain || strcmp(prior->key, key)))
+      prior = prior->next;
+    if (prior == m) break;
+    /* The local environment also supports direct writes inside an edit. */
+    if (uv_thread_equal(&prior->thread, &m->thread)) {
+      *position(m) = m->next;
+      free(m->key);
+      m->key = NULL;
+      break;
+    }
+    uv_cond_wait(&changed, &registry);
+  }
+  uv_mutex_unlock(&registry);
+  return PANGU_OK;
+}
 static pangu_status local_write(void *ctx, pangu_core *owner, pangu_slice path,
                                 pangu_slice content) {
   if (pangu_core_is_cancelled(owner))
     return PANGU_CANCELLED;
   if (!ctx || !valid(path))
     return PANGU_INVALID;
-  char *name = resolve(ctx, path);
-  if (!name)
-    return PANGU_NOMEM;
-  uv_once(&once, init_lock);
-  if (lock_status) {
+  char *name = NULL;
+  pangu_status resolved = pg_tool_path(ctx, path, 0, &name);
+  if (resolved) return resolved;
+  mutation ticket;
+  pangu_status queued = enter(&ticket, NULL, key_copy(name, strlen(name)), 1);
+  if (queued) { free(name); return queued; }
+  if (pangu_core_is_cancelled(owner)) {
+    leave(&ticket);
     free(name);
-    return PANGU_TOOL_ERROR;
+    return PANGU_CANCELLED;
   }
-  uv_mutex_lock(&mutation);
   uv_fs_t req;
   pangu_status st = PANGU_OK;
   for (char *p = name + 1; *p; p++) {
-    if (*p == '/' || *p == '\\') {
+    if (separator(*p)) {
+#ifdef _WIN32
+      if (p == name + 2 && name[1] == ':') continue;
+#endif
       char sep = *p;
       *p = 0;
       int rc = uv_fs_mkdir(NULL, &req, name, 0777, NULL);
@@ -168,9 +233,13 @@ static pangu_status local_write(void *ctx, pangu_core *owner, pangu_slice path,
   if (pangu_core_is_cancelled(owner))
     st = PANGU_CANCELLED;
 done:
-  uv_mutex_unlock(&mutation);
+  leave(&ticket);
   free(name);
   return st;
+}
+static pangu_status local_read(void *ctx, pangu_core *owner, pangu_slice path,
+                               char **out, size_t *len) {
+  return read_path(ctx, owner, path, out, len, 1);
 }
 pg_file_environment pg_local_file_environment(const char *cwd) {
   return (pg_file_environment){(void *)cwd, local_read, local_write};
@@ -314,13 +383,13 @@ static pangu_status edit_file(file_tools *f, pangu_core *owner,
   if (!count || count > SIZE_MAX / sizeof(replacement)) return PANGU_TOOL_ERROR;
   replacement *r = calloc(count, sizeof(*r));
   if (!r) return PANGU_NOMEM;
-  uv_once(&once, init_lock);
-  if (lock_status) { free(r); return PANGU_TOOL_ERROR; }
-  uv_mutex_lock(&mutation);
   char *old = NULL, *out = NULL;
   size_t n = 0, output_size = 0;
   int crlf = 0;
-  pangu_status st = f->config.environment.read(f->config.environment.ctx, owner, path, &old, &n);
+  pg_file_environment env = f->config.environment;
+  pangu_status st = env.read == local_read
+      ? read_path(env.ctx, owner, path, &old, &n, 0)
+      : env.read(env.ctx, owner, path, &old, &n);
   if (!st && pangu_core_is_cancelled(owner)) st = PANGU_CANCELLED;
   if (st) goto done;
   for (size_t i = 1; i < n; ++i) if (old[i] == '\n') { crlf = old[i-1] == '\r'; break; }
@@ -397,8 +466,35 @@ done:
   free(out); free(old);
   for (size_t i = 0; i < count; ++i) { free(r[i].needle); free((void *)r[i].replacement.data); }
   free(r);
-  uv_mutex_unlock(&mutation);
   return st;
+}
+static int image_note(char *buf, size_t cap, pangu_slice mime, const pg_image_info *info) {
+  pangu_slice type = mime.len ? mime : info->source;
+  if (!type.data || type.len > 100 || info->source.len > 100) return -1;
+  int n = snprintf(buf, cap, "Read image file [%.*s]", (int)type.len, type.data);
+  if (n < 0 || (size_t)n >= cap) return -1;
+  const int bmp = info->source.len == 9 && !memcmp(info->source.data, "image/bmp", 9);
+  if (!mime.len) {
+    int k = snprintf(buf+n, cap-n, "\n%s", bmp
+        ? "[Image omitted: could not be converted to a supported inline image format.]"
+        : "[Image omitted: could not be resized below the inline image size limit.]");
+    return k < 0 || (size_t)k >= cap-n ? -1 : n+k;
+  }
+  if (bmp) {
+    int k = snprintf(buf+n, cap-n, "\n[Image converted from image/bmp to %.*s.]",
+                     (int)type.len, type.data);
+    if (k < 0 || (size_t)k >= cap-n) return -1;
+    n += k;
+  }
+  if (info->resized && info->width > 0) {
+    int k = snprintf(buf+n, cap-n, "\n[Image: original %dx%d, displayed at %dx%d. "
+        "Multiply coordinates by %.2f to map to original image.]",
+        info->original_width, info->original_height, info->width, info->height,
+        (double)info->original_width / info->width);
+    if (k < 0 || (size_t)k >= cap-n) return -1;
+    n += k;
+  }
+  return n;
 }
 static pangu_status execute(void *ctx, pangu_core *owner,
                             const pangu_content *call, pangu_tool_sink sink,
@@ -422,26 +518,33 @@ static pangu_status execute(void *ctx, pangu_core *owner,
   pangu_status status;
   int writing = call->name.len == 5 && !memcmp(call->name.data, "write", 5);
   int editing = call->name.len == 4 && !memcmp(call->name.data, "edit", 4);
-  if (editing) {
-    status = edit_file(f, owner, path, root, &details, &details_len);
-  } else if (writing) {
-    if (!yyjson_is_str(c)) {
+  if (editing || writing) {
+    pg_file_environment env = f->config.environment;
+    int local = env.write == local_write;
+    if (!valid(path) || (writing && !yyjson_is_str(c))) {
       yyjson_doc_free(doc);
       return PANGU_TOOL_ERROR;
     }
-    uv_once(&once, init_lock);
-    if (lock_status) status = PANGU_TOOL_ERROR;
-    else {
-      uv_mutex_lock(&mutation);
-      status = pangu_core_is_cancelled(owner) ? PANGU_CANCELLED :
-          f->config.environment.write(f->config.environment.ctx, owner, path,
-              (pangu_slice){yyjson_get_str(c), yyjson_get_len(c)});
-      uv_mutex_unlock(&mutation);
+    mutation ticket;
+    char *key = local ? NULL : key_copy(path.data, path.len);
+    status = local ? pg_tool_path(env.ctx, path, 0, &key) : PANGU_OK;
+    if (!status) status = enter(&ticket, local ? NULL : env.ctx, key, local);
+    if (!status) {
+      if (pangu_core_is_cancelled(owner)) status = PANGU_CANCELLED;
+      else if (editing)
+        status = edit_file(f, owner, path, root, &details, &details_len);
+      else
+        status = env.write(env.ctx, owner, path,
+                           (pangu_slice){yyjson_get_str(c), yyjson_get_len(c)});
+      leave(&ticket);
+      if (!status && pangu_core_is_cancelled(owner)) status = PANGU_CANCELLED;
     }
   } else
     status = f->config.environment.read(f->config.environment.ctx, owner, path,
                                         &result, &len);
-  pg_lease *image_lease = NULL;
+  pg_lease *image_lease = NULL, *info_lease = NULL;
+  char note[512];
+  int note_len = 0;
   pangu_slice mime = {0};
   if (!status && !writing && !editing) {
     pg_status found = pg_service_acquire(f->scope, PG_NAME(PG_IMAGES_SERVICE), 1, &image_lease);
@@ -449,13 +552,31 @@ static pangu_status execute(void *ctx, pangu_core *owner,
       const pg_images_service *images = pg_lease_table(image_lease);
       char *encoded = NULL;
       size_t encoded_len = 0;
-      status = images->prepare(pg_lease_context(image_lease), owner,
-                              (pangu_slice){result, len}, &encoded, &encoded_len, &mime);
-      if (status == PANGU_INVALID) status = page(root, &result, &len, &details, &details_len);
-      else if (!status) { free(result); result = encoded; len = encoded_len; }
+      pg_image_info info = {0};
+      void *image_ctx = pg_lease_context(image_lease);
+      pg_status extra = pg_service_acquire(f->scope, PG_NAME(PG_IMAGE_INFO_SERVICE), 1, &info_lease);
+      const pg_image_info_service *meta = extra == PG_OK ? pg_lease_table(info_lease) : NULL;
+      pangu_slice bytes = {result, len};
+      if (extra == PG_NOMEM) status = PANGU_NOMEM;
+      else if (meta && meta->base == images && pg_lease_context(info_lease) == image_ctx)
+        status = meta->prepare(image_ctx, owner, bytes, &encoded, &encoded_len, &mime, &info);
+      else
+        status = images->prepare(image_ctx, owner, bytes, &encoded, &encoded_len, &mime);
+      if (status == PANGU_INVALID) {
+        mime = (pangu_slice){0};
+        status = page(root, &result, &len, &details, &details_len);
+      } else if (!status || (status == PANGU_TOOL_ERROR && info.source.len)) {
+        if (status) mime = (pangu_slice){0};
+        note_len = image_note(note, sizeof(note), mime, &info);
+        status = note_len < 0 ? PANGU_TOOL_ERROR : PANGU_OK;
+        free(result);
+        result = encoded;
+        len = encoded_len;
+      }
     } else if (found == PG_NOT_FOUND) status = memchr(result, 0, len) ? PANGU_TOOL_ERROR : page(root, &result, &len, &details, &details_len);
     else status = PANGU_TOOL_ERROR;
   }
+  if (info_lease) pg_lease_release(info_lease);
   yyjson_doc_free(doc);
   if (!status && pangu_core_is_cancelled(owner)) status = PANGU_CANCELLED;
   if (status) {
@@ -464,12 +585,13 @@ static pangu_status execute(void *ctx, pangu_core *owner,
     if (image_lease) pg_lease_release(image_lease);
     return status;
   }
-  pangu_content content = {.kind = mime.len ? PANGU_IMAGE : PANGU_TEXT,
-                           .mime_type = mime,
-                           .data = editing ? SL("Successfully replaced blocks") : writing ? SL("Successfully wrote file")
-                                           : (pangu_slice){result, len}};
+  pangu_content content[2] = {
+      {.kind = PANGU_TEXT, .data = editing ? SL("Successfully replaced blocks")
+          : writing ? SL("Successfully wrote file") : note_len ? (pangu_slice){note, (size_t)note_len}
+          : (pangu_slice){result, len}},
+      {.kind = PANGU_IMAGE, .mime_type = mime, .data = {result, len}}};
   pangu_message message = {
-      .role = PANGU_TOOL_RESULT, .content = &content, .content_count = 1,
+      .role = PANGU_TOOL_RESULT, .content = content, .content_count = mime.len ? 2 : 1,
       .details_json = {details, details_len}};
   status = sink(sink_ctx, &message, 1);
   free(result);
@@ -485,6 +607,16 @@ static pg_status install(pg_scope *scope, const void *cfg, size_t size) {
   if ((!config->validate && !config->validate_arguments) || !config->environment.read ||
       !config->environment.write)
     return PG_INVALID;
+#ifdef PANGU_FILE_IMAGES
+  pg_lease *existing = NULL;
+  pg_status found = pg_service_acquire(scope,PG_NAME(PG_IMAGES_SERVICE),1,&existing);
+  if (found == PG_OK) pg_lease_release(existing);
+  else if (found == PG_NOT_FOUND) {
+    pg_scope *codec = NULL;
+    pg_status st = pg_plugin_install(scope,&pg_images_plugin,NULL,0,&codec);
+    if (st != PG_OK) return st;
+  } else return found;
+#endif
   file_tools *f = calloc(1, sizeof(*f));
   if (!f)
     return PG_NOMEM;

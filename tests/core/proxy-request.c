@@ -123,10 +123,14 @@ static void wire_matrix(int trace) {
         pangu_system_section sections[]={{.name=S("empty"),.value=S("")},{.name=S("removed"),.removed=1}};
         pangu_tool_declaration tools[]={
             {.name=S("lookup"),.description=S("世界"),.schema_json=S("{\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\",\"items\":{\"anyOf\":[{\"type\":\"null\"},{\"type\":\"string\",\"enum\":[\"\",\"世界\"]}]}}},\"required\":[\"items\"],\"additionalProperties\":false}"),.has_constrained_sampling=1},
-            {.name=S("other"),.description=S(""),.schema_json=S("{\"type\":\"object\"}"),.has_constrained_sampling=1,.constrained_sampling=1}};
+            {.name=S("other"),.description=S(""),.schema_json=S("{\"type\":\"object\"}"),.has_constrained_sampling=1,.constrained_sampling=1},
+            {.name=S("prefer"),.schema_json=S("{\"type\":\"object\"}"),.sampling={.kind=PANGU_SAMPLING_JSON_SCHEMA_PREFER}},
+            {.name=S("require"),.schema_json=S("{\"type\":\"object\"}"),.sampling={.kind=PANGU_SAMPLING_JSON_SCHEMA_REQUIRE}},
+            {.name=S("grammar"),.schema_json=S("{\"type\":\"object\"}"),
+             .sampling={.kind=PANGU_SAMPLING_GRAMMAR,.openai_lark=S("start: \"世界\"\n"),.openai_regex=S("^世界$")}}};
         pangu_slice removed[]={S("old"),S("世界")};
         pangu_message m={.role=PANGU_SYSTEM,.content=blocks,.content_count=1,.sections=sections,.section_count=2,
-            .tools_added=tools,.tools_added_count=2,.tools_removed=removed,.tools_removed_count=2,.timestamp_ms=17};
+            .tools_added=tools,.tools_added_count=sizeof(tools)/sizeof(tools[0]),.tools_removed=removed,.tools_removed_count=2,.timestamp_ms=17};
         CHECK(pangu_core_append(owner,&m)==PANGU_OK);
         m=(pangu_message){.role=PANGU_USER,.content=blocks,.content_count=2,.timestamp_ms=18};
         CHECK(pangu_core_append(owner,&m)==PANGU_OK);
@@ -173,8 +177,9 @@ static void wire_matrix(int trace) {
         yyjson_val *decl=yyjson_obj_get(sys,"toolsAdded");
         CHECK(yyjson_is_false(yyjson_obj_get(yyjson_arr_get(decl,0),"constrainedSampling")));
         CHECK(yyjson_is_true(yyjson_obj_get(yyjson_arr_get(decl,1),"constrainedSampling")));
+        CHECK(yyjson_arr_size(decl)==5);
         CHECK(yyjson_arr_size(yyjson_obj_get(sys,"toolsRemoved"))==2);
-        for(size_t i=0;i<2;++i) {
+        for(size_t i=0;i<sizeof(tools)/sizeof(tools[0]);++i) {
             yyjson_doc *schema=yyjson_read(tools[i].schema_json.data,tools[i].schema_json.len,0); CHECK(schema);
             CHECK(yyjson_equals(yyjson_obj_get(yyjson_arr_get(decl,i),"parameters"),yyjson_doc_get_root(schema)));
             yyjson_doc_free(schema);

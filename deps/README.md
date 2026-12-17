@@ -3,6 +3,7 @@
 | Component | Version / upstream | License | Actual consumer |
 |---|---|---|---|
 | libcurl | system 8.23.0 verified on Linux; minimum API 7.85 | curl license, system package | selected pangu_proxy_http, pangu_services_deepseek and pangu_services_mcp_http; HTTP/TLS and cancellation |
+| libxml2 | system 2.9.14 verified on Linux; minimum 2.9, https://gitlab.gnome.org/GNOME/libxml2 | MIT, system package | optional private pangu_services_deepseek dependency for Bedrock STS Web Identity XML only; missing library disables that exchange without disabling container roles or Core |
 | libuv | system 1.52.1 verified on Linux; minimum 1.44, https://github.com/libuv/libuv | MIT, libuv/LICENSE | optional pangu_services scope/lease synchronization and native library loading; selected services_mcp stdio process/pipes; link PkgConfig::PANGU_UV |
 | SQLite | system 3.54.0 verified on Linux, https://sqlite.org/ | Public domain, sqlite/LICENSE | optional pangu_agent session backend; CMake SQLite3::SQLite3 (FindSQLite3 target compatibility alias), not Core |
 | utf8proc | system 2.12.0 verified on Linux, https://github.com/JuliaStrings/utf8proc | MIT/Unicode notices, utf8proc/LICENSE.md | selected pangu_tui editor Unicode segmentation/width and pangu_agent token estimates; PkgConfig::TUI_UTF8PROC / PG_AGENT_UTF8PROC |

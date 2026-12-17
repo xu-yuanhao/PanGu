@@ -77,6 +77,60 @@ static void emit(pangu_session *s, pg_session_event event) {
   deliver(s, &event);
   drain(s);
 }
+void pg_doc_history_clear(pg_doc_snapshot **items, size_t *count) {
+  for (size_t i = 0; i < *count; i++)
+    free((*items)[i].documents);
+  free(*items);
+  *items = NULL;
+  *count = 0;
+}
+pg_session_status pg_doc_history_clone(const pg_doc_snapshot *src, size_t n,
+                                       pg_doc_snapshot **dst, size_t *out) {
+  *dst = NULL;
+  *out = 0;
+  if (!n)
+    return PG_SESSION_OK;
+  if (n > SIZE_MAX / sizeof(*src))
+    return PG_SESSION_NOMEM;
+  pg_doc_snapshot *v = calloc(n, sizeof(*v));
+  if (!v)
+    return PG_SESSION_NOMEM;
+  for (size_t i = 0; i < n; i++) {
+    v[i].entry_id = src[i].entry_id;
+    v[i].documents = copy(src[i].documents, strlen(src[i].documents));
+    if (!v[i].documents) {
+      size_t k = i;
+      pg_doc_history_clear(&v, &k);
+      return PG_SESSION_NOMEM;
+    }
+  }
+  *dst = v;
+  *out = n;
+  return PG_SESSION_OK;
+}
+pg_session_status pg_doc_history_record(pg_doc_snapshot **items, size_t *count,
+                                        uint64_t entry_id, const char *docs) {
+  char *dup = copy(docs, strlen(docs));
+  if (!dup)
+    return PG_SESSION_NOMEM;
+  if (*count && (*items)[*count - 1].entry_id == entry_id) {
+    free((*items)[*count - 1].documents);
+    (*items)[*count - 1].documents = dup;
+    return PG_SESSION_OK;
+  }
+  if (*count >= SIZE_MAX / sizeof(**items)) {
+    free(dup);
+    return PG_SESSION_NOMEM;
+  }
+  pg_doc_snapshot *v = realloc(*items, (*count + 1) * sizeof(*v));
+  if (!v) {
+    free(dup);
+    return PG_SESSION_NOMEM;
+  }
+  *items = v;
+  v[(*count)++] = (pg_doc_snapshot){entry_id, dup};
+  return PG_SESSION_OK;
+}
 static pg_session_status restore(pangu_session *s,
                                  pg_session_diagnostic *diag) {
   size_t pos = 0, line = 0;
@@ -180,7 +234,60 @@ static pg_session_status restore(pangu_session *s,
     char *approval_events = NULL;
     if (z == PG_SESSION_OK)
       z = pg_approval_decode(yyjson_obj_get(r, "approval_events"), &approval_events);
+    char *name = NULL, *parent_path = NULL;
+    uint64_t parent_entry = 0;
+    yyjson_val *nv = yyjson_obj_get(r, "name"),
+               *pp = yyjson_obj_get(r, "parent_session"),
+               *pe = yyjson_obj_get(r, "parent_entry"),
+               *dh = yyjson_obj_get(r, "doc_history");
+    if (z == PG_SESSION_OK && nv) {
+      if (!yyjson_is_str(nv))
+        z = PG_SESSION_CORRUPT;
+      else if (yyjson_get_len(nv)) {
+        name = copy(yyjson_get_str(nv), yyjson_get_len(nv));
+        if (!name) z = PG_SESSION_NOMEM;
+      }
+    }
+    if (z == PG_SESSION_OK && (pp || pe)) {
+      if (!pp || !yyjson_is_str(pp) || !yyjson_get_len(pp) ||
+          (pe && !yyjson_is_uint(pe)))
+        z = PG_SESSION_CORRUPT;
+      else {
+        parent_path = copy(yyjson_get_str(pp), yyjson_get_len(pp));
+        if (!parent_path) z = PG_SESSION_NOMEM;
+        parent_entry = pe ? yyjson_get_uint(pe) : 0;
+      }
+    }
+    pg_doc_snapshot *doc_history = NULL;
+    size_t doc_history_count = 0;
+    if (z == PG_SESSION_OK && dh) {
+      if (!yyjson_is_arr(dh))
+        z = PG_SESSION_CORRUPT;
+      else {
+        size_t hi, hmax;
+        yyjson_val *item;
+        yyjson_arr_foreach(dh, hi, hmax, item) {
+          yyjson_val *eid = yyjson_obj_get(item, "entry_id"),
+                     *dd = yyjson_obj_get(item, "documents");
+          if (!yyjson_is_obj(item) || !yyjson_is_uint(eid) ||
+              yyjson_get_uint(eid) > tree.count || !yyjson_is_obj(dd)) {
+            z = PG_SESSION_CORRUPT;
+            break;
+          }
+          char *dtext = yyjson_val_write(dd, 0, NULL);
+          if (!dtext) { z = PG_SESSION_NOMEM; break; }
+          z = pg_doc_history_record(&doc_history, &doc_history_count,
+                                    yyjson_get_uint(eid), dtext);
+          free(dtext);
+          if (z != PG_SESSION_OK) break;
+        }
+      }
+    }
     if (z != PG_SESSION_OK) {
+      pg_doc_history_clear(&doc_history, &doc_history_count);
+      free(parent_path);
+      free(name);
+      free(approval_events);
       free(text);
       pangu_core_destroy(raw_queues);
       pangu_core_destroy(queues);
@@ -202,6 +309,14 @@ static pg_session_status restore(pangu_session *s,
     s->documents = text;
     free(s->approval_events);
     s->approval_events = approval_events;
+    free(s->name);
+    s->name = name;
+    free(s->parent_path);
+    s->parent_path = parent_path;
+    s->parent_entry = parent_entry;
+    pg_doc_history_clear(&s->doc_history, &s->doc_history_count);
+    s->doc_history = doc_history;
+    s->doc_history_count = doc_history_count;
     prev = s->seq = yyjson_get_uint(seq);
     yyjson_doc_free(d);
     pos += (n + 1);
@@ -219,21 +334,26 @@ pg_session_status pg_session_open(const pg_session_options *o,
     *out = NULL;
   if (diag)
     *diag = (pg_session_diagnostic){0};
-  if (!out || !o || !o->path.data || !o->path.len ||
-      memchr(o->path.data, 0, o->path.len) || o->backend > PG_STORE_SQLITE ||
+  if (!out || !o || o->backend > PG_STORE_MEMORY ||
+      (o->backend != PG_STORE_MEMORY &&
+       (!o->path.data || !o->path.len ||
+        memchr(o->path.data, 0, o->path.len))) ||
+      (o->backend == PG_STORE_MEMORY && o->path.len &&
+       (!o->path.data || memchr(o->path.data, 0, o->path.len))) ||
       (o->read_only && o->create))
     return PG_SESSION_INVALID;
   pangu_session *s = calloc(1, sizeof(*s));
   if (!s)
     return PG_SESSION_NOMEM;
-  s->path = copy(o->path.data, o->path.len);
+  s->path = o->path.len ? copy(o->path.data, o->path.len)
+                        : copy(":memory:", sizeof(":memory:") - 1);
   s->backend = o->backend;
   s->readonly = o->read_only;
   if (!s->path) {
     free(s);
     return PG_SESSION_NOMEM;
   }
-  pg_session_status z = pg_store_open(s, o->create, diag);
+  pg_session_status z = pg_agent_store_open(s, o->create, diag);
   if (z == PG_SESSION_OK)
     z = restore(s, diag);
   if (z == PG_SESSION_OK)
@@ -299,6 +419,13 @@ pg_session_status pg_session_begin_internal(pangu_session *s) {
   }
   s->draft_approval_events = copy(s->approval_events, strlen(s->approval_events));
   if (!s->draft_approval_events) {pg_session_rollback_internal(s); return PG_SESSION_NOMEM;}
+  if (s->name) {
+    s->draft_name = copy(s->name, strlen(s->name));
+    if (!s->draft_name) {pg_session_rollback_internal(s); return PG_SESSION_NOMEM;}
+  }
+  z = pg_doc_history_clone(s->doc_history, s->doc_history_count,
+                           &s->draft_doc_history, &s->draft_doc_history_count);
+  if (z != PG_SESSION_OK) {pg_session_rollback_internal(s); return z;}
   z = pg_tree_clone(&s->tree, &s->draft_tree);
   if (z != PG_SESSION_OK) {
     pg_session_rollback_internal(s);
@@ -367,7 +494,9 @@ pg_session_status pg_session_set_documents(pangu_session *s, pangu_slice json) {
     return PG_SESSION_NOMEM;
   free(s->draft_documents);
   s->draft_documents = p;
-  return PG_SESSION_OK;
+  return pg_doc_history_record(&s->draft_doc_history,
+                               &s->draft_doc_history_count, s->draft_tree.leaf,
+                               p);
 }
 void pg_session_rollback_internal(pangu_session *s) {
   pangu_core_destroy(s->draft);
@@ -376,6 +505,9 @@ void pg_session_rollback_internal(pangu_session *s) {
   s->draft_documents = NULL;
   free(s->draft_approval_events);
   s->draft_approval_events = NULL;
+  free(s->draft_name);
+  s->draft_name = NULL;
+  pg_doc_history_clear(&s->draft_doc_history, &s->draft_doc_history_count);
   pg_tree_clear(&s->draft_tree);
   pangu_core_destroy(s->draft_queues);
   s->draft_queues = NULL;
@@ -439,6 +571,33 @@ pg_session_status pg_session_commit_internal(pangu_session *s) {
   yyjson_mut_val *raw_queues = pg_queues_encode(d, s->draft_raw_queues);
   if (!raw_queues || !yyjson_mut_obj_add_val(d, r, "original_queues", raw_queues))
     goto done;
+  if (s->draft_name && s->draft_name[0] &&
+      !yyjson_mut_obj_add_str(d, r, "name", s->draft_name))
+    goto done;
+  if (s->parent_path && s->parent_path[0]) {
+    if (!yyjson_mut_obj_add_str(d, r, "parent_session", s->parent_path) ||
+        !yyjson_mut_obj_add_uint(d, r, "parent_entry", s->parent_entry))
+      goto done;
+  }
+  if (s->draft_doc_history_count) {
+    yyjson_mut_val *dh = yyjson_mut_arr(d);
+    if (!dh || !yyjson_mut_obj_add_val(d, r, "doc_history", dh))
+      goto done;
+    for (size_t i = 0; i < s->draft_doc_history_count; i++) {
+      yyjson_doc *hd = yyjson_read(s->draft_doc_history[i].documents,
+                                   strlen(s->draft_doc_history[i].documents), 0);
+      if (!hd) goto done;
+      yyjson_mut_val *item = yyjson_mut_obj(d),
+                     *dv = yyjson_val_mut_copy(d, yyjson_doc_get_root(hd));
+      yyjson_doc_free(hd);
+      if (!item || !dv ||
+          !yyjson_mut_obj_add_uint(d, item, "entry_id",
+                                   s->draft_doc_history[i].entry_id) ||
+          !yyjson_mut_obj_add_val(d, item, "documents", dv) ||
+          !yyjson_mut_arr_add_val(dh, item))
+        goto done;
+    }
+  }
   yyjson_mut_val *policy = yyjson_mut_obj(d);
   if (!policy ||
       !yyjson_mut_obj_add_bool(d, policy, "enabled", s->draft_policy.enabled) ||
@@ -464,7 +623,7 @@ pg_session_status pg_session_commit_internal(pangu_session *s) {
   memcpy(log + prefix, text, len);
   log[prefix + len] = '\n';
   log[prefix + len + 1] = 0;
-  z = pg_store_write(s, log, prefix + len + 1);
+  z = pg_agent_store_write(s, log, prefix + len + 1);
   if (z != PG_SESSION_OK)
     goto done;
   size_t first = pangu_core_message_count(s->committed),
@@ -478,6 +637,14 @@ pg_session_status pg_session_commit_internal(pangu_session *s) {
   free(s->approval_events);
   s->approval_events = s->draft_approval_events;
   s->draft_approval_events = NULL;
+  free(s->name);
+  s->name = s->draft_name;
+  s->draft_name = NULL;
+  pg_doc_history_clear(&s->doc_history, &s->doc_history_count);
+  s->doc_history = s->draft_doc_history;
+  s->doc_history_count = s->draft_doc_history_count;
+  s->draft_doc_history = NULL;
+  s->draft_doc_history_count = 0;
   free(s->log);
   s->log = log;
   log = NULL;
@@ -526,7 +693,128 @@ typedef struct {
   pangu_session *s;
   const pangu_loop_config *config;
   uint64_t *desired_output;
+  uint64_t failed_id;
+  int *matched;
+
 } bridge;
+static int same_slice(pangu_slice, pangu_slice);
+pg_session_status pg_session_set_model_router(pangu_session *s,
+                                               const pg_model_router *router,
+                                               void *ctx) {
+  if (!s || s->closed || (router && (router->size < sizeof(*router) || !router->resolve)))
+    return PG_SESSION_INVALID;
+  if (s->operation || s->running_flag || s->dispatch || s->draft)
+    return PG_SESSION_BUSY;
+  s->router = router;
+  s->router_ctx = router ? ctx : NULL;
+  return PG_SESSION_OK;
+}
+const pg_model_router *pg_session_model_router(const pangu_session *s, void **ctx) {
+  if (ctx) *ctx = s && !s->closed ? s->router_ctx : NULL;
+  return s && !s->closed ? s->router : NULL;
+}
+
+/* Core shares ctx with unrelated hooks. Stack the run binding for nested
+ * sessions, leaving the caller's ctx and provider adapters intact. */
+static _Thread_local bridge *routing;
+typedef struct {
+  pangu_request_update_sink sink;
+  void *out;
+  int submitted;
+  pangu_status status;
+  char *provider, *id, *json;
+  size_t provider_len, id_len, json_len;
+} route_stage;
+
+static pangu_status resolve_route(void *ctx, const pangu_request_update *prior) {
+  route_stage *stage = ctx;
+  if (stage->submitted++ || !prior)
+    return stage->status = PANGU_INVALID;
+  pangu_session *s = routing->s;
+  const pangu_loop_config *cfg = routing->config;
+  pangu_request_update u = *prior;
+  pg_route_request q = {
+      .owner = s->running,
+      .messages = u.fields & PANGU_UPDATE_CONTEXT ? u.context : s->running,
+      .selection = u.fields & PANGU_UPDATE_MODEL ? u.model : cfg->model_config,
+      .thinking = u.fields & PANGU_UPDATE_THINKING ? u.thinking_level : cfg->thinking_level,
+      .reason = PG_ROUTE_CONTINUATION};
+  if (!q.messages && !s->compaction_core) return stage->status = PANGU_INVALID;
+  if (s->compaction_core) {
+    q.owner = s->compaction_core;
+    q.messages = s->committed;
+    q.reason = PG_ROUTE_DIRECT;
+  } else if (routing->failed_id) {
+    q.failed = pangu_core_message_at(s->tree.nodes[routing->failed_id - 1].value, 0);
+    q.reason = PG_ROUTE_RETRY;
+    routing->failed_id = 0;
+  } else {
+    for (size_t i = pangu_core_message_count(q.messages); i; --i) {
+      pangu_role role = pangu_core_message_at(q.messages, i - 1)->role;
+      if (role == PANGU_ASSISTANT) break;
+      if (role == PANGU_USER) { q.reason = PG_ROUTE_USER; break; }
+    }
+  }
+  pangu_slice provider = q.selection.provider, id = q.selection.id;
+  if (pangu_core_is_cancelled(q.owner)) return stage->status = PANGU_CANCELLED;
+  if (q.reason != PG_ROUTE_DIRECT)
+    q.state_json = pg_session_route_state(s, provider, id);
+  pg_route_result result = {.model = q.selection, .thinking = q.thinking};
+  stage->status = s->router->resolve(s->router_ctx, &q, &result);
+  if (stage->status != PANGU_OK) return stage->status;
+  if (pangu_core_is_cancelled(q.owner)) return stage->status = PANGU_CANCELLED;
+  u.fields |= PANGU_UPDATE_MODEL | PANGU_UPDATE_THINKING;
+  u.model = result.model;
+  u.thinking_level = result.thinking;
+  stage->status = stage->sink(stage->out, &u);
+  pangu_slice json = result.state_json;
+  if (q.reason != PG_ROUTE_DIRECT && stage->status == PANGU_OK && json.len && !same_slice(q.state_json, json)) {
+    if (!json.data || !provider.data || !id.data) return stage->status = PANGU_INVALID;
+    stage->provider = copy(provider.data, stage->provider_len = provider.len);
+    stage->id = copy(id.data, stage->id_len = id.len);
+    stage->json = copy(json.data, stage->json_len = json.len);
+    if (!stage->provider || !stage->id || !stage->json)
+      return stage->status = PANGU_NOMEM;
+  }
+  return stage->status;
+}
+static pangu_status prepare_route(void *ctx, pangu_core *core,
+                                  pangu_request_update_sink sink, void *out) {
+  const pangu_loop_config *cfg = routing->config;
+  route_stage stage = {.sink = sink, .out = out};
+  pangu_status z = PANGU_OK;
+  if (cfg->prepare_request_update)
+    z = cfg->prepare_request_update(ctx, core, resolve_route, &stage);
+  else if (cfg->prepare_request)
+    z = cfg->prepare_request(ctx, core);
+  if (z == PANGU_OK && !stage.submitted)
+    z = resolve_route(&stage, &(pangu_request_update){0});
+  if (z == PANGU_OK) z = stage.status;
+  if (z == PANGU_OK && pangu_core_is_cancelled(core)) z = PANGU_CANCELLED;
+  if (z == PANGU_OK && stage.json) {
+    pangu_session *s = routing->s;
+    s->run_error = pg_commit_route(s, (pangu_slice){stage.provider, stage.provider_len},
+        (pangu_slice){stage.id, stage.id_len}, (pangu_slice){stage.json, stage.json_len});
+    if (s->run_error != PG_SESSION_OK)
+      z = s->run_error == PG_SESSION_NOMEM ? PANGU_NOMEM : PANGU_INVALID;
+  }
+  free(stage.provider);
+  free(stage.id);
+  free(stage.json);
+  return z;
+}
+pangu_status pg_run_summary(pangu_session *s, pangu_core *core,
+                            const pangu_message *question, pangu_loop_config *cfg) {
+  if (!s->router) return pangu_core_run(core, question, 1, cfg);
+  bridge *previous = routing;
+  bridge b = {.s = s, .config = cfg};
+  routing = &b;
+  pangu_loop_config routed = *cfg;
+  routed.prepare_request_update = prepare_route;
+  pangu_status z = pangu_core_run(core, question, 1, &routed);
+  routing = previous;
+  return z;
+}
 static void core_event(void *ctx, pangu_core *core, const pangu_event *e) {
   bridge *b = ctx;
   pangu_session *s = b->s;
@@ -542,6 +830,8 @@ static void core_event(void *ctx, pangu_core *core, const pangu_event *e) {
       s->recovery_attempted = 0;
     *b->desired_output = 0;
     const pangu_model_config *model = pangu_core_active_model(core);
+    *b->matched = model && same_slice(model->id, e->message->model) &&
+                  same_slice(model->provider, e->message->provider);
     if (model && model->metadata_json.data && model->metadata_json.len) {
       yyjson_read_err error;
       yyjson_doc *d =
@@ -581,7 +871,7 @@ static void core_event(void *ctx, pangu_core *core, const pangu_event *e) {
 static pg_session_status run_once(pangu_session *s,
                                   const pangu_message *prompts, size_t count,
                                   const pangu_loop_config *cfg,
-                                  uint64_t *desired_output) {
+                                  uint64_t *desired_output, uint64_t failed_id, int *matched) {
   pg_session_status z;
   if (cfg->prepare_next_turn_update &&
       (pangu_core_queue_count(s->accepted, PANGU_STEERING) ||
@@ -611,13 +901,20 @@ static pg_session_status run_once(pangu_session *s,
   s->running_flag = 1;
   s->prepared_hook = cfg->prepare_next_turn_update != NULL;
   s->run_error = PG_SESSION_OK;
-  bridge b = {s, cfg, desired_output};
+  *matched = 0;
+  bridge b = {s, cfg, desired_output, failed_id, matched};
   uint64_t id;
   pangu_status c = pangu_core_subscribe(next, core_event, &b, &id);
   if (c == PANGU_OK) {
     pangu_loop_config config = *cfg;
     config.event = NULL;
+    bridge *previous = routing;
+    routing = &b;
+    if (s->router) config.prepare_request_update = prepare_route;
+    if (!config.prepare_next_turn_update && s->refresh_declarations)
+      config.prepare_next_turn_update = s->refresh_declarations;
     c = pangu_core_run(next, prompts, count, &config);
+    routing = previous;
     pangu_core_unsubscribe(next, id);
   }
   s->running_flag = 0;
@@ -648,12 +945,11 @@ static int same_slice(pangu_slice a, pangu_slice b) {
          (!a.len || (a.data && b.data && !memcmp(a.data, b.data, a.len)));
 }
 static pangu_status recovery_kind(pangu_session *s, const pangu_message *m,
-                                  const pangu_loop_config *cfg, size_t capacity,
+                                  int matched, size_t capacity,
                                   uint64_t desired_output, int *kind) {
   *kind = 0;
   if (!m || m->role != PANGU_ASSISTANT || m->stop_reason == PANGU_ABORTED ||
-      !same_slice(m->model, cfg->model_config.id) ||
-      !same_slice(m->provider, cfg->model_config.provider))
+      !matched)
     return PANGU_OK;
   /* Match source JS Number arithmetic; cache_write is not context input. */
   double input = (double)m->usage.input + (double)m->usage.cache_read;
@@ -684,6 +980,11 @@ static pangu_status recovery_kind(pangu_session *s, const pangu_message *m,
  * settled Core, omission commit, summarization, and fresh Core continuation. */
 pg_session_status pg_session_run(pangu_session *s, const pangu_message *prompts,
                                  size_t count, const pangu_loop_config *cfg) {
+  return pg_session_run_attempt(s, prompts, count, cfg, 0);
+}
+pg_session_status pg_session_run_attempt(pangu_session *s, const pangu_message *prompts,
+                                         size_t count, const pangu_loop_config *cfg,
+                                         uint64_t failed_id) {
   pg_session_status z = check(s);
   if (z != PG_SESSION_OK)
     return z;
@@ -699,7 +1000,8 @@ pg_session_status pg_session_run(pangu_session *s, const pangu_message *prompts,
       goto done;
   }
   uint64_t desired_output = 0;
-  z = run_once(s, prompts, count, cfg, &desired_output);
+  int matched;
+  z = run_once(s, prompts, count, cfg, &desired_output, failed_id, &matched);
   while (s->policy.enabled && !s->cancel_requested &&
          (z == PG_SESSION_OK || z == PG_SESSION_CORE_ERROR)) {
     pangu_core *view = NULL;
@@ -721,7 +1023,7 @@ pg_session_status pg_session_run(pangu_session *s, const pangu_message *prompts,
                         : NULL;
     int kind = 0;
     pangu_status classified = recovery_kind(
-        s, last, cfg, s->policy.context_tokens, desired_output, &kind);
+        s, last, matched, s->policy.context_tokens, desired_output, &kind);
     uint64_t target = assistant_index ? ids[assistant_index - 1] : 0;
     free(ids);
     pangu_core_destroy(view);
@@ -757,13 +1059,18 @@ pg_session_status pg_session_run(pangu_session *s, const pangu_message *prompts,
       break; /* No usable cut: no uncompressed automatic retry. */
     }
     desired_output = 0;
-    z = run_once(s, NULL, 0, cfg, &desired_output);
+    z = run_once(s, NULL, 0, cfg, &desired_output, kind == 2 ? target : 0, &matched);
   }
 done:
   if (s->cancel_requested && z == PG_SESSION_OK)
     z = PG_SESSION_CANCELLED;
   s->operation = 0;
   return z;
+}
+int pg_session_is_cancelled(const pangu_session *s) {
+  return s && !s->closed && ((s->operation && s->cancel_requested) ||
+         (s->running_flag && pangu_core_is_cancelled(
+             s->compaction_core ? s->compaction_core : s->running)));
 }
 void pg_session_cancel(pangu_session *s) {
   if (!s || s->closed)
@@ -804,6 +1111,9 @@ void pg_session_destroy(pangu_session *s) {
   free(s->path);
   free(s->documents);
   free(s->approval_events);
+  free(s->name);
+  free(s->parent_path);
+  pg_doc_history_clear(&s->doc_history, &s->doc_history_count);
   free(s->log);
   free(s->listeners);
   free(s);

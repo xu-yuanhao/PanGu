@@ -1,3 +1,5 @@
+#include <pangu/services/tools.h>
+#include <pangu/services/schema.h>
 #include <pangu/core/loop.h>
 #include <pangu/services/resources.h>
 #include <stdio.h>
@@ -33,6 +35,14 @@ static int json_string_equal(yyjson_val *value, pangu_slice expected) {
              (pangu_slice){yyjson_get_str(value), yyjson_get_len(value)},
              expected);
 }
+static const pg_resource *lookup(pg_resource_snapshot *snapshot, pg_resource_kind kind,
+                                 pangu_slice name) {
+  for (size_t i = 0; i < pg_resource_count(snapshot); ++i) {
+    const pg_resource *item = pg_resource_at(snapshot, i);
+    if (item->kind == kind && slice_equal(item->name, name)) return item;
+  }
+  return NULL;
+}
 static pg_resource_snapshot *current;
 static int turns;
 static pangu_status model(void *ctx, pangu_core *c, pangu_model_sink sink,
@@ -56,6 +66,9 @@ static pangu_status model(void *ctx, pangu_core *c, pangu_model_sink sink,
                         SL("runtime-model")));
   const pangu_model_config *active = pangu_core_active_model(c);
   CHECK(active);
+  CHECK(pangu_core_active_tool_count(c) == 1);
+  CHECK(slice_equal(pangu_core_active_tool_at(c, 0)->name, SL("read")));
+  CHECK(slice_contains(system->content[0].data, SL("Use the read tool to load")));
   CHECK(slice_equal(active->id, SL("runtime-model")));
   const pangu_client_identity *identity = pangu_core_active_identity(c);
   CHECK(identity && slice_equal(identity->name, SL("PanGu")));
@@ -125,6 +138,23 @@ int main(int argc, char **argv) {
     pg_host_destroy(host);
     return 0;
   }
+  CHECK(lookup(current, PG_RESOURCE_PROMPT, SL("private-ok")));
+  CHECK(lookup(current, PG_RESOURCE_PROMPT, SL("public")));
+  CHECK(!lookup(current, PG_RESOURCE_PROMPT, SL("private-off")));
+  CHECK(!lookup(current, PG_RESOURCE_PROMPT, SL("private-hide")));
+  const pg_resource *local = lookup(current, PG_RESOURCE_PROMPT, SL("project-中"));
+  CHECK(local && local->project);
+  CHECK(!lookup(current, PG_RESOURCE_PROMPT, SL("project-no")));
+  CHECK(!lookup(current, PG_RESOURCE_PROMPT, SL("hidden")));
+  CHECK(lookup(current, PG_RESOURCE_SKILL, SL("drop-restore")));
+  CHECK(!lookup(current, PG_RESOURCE_SKILL, SL("drop-restore2")));
+  CHECK(!lookup(current, PG_RESOURCE_SKILL, SL("drop-hide")));
+  CHECK(lookup(current, PG_RESOURCE_SKILL, SL("global-agent")));
+  CHECK(lookup(current, PG_RESOURCE_SKILL, SL("nested-agent")));
+  CHECK(lookup(current, PG_RESOURCE_SKILL, SL("repo-agent")));
+  CHECK(!lookup(current, PG_RESOURCE_SKILL, SL("blocked-agent")));
+  CHECK(!lookup(current, PG_RESOURCE_SKILL, SL("outside-agent")));
+  CHECK(!lookup(current, PG_RESOURCE_SKILL, SL("root-flat")));
   int found_skill = 0;
   for (size_t i = 0; i < pg_resource_count(current); ++i) {
     const pg_resource *resource = pg_resource_at(current, i);
@@ -160,6 +190,13 @@ int main(int argc, char **argv) {
   yyjson_val *nested = yyjson_obj_get(yyjson_doc_get_root(d), "nested");
   CHECK(yyjson_get_int(yyjson_obj_get(nested, "keep")) == 1);
   CHECK(yyjson_get_int(yyjson_obj_get(nested, "override")) == 9);
+  yyjson_val *effective = yyjson_doc_get_root(d);
+  CHECK(json_string_equal(yyjson_obj_get(effective, "steeringMode"), SL("all")));
+  CHECK(json_string_equal(yyjson_obj_get(effective, "transport"), SL("sse")));
+  yyjson_val *provider = yyjson_obj_get(yyjson_obj_get(effective, "retry"), "provider");
+  CHECK(yyjson_get_int(yyjson_obj_get(provider, "attempts")) == 3);
+  CHECK(yyjson_get_int(yyjson_obj_get(provider, "maxRetryDelayMs")) == 77);
+  CHECK(!yyjson_obj_get(effective, "websockets") && !yyjson_obj_get(effective, "queueMode"));
   yyjson_val *tool_names =
       yyjson_obj_get(yyjson_doc_get_root(d), "defaultTools");
   CHECK(yyjson_arr_size(tool_names) == 2);
@@ -173,20 +210,34 @@ int main(int argc, char **argv) {
                        SL("ancestor context")));
   char *expanded;
   size_t len;
-  CHECK(pg_resource_expand(current, SL("/hello 'one two' \"\" '$1' four"),
+  CHECK(pg_resource_expand(current, SL("/args 'one two' \"\" '$1' four"),
                            &expanded, &len) == PG_OK);
   CHECK(
       slice_equal((pangu_slice){expanded, len},
                   SL("one two|fallback|$1|one two  $1 four|$1 four|one two ")));
   free(expanded);
+  CHECK(pg_resource_expand(current, SL("/hello"), &expanded, &len) == PG_OK);
+  CHECK(slice_equal((pangu_slice){expanded, len}, SL("project template")));
+  free(expanded);
   CHECK(pg_resource_expand(current, SL("/unknown untouched"), &expanded,
                            &len) == PG_OK);
   CHECK(slice_equal((pangu_slice){expanded, len}, SL("/unknown untouched")));
   free(expanded);
+  pg_scope *files;
+  pg_lease *tool_lease;
+  pg_file_tools_config files_cfg = {.environment = pg_local_file_environment(argv[2]),
+                                    .validate = pg_schema_validate};
+  CHECK(pg_plugin_install(pg_host_root(host), &pg_file_tools_plugin, &files_cfg,
+                          sizeof(files_cfg), &files) == PG_OK);
+  CHECK(pg_service_acquire(files, PG_NAME(PG_TOOLS_SERVICE), 1, &tool_lease) == PG_OK);
+  const pg_tools_service *installed = pg_lease_table(tool_lease);
+  pg_resource_binding binding;
+  CHECK(pg_resource_bind_tools(current, installed->tools, installed->count, 1, &binding) == PG_OK);
+  CHECK(binding.count == 1 && !slice_contains(binding.prompt, SL("<tools>")));
   pangu_core *core;
   CHECK(pangu_core_create(NULL, &core) == PANGU_OK);
   pangu_content b[2] = {
-      {.kind = PANGU_TEXT, .data = pg_resource_system_prompt(current)},
+      {.kind = PANGU_TEXT, .data = binding.prompt},
       {.kind = PANGU_TEXT, .data = SL("hello")}};
   pangu_message m[2] = {
       {.role = PANGU_SYSTEM, .content = b, .content_count = 1},
@@ -197,13 +248,16 @@ int main(int argc, char **argv) {
   yyjson_val *selected_model =
       yyjson_obj_get(yyjson_doc_get_root(selection), "defaultModel");
   pangu_loop_config loop = {
-      .model = model,
+      .model = model, .tools = binding.tools, .tool_count = binding.count,
       .model_config = {.id = {yyjson_get_str(selected_model),
                               yyjson_get_len(selected_model)}}};
   CHECK(pangu_core_run(core, m, 2, &loop) == PANGU_OK);
   CHECK(turns == 1);
   yyjson_doc_free(selection);
   pangu_core_destroy(core);
+  pg_resource_binding_release(&binding);
+  pg_lease_release(tool_lease);
+  CHECK(pg_scope_dispose(files) == PG_OK);
   /* A reload is transactional; held snapshots retain the old bytes. */
   path_write(argv[2], ".pangu/settings.json", "broken");
   CHECK(service->reload(ctx) == PG_INVALID);
@@ -227,6 +281,14 @@ int main(int argc, char **argv) {
   pg_resource_snapshot_release(same);
   CHECK(service->set_project_trusted(ctx, 0) == PG_OK);
   CHECK(service->snapshot(ctx, &same) == PG_OK);
+  CHECK(!lookup(same, PG_RESOURCE_SKILL, SL("repo-agent")));
+  CHECK(!lookup(same, PG_RESOURCE_SKILL, SL("nested-agent")));
+  CHECK(lookup(same, PG_RESOURCE_SKILL, SL("global-agent")));
+  CHECK(!lookup(same, PG_RESOURCE_PROMPT, SL("project-中")));
+  CHECK(lookup(current, PG_RESOURCE_PROMPT, SL("project-中")) == local);
+  CHECK(pg_resource_expand(same, SL("/hello one"), &expanded, &len) == PG_OK);
+  CHECK(slice_contains((pangu_slice){expanded, len}, SL("one|fallback")));
+  free(expanded);
   CHECK(!slice_contains(pg_resource_system_prompt(same), SL("project marker")));
   CHECK(slice_contains(pg_resource_system_prompt(same), SL("user marker")));
   pg_resource_snapshot_release(same);
@@ -239,6 +301,21 @@ int main(int argc, char **argv) {
   CHECK(slice_equal((pangu_slice){expanded, len}, SL("new template")));
   free(expanded);
   pg_resource_snapshot_release(same);
+  path_write(argv[2], ".pangu/SYSTEM.md", "");
+  path_write(argv[2], ".pangu/APPEND_SYSTEM.md", "extra rule");
+  CHECK(service->patch_settings(ctx, 1, SL("{\"defaultTools\":[\"-read\",\"read\",\"bash\",\"powershell\"]}")) == PG_OK);
+  CHECK(service->snapshot(ctx, &same) == PG_OK);
+  pangu_slice prompt = pg_resource_system_prompt(same);
+  CHECK(slice_contains(prompt, SL("inside PanGu")));
+  CHECK(slice_contains(prompt, SL("Use bash or PowerShell for file operations")));
+  CHECK(slice_contains(prompt, SL("Use bash to load a skill")));
+  CHECK(!slice_contains(prompt, SL("- read:")));
+  CHECK(slice_contains(prompt, SL("<addendum>\nextra rule\n</addendum>")));
+  CHECK(pg_resource_bind_tools(same, NULL, 0, 0, &binding) == PG_OK);
+  pg_resource_snapshot_release(same);
+  CHECK(!binding.count && slice_contains(binding.prompt, SL("<tools>\n(none)")));
+  CHECK(!slice_contains(binding.prompt, SL("<skills>")));
+  pg_resource_binding_release(&binding);
   pg_lease *credential_lease;
   CHECK(pg_service_acquire(pg_host_root(host), PG_NAME(PG_CREDENTIALS_SERVICE),
                            1, &credential_lease) == PG_OK);
@@ -246,6 +323,13 @@ int main(int argc, char **argv) {
   void *credential_ctx = pg_lease_context(credential_lease);
   char *key = NULL;
   size_t key_len = 0;
+  CHECK(!uv_os_setenv("AI_GATEWAY_API_KEY","gateway"));
+  CHECK(!uv_os_setenv("VERCEL_AI_GATEWAY_API_KEY","wrong"));
+  CHECK(credentials->get_api_key(credential_ctx, SL("vercel-ai-gateway"), &key, &key_len)==PG_OK);
+  CHECK(key_len==7 && !memcmp(key,"gateway",7));
+  free(key);
+  CHECK(!uv_os_unsetenv("AI_GATEWAY_API_KEY"));
+  CHECK(!uv_os_unsetenv("VERCEL_AI_GATEWAY_API_KEY"));
   CHECK(credentials->put_api_key(credential_ctx, SL("test-provider"),
                                  SL("fixture-key-one")) == PG_OK);
   CHECK(credentials->get_api_key(credential_ctx, SL("test-provider"), &key,
@@ -281,6 +365,25 @@ int main(int argc, char **argv) {
   CHECK(slice_equal((pangu_slice){key, key_len}, SL("prefix-two-$-!")));
   free(key);
   uv_os_unsetenv("ROTATING_KEY");
+  pg_lease *ids_lease=NULL;
+  CHECK(pg_service_acquire(pg_host_root(host),PG_NAME(PG_CLOUDFLARE_IDS_SERVICE),1,&ids_lease)==PG_OK);
+  const pg_cloudflare_ids_service *ids=pg_lease_table(ids_lease);
+  CHECK(ids->base==credentials && pg_lease_context(ids_lease)==credential_ctx);
+  pangu_slice cf=SL("cloudflare-ai-gateway");
+  CHECK(uv_os_setenv("CLOUDFLARE_ACCOUNT_ID","account")==0);
+  CHECK(uv_os_setenv("CLOUDFLARE_GATEWAY_ID","gateway")==0);
+  CHECK(credentials->put_api_key(credential_ctx,cf,SL("rotated"))==PG_OK);
+  char *account=NULL, *gateway=NULL;
+  CHECK(ids->resolve(credential_ctx,cf,SL("earlier"),&account,&gateway)==PG_INVALID);
+  CHECK(!account && !gateway);
+  CHECK(ids->resolve(credential_ctx,cf,SL("rotated"),&account,&gateway)==PG_OK);
+  CHECK(!strcmp(account,"account") && !strcmp(gateway,"gateway"));
+  free(account);
+  free(gateway);
+  CHECK(credentials->put_api_key(credential_ctx,cf,(pangu_slice){0})==PG_OK);
+  pg_lease_release(ids_lease);
+  uv_os_unsetenv("CLOUDFLARE_ACCOUNT_ID");
+  uv_os_unsetenv("CLOUDFLARE_GATEWAY_ID");
   CHECK(service->remember_project_trust(ctx, 0) == PG_OK);
   pg_lease_release(credential_lease);
   pg_lease_release(lease);
@@ -294,9 +397,50 @@ int main(int argc, char **argv) {
   service = pg_lease_table(lease);
   ctx = pg_lease_context(lease);
   CHECK(service->snapshot(ctx, &same) == PG_OK);
+  CHECK(!lookup(same, PG_RESOURCE_SKILL, SL("repo-agent")));
+  CHECK(!lookup(same, PG_RESOURCE_SKILL, SL("nested-agent")));
+  CHECK(lookup(same, PG_RESOURCE_SKILL, SL("global-agent")));
+  CHECK(!lookup(same, PG_RESOURCE_PROMPT, SL("project-中")));
+  CHECK(lookup(current, PG_RESOURCE_PROMPT, SL("project-中")) == local);
+  CHECK(pg_resource_expand(same, SL("/hello one"), &expanded, &len) == PG_OK);
+  CHECK(slice_contains((pangu_slice){expanded, len}, SL("one|fallback")));
+  free(expanded);
   CHECK(!slice_contains(pg_resource_system_prompt(same), SL("project marker")));
   pg_resource_snapshot_release(same);
+  /* Removing the remembered denial reveals the nearest parent decision. */
+  CHECK(service->remember_project_trust(ctx, -1) == PG_OK);
+  CHECK(service->snapshot(ctx, &same) == PG_OK);
+  CHECK(lookup(same, PG_RESOURCE_SKILL, SL("repo-agent")));
+  pg_resource_snapshot_release(same);
   CHECK(service->remember_project_trust(ctx, 1) == PG_OK);
+  CHECK(service->remember_project_trust(ctx, 2) == PG_INVALID);
+  CHECK(service->set_project_trusted(ctx, -1) == PG_INVALID);
+  pg_lease_release(lease);
+  pg_host_destroy(host);
+
+  path_write(argv[1], "trust.json", "{}");
+  path_write(argv[2], ".pangu/settings.json", "{\"defaultProjectTrust\":\"always\"}");
+  CHECK(pg_host_create(&host) == PG_OK);
+  config.project_trusted = -2;
+  CHECK(pg_plugin_install(pg_host_root(host), &pg_resources_plugin, &config,
+                          sizeof(config), &scope) == PG_OK);
+  CHECK(pg_service_acquire(scope, PG_NAME(PG_RESOURCES_SERVICE), 1, &lease) == PG_OK);
+  service = pg_lease_table(lease);
+  ctx = pg_lease_context(lease);
+  CHECK(service->snapshot(ctx, &same) == PG_OK);
+  CHECK(!lookup(same, PG_RESOURCE_SKILL, SL("repo-agent")));
+  pg_resource_snapshot_release(same);
+  CHECK(service->patch_settings(ctx, 0, SL("{\"defaultProjectTrust\":\"always\"}")) == PG_OK);
+  CHECK(service->remember_project_trust(ctx, -1) == PG_OK);
+  CHECK(service->snapshot(ctx, &same) == PG_OK);
+  CHECK(lookup(same, PG_RESOURCE_SKILL, SL("repo-agent")));
+  pg_resource_snapshot_release(same);
+  path_write(argv[1], "trust.json", "{\"bad\":\"yes\"}");
+  CHECK(service->remember_project_trust(ctx, 0) == PG_INVALID);
+  pg_scope *bad = NULL;
+  CHECK(pg_plugin_install(pg_host_root(host), &pg_resources_plugin, &config,
+                          sizeof(config), &bad) == PG_INVALID);
+  CHECK(!bad);
   pg_lease_release(lease);
   pg_host_destroy(host);
   CHECK(

@@ -1,6 +1,7 @@
 /* Native adapter of Pi agent-loop.ts (d5b3de22), MIT; see Pi-LICENSE. */
 #include <pangu/core/loop.h>
 #include "internal.h"
+#include "sampling.h"
 #include <string.h>
 #include <stddef.h>
 typedef union snapshot_block snapshot_block;
@@ -717,13 +718,14 @@ static pangu_status receive_update(void *ctx,const pangu_request_update *update)
         }
         for (size_t i=0;i<update->tool_count;++i) {
             const pangu_tool *tool=&update->tools[i];
-            pangu_tool_declaration declaration={.name=tool->name,.description=tool->description,.schema_json=tool->schema_json};
+            pangu_tool_declaration declaration=pangu_declaration(tool);
             pangu_message m={.role=PANGU_SYSTEM,.tools_added=&declaration,.tools_added_count=1};
             pangu_status s=pangu_core_append_internal(&u->declarations,&m);
             if (s!=PANGU_OK) return u->failure=s;
             const pangu_tool_declaration *saved=u->declarations.messages[i]->tools_added;
             u->tools[i]=*tool; u->tools[i].name=saved->name;
             u->tools[i].description=saved->description; u->tools[i].schema_json=saved->schema_json;
+            u->tools[i].sampling=saved->sampling;
         }
     }
     if (update->fields&PANGU_UPDATE_MESSAGES) for (size_t i=0;i<update->messages->count;++i) {
@@ -864,6 +866,7 @@ static pangu_status run(pangu_core *c, const pangu_message *prompts, size_t coun
     if ((!cfg->model && !cfg->request && !cfg->request_events) || ((cfg->transform_context || cfg->convert_to_model) && !cfg->request && !cfg->request_events) || (count && !prompts) || (cfg->tool_count && !cfg->tools)) return PANGU_INVALID;
     if (c->running) return PANGU_BUSY;
     for (size_t i=0;i<cfg->tool_count;++i) {
+        if (!pangu_sampling_valid(cfg->tools[i].sampling)) return PANGU_INVALID;
         const pangu_tool *t=&cfg->tools[i];
         if ((t->name.len && !t->name.data) || (t->description.len && !t->description.data) ||
             (t->schema_json.len && !t->schema_json.data)) return PANGU_INVALID;

@@ -1,0 +1,55 @@
+find_path(PG_QUICKJS_INCLUDE_DIR quickjs.h PATH_SUFFIXES quickjs REQUIRED)
+find_library(PG_QUICKJS_LIBRARY NAMES quickjs REQUIRED)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/runtime.inc"
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/embed.py" "${CMAKE_CURRENT_BINARY_DIR}/runtime.inc" "${PG_QUICKJS_LIBRARY}"
+  DEPENDS pi.js host.js embed.py "${PG_QUICKJS_LIBRARY}" VERBATIM)
+add_library(pangu_services_codemode STATIC codemode.c "${CMAKE_CURRENT_BINARY_DIR}/runtime.inc")
+add_library(PanGu::services_codemode ALIAS pangu_services_codemode)
+target_include_directories(pangu_services_codemode PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${PANGU_SERVICES_ROOT}/deps/yyjson")
+target_include_directories(pangu_services_codemode SYSTEM PRIVATE "${PG_QUICKJS_INCLUDE_DIR}")
+target_link_libraries(pangu_services_codemode PUBLIC PanGu::services PanGu::core PRIVATE
+  "$<BUILD_INTERFACE:${PG_QUICKJS_LIBRARY}>" PanGu::services_schema)
+set_target_properties(pangu_services_codemode PROPERTIES EXPORT_NAME services_codemode)
+install(TARGETS pangu_services_codemode EXPORT PanGuServicesTargets
+  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+# Keep a static engine private to this optional component and relocatable.
+get_filename_component(_engine "${PG_QUICKJS_LIBRARY}" NAME)
+if(_engine MATCHES "[.]a$" AND NOT _engine MATCHES "[.]dll[.]a$")
+  install(FILES "${PG_QUICKJS_LIBRARY}" DESTINATION ${CMAKE_INSTALL_LIBDIR}/pangu/codemode)
+  target_link_libraries(pangu_services_codemode PRIVATE
+    "$<INSTALL_INTERFACE:$<INSTALL_PREFIX>/${CMAKE_INSTALL_LIBDIR}/pangu/codemode/${_engine}>")
+else()
+  target_link_libraries(pangu_services_codemode PRIVATE "$<INSTALL_INTERFACE:quickjs>")
+endif()
+install(FILES NOTICES DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/PanGu RENAME codemode-NOTICES)
+if(UNIX)
+  target_link_libraries(pangu_services_codemode PRIVATE m)
+endif()
+target_compile_definitions(pangu_services_codemode PRIVATE _POSIX_C_SOURCE=200809L)
+set_target_properties(pangu_services_codemode PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(pangu_services_codemode PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+if(BUILD_TESTING)
+  add_executable(pangu_services_codemode_test "${PANGU_SERVICES_ROOT}/tests/services/codemode.c")
+  target_link_libraries(pangu_services_codemode_test PRIVATE PanGu::services_codemode PanGu::services_schema)
+  add_dependencies(pangu_check_services pangu_services_codemode_test)
+  add_test(NAME services_codemode COMMAND pangu_services_codemode_test)
+  set_tests_properties(services_codemode PROPERTIES LABELS services TIMEOUT 20)
+endif()
+
+if(BUILD_TESTING AND PANGU_BUILD_AGENT)
+  add_executable(pangu_services_codemode_durable "${PANGU_SERVICES_ROOT}/examples/services/codemode-durable.c")
+  target_link_libraries(pangu_services_codemode_durable PRIVATE PanGu::services_codemode PanGu::agent_durable PanGu::services_schema)
+  add_dependencies(pangu_check_services pangu_services_codemode_durable)
+  add_test(NAME integration_service_codemode_durable COMMAND "${Python3_EXECUTABLE}"
+    "${PANGU_SERVICES_ROOT}/tests/services/codemode-durable.py" $<TARGET_FILE:pangu_services_codemode_durable> --store)
+  set_tests_properties(integration_service_codemode_durable PROPERTIES LABELS "services;integration" TIMEOUT 30)
+  add_test(NAME integration_service_codemode_parallel COMMAND "${Python3_EXECUTABLE}"
+    "${PANGU_SERVICES_ROOT}/tests/services/codemode-durable.py" $<TARGET_FILE:pangu_services_codemode_durable> --parallel)
+  set_tests_properties(integration_service_codemode_parallel PROPERTIES LABELS "services;integration" TIMEOUT 30)
+  add_test(NAME integration_service_codemode_replay COMMAND "${Python3_EXECUTABLE}"
+    "${PANGU_SERVICES_ROOT}/tests/services/codemode-durable.py" $<TARGET_FILE:pangu_services_codemode_durable> --replay)
+  set_tests_properties(integration_service_codemode_replay PROPERTIES LABELS "services;integration" TIMEOUT 30)
+endif()

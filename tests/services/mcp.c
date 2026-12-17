@@ -38,6 +38,18 @@ static void poll(void *ctx) {
   }
 }
 #ifndef PANGU_MCP_HTTP_TEST
+typedef struct { int changed, closed; } observed;
+static void on_frame(void *ctx, pangu_slice frame) {
+  if (json_equals(frame, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}"))
+    ++((observed *)ctx)->changed;
+}
+static void on_close(void *ctx) { ++((observed *)ctx)->closed; }
+static void progress(void *ctx, pangu_slice params) {
+  int *count = ctx;
+  yyjson_doc *doc = yyjson_read(params.data, params.len, 0);
+  CHECK(doc && yyjson_get_int(yyjson_obj_get(yyjson_doc_get_root(doc), "progress")) == ++*count);
+  yyjson_doc_free(doc);
+}
 static pg_mcp_stdio_config configuration(const char **argv, polling *p) {
   return (pg_mcp_stdio_config){.service_name =
                                    PG_NAME("pangu.tools.mcp.fixture"),
@@ -46,7 +58,8 @@ static pg_mcp_stdio_config configuration(const char **argv, polling *p) {
                                .validate = pg_schema_validate,
                                .poll = poll,
                                .poll_ctx = p,
-                               .timeout_ms = 300,
+                               /* Includes cold Python startup on busy builders. The timeout peer never replies. */
+                               .timeout_ms = 1500,
                                .close_timeout_ms = 40,
                                .max_message_bytes = 8192};
 }
@@ -130,11 +143,47 @@ int main(int argc, char **argv) {
   polling p = {.core = core};
   pg_mcp_stdio_config cfg = configuration(process, &p);
   const char *environment[] = {"PANGU_MCP_FIXTURE=controlled", NULL};
+  observed obs = {0};
+  cfg.events = (pg_mcp_events){
+      .roots_json = SL("[{\"uri\":\"file:///workspace\",\"name\":\"workspace\"}]"),
+      .ctx = &obs, .notification = on_frame, .closed = on_close};
+  int updates = 0;
+  cfg.progress = progress;
+  cfg.progress_ctx = &updates;
   cfg.cwd = argv[3];
   cfg.env = environment;
   pg_scope *scope;
   pg_lease *lease;
   const pg_tools_service *tools = install(host, &cfg, &scope, &lease);
+  pg_lease_release(lease);
+  CHECK(pg_mcp_resources_acquire(pg_host_root(host), cfg.service_name, &lease) == PG_OK);
+  const pg_mcp_resources_service *res = pg_lease_table(lease);
+  void *client = pg_lease_context(lease);
+  CHECK(obs.changed == 1 && !obs.closed);
+  pangu_slice info = res->server_info(client);
+  yyjson_doc *server = yyjson_read(info.data, info.len, 0);
+  CHECK(server && yyjson_equals_str(yyjson_obj_get(yyjson_doc_get_root(server), "instructions"), "fixture only"));
+  yyjson_doc_free(server);
+  pangu_slice data, cursor = SL("");
+  CHECK(!res->query(client, core, PG_MCP_RESOURCES, NULL, &data));
+  CHECK(json_equals(data, "{\"resources\":[{\"uri\":\"file:///a\",\"name\":\"a\"},"
+                         "{\"uri\":\"file:///b\",\"name\":\"file:///b\"}]}"));
+  res->release(data);
+  CHECK(!res->query(client, core, PG_MCP_RESOURCES, &cursor, &data));
+  CHECK(json_equals(data, "{\"resources\":[{\"uri\":\"file:///a\",\"name\":\"a\"}],\"nextCursor\":\"2\"}"));
+  res->release(data);
+  CHECK(!res->query(client, core, PG_MCP_TEMPLATES, &cursor, &data));
+  CHECK(json_equals(data, "{\"resourceTemplates\":[{\"uriTemplate\":\"repo://{owner}/{repo}\","
+                         "\"name\":\"repo://{owner}/{repo}\"}],\"nextCursor\":\"repeat\"}"));
+  res->release(data);
+  CHECK(res->query(client, core, PG_MCP_TEMPLATES, NULL, &data) == PANGU_TOOL_ERROR && !data.data);
+  cursor = SL("bad");
+  CHECK(res->query(client, core, PG_MCP_RESOURCES, &cursor, &data) == PANGU_TOOL_ERROR && !data.data);
+  CHECK(res->query(client, core, PG_MCP_READ, &cursor, &data) == PANGU_TOOL_ERROR && !data.data);
+  cursor = SL("file:///a");
+  CHECK(!res->query(client, core, PG_MCP_READ, &cursor, &data));
+  CHECK(json_equals(data, "{\"contents\":[{\"uri\":\"file:///a\",\"text\":\"hello\"}]}"));
+  res->release(data);
   pg_lease_release(lease);
   pg_file_tools_config files = {.environment =
                                     pg_local_file_environment(argv[3]),
@@ -204,15 +253,26 @@ int main(int argc, char **argv) {
   result = invoke(core, tools, "mcp_fixture_bad_result", "{}");
   CHECK(pangu_core_message_at(result.result, 0)->is_error);
   pangu_core_destroy(result.result);
+  result = invoke(core, tools, "mcp_fixture_echo", "{\"text\":\"progress\"}");
+  CHECK(!pangu_core_message_at(result.result, 0)->is_error && updates == 2);
+  pangu_core_destroy(result.result);
   result = invoke(core, tools, "mcp_fixture_image", "{}");
   CHECK(!pangu_core_message_at(result.result, 0)->is_error &&
-        pangu_core_message_at(result.result, 0)->content_count == 2);
+        pangu_core_message_at(result.result, 0)->content_count == 7);
   CHECK(pangu_core_message_at(result.result, 0)->content[0].kind ==
             PANGU_IMAGE &&
         equals(pangu_core_message_at(result.result, 0)->content[0].mime_type,
                SL("image/png")));
   CHECK(equals(pangu_core_message_at(result.result, 0)->content[1].data,
                SL("resource text")));
+  const pangu_content *mixed = pangu_core_message_at(result.result, 0)->content;
+  CHECK(equals(mixed[2].data, SL("[audio audio/wav omitted]")));
+  CHECK(equals(mixed[3].data, SL("a.txt: file:///a.txt")));
+  CHECK(mixed[4].kind == PANGU_IMAGE && equals(mixed[4].data, SL("Yw==")) &&
+        equals(mixed[4].mime_type, SL("image/png")));
+  CHECK(equals(mixed[5].data,
+               SL("[binary resource file:///d.bin (unknown type) omitted]")));
+  CHECK(equals(mixed[6].data, SL("[unsupported MCP content unknown]")));
   pangu_core_destroy(result.result);
   result = invoke(core, tools, "mcp_fixture_wait", "{}");
   CHECK(pangu_core_message_at(result.result, 0)->is_error);
@@ -231,7 +291,8 @@ int main(int argc, char **argv) {
    */
   result = invoke(core, tools, "mcp_fixture_structured", "{}");
   CHECK(!pangu_core_message_at(result.result, 0)->is_error &&
-        pangu_core_message_at(result.result, 0)->structured_json.len > 0);
+        equals(pangu_core_message_at(result.result, 0)->content[0].data,
+               SL("[\n  1,\n  null,\n  \"结构化\"\n]")));
   pg_lease_release(lease);
   CHECK(pg_scope_dispose(scope) == PG_OK);
   CHECK(pg_scope_dispose(joined) ==
@@ -246,6 +307,8 @@ int main(int argc, char **argv) {
   pangu_core_destroy(result.result);
   CHECK(pg_service_acquire(pg_host_root(host), cfg.service_name, 1, &lease) ==
         PG_NOT_FOUND);
+  CHECK(obs.closed == 1);
+  cfg.events.roots_json = (pangu_slice){0};
   const char *failures[] = {"bad-version",  "init-invalid",  "init-timeout",
                             "list-invalid", "repeat-cursor", "duplicate"};
   for (size_t i = 0; i < sizeof(failures) / sizeof(*failures); ++i) {
@@ -265,6 +328,7 @@ int main(int argc, char **argv) {
   pangu_core_destroy(result.result);
   pg_lease_release(lease);
   CHECK(pg_scope_dispose(scope) == PG_OK);
+  CHECK(obs.closed == 2);
   process[2] = "stubborn";
   tools = install(host, &cfg, &scope, &lease);
   (void)tools;

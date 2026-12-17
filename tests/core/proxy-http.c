@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#define S(x) ((pangu_slice){x,sizeof(x)-1})
 #define CHECK(x) do { if (!(x)) abort(); } while (0)
 static pangu_status capture(void *ctx,const pangu_message *m,int final) {
     if (final) return pangu_core_append(ctx,m);
@@ -51,6 +52,24 @@ int main(int argc,char **argv) {
     pangu_proxy_http_options options={.url={argv[1],strlen(argv[1])},.auth_token={"redacted-test",13},
         .request_json=serialized,.timeout_ms=3000};
     (void)json;
+    if (!strcmp(argv[2],"sampling")) {
+        pangu_tool tools[]={
+            {.name=S("prefer"),.schema_json=S("{}"),.sampling={.kind=PANGU_SAMPLING_JSON_SCHEMA_PREFER}},
+            {.name=S("require"),.schema_json=S("{}"),.sampling={.kind=PANGU_SAMPLING_JSON_SCHEMA_REQUIRE}},
+            {.name=S("lark"),.schema_json=S("{}"),.sampling={.kind=PANGU_SAMPLING_GRAMMAR,
+                .openai_lark=S("start: \"世界\"\n")}},
+            {.name=S("regex"),.schema_json=S("{}"),.sampling={.kind=PANGU_SAMPLING_GRAMMAR,
+                .openai_regex=S("^世界$")}}};
+        CHECK(pangu_core_set_tools(owner,tools,sizeof(tools)/sizeof(tools[0]))==PANGU_OK);
+        host h={.options=options};
+        pangu_loop_config cfg={.ctx=&h,.request_events=request,
+            .request_options_json={settings,strlen(settings)},.get_api_key=resolve_key};
+        pangu_message prompt={.role=PANGU_USER};
+        CHECK(pangu_core_run(owner,&prompt,1,&cfg)==PANGU_OK && h.resolved==1);
+        const pangu_message *m=pangu_core_message_at(owner,pangu_core_message_count(owner)-1);
+        CHECK(m->stop_reason==PANGU_STOP && m->content_count==1 && m->content[0].data.len==6);
+        pangu_core_destroy(encoded); pangu_core_destroy(result); pangu_core_destroy(owner); curl_global_cleanup(); return 0;
+    }
     if (!strcmp(argv[2],"cancel")) {
         host h={.options=options};
         pangu_loop_config cfg={.ctx=&h,.request_events=request,.event=cancel_event,.request_options_json={settings,strlen(settings)},.get_api_key=resolve_key};

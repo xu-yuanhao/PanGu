@@ -143,9 +143,14 @@ libgit2、libyaml；图片与 PCRE2 按组合选择）。回归工具需要 Pyth
 Pi 差分另需支持原生 TypeScript 的 Node.js/npm；运行
 `python3 tools/integration/prepare_pi_diff.py`（完整入口另加 `--full-runtime`）
 重建隔离依赖。Android 库编译另需 NDK，其他平台按 `cmake/` 工具链配置。
+安装版 SDK 消费者可用 `CMAKE_PREFIX_PATH` 传入 SDK 及依赖前缀；
+依赖的 `.pc` 文件不在默认搜索目录时，用 `PKG_CONFIG_PATH` 指定。静态
+Services 安装包仅查找构建时启用的私有可选依赖，不写入构建机的依赖路径。
 
 凭据不在 Git 中，从独立私密备份恢复 `.private/`，设置目录 700、文件 600，
 按原说明注入进程环境。不要将私密备份或真实用户会话加入公开仓库。
 `build/` 是可再生成目录；历史测量 JSON 中的构建路径仅记录当时环境，
 清理后不保证仍存在。已有测量与各 TODO 验证只对应注明的源码点；
-presence/ABI4 跨层组合已在 Linux Debug 集中验收，当前结果见 [Core TODO](docs/Core-TODO.md)。
+工具的 `sampling` 可声明 JSON Schema 的 prefer/require 或 Lark/Regex 语法，
+并通过 Core 请求、代理与会话记录传递；旧布尔输入仍可用。原生插件需用
+ABI 5 头文件重新编译。跨层验证见 [Core TODO](docs/Core-TODO.md)。

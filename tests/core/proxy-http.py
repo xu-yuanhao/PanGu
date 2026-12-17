@@ -19,9 +19,20 @@ class Handler(BaseHTTPRequestHandler):
             assert previous['usage']['cost'] == dict(input=None, output=None, cacheRead=0, cacheWrite=0, total=None)
             parsed['context']['messages'] = []
         model = {'id': '', 'provider': '', 'api': ''}
-        if self.path == '/cancel':
+        if self.path in ('/cancel', '/sampling'):
             assert parsed['context']['messages'][-1]['role'] == 'user'
-            assert len(parsed['context']['messages']) in (1, 3)
+            if self.path == '/cancel':
+                assert len(parsed['context']['messages']) in (1, 3)
+            else:
+                system, _ = parsed['context']['messages']
+                assert system['role'] == 'system'
+                assert {t['name']: t['constrainedSampling'] for t in system['toolsAdded']} == {
+                    'prefer': {'type': 'json_schema', 'strict': 'prefer'},
+                    'require': {'type': 'json_schema', 'strict': 'require'},
+                    'lark': {'type': 'grammar', 'variants': {'openai_lark': 'start: "世界"\n'}},
+                    'regex': {'type': 'grammar', 'variants': {'openai_regex': '^世界$'}},
+                }
+                assert all(t['parameters'] == {} for t in system['toolsAdded'])
             parsed['context']['messages'] = []
             model = dict(id='unknown', provider='unknown', api='unknown', name='unknown',
                          baseUrl='', reasoning=False, input=[], contextWindow=0, maxTokens=0,
@@ -53,7 +64,7 @@ server = HTTPServer(('127.0.0.1', 0), Handler)
 thread = threading.Thread(target=server.serve_forever, daemon=True)
 thread.start()
 try:
-    for case in ('ok', 'error', 'eof', 'cancel', 'nonfinite', 'ignored-tool-end'):
+    for case in ('ok', 'error', 'eof', 'cancel', 'nonfinite', 'ignored-tool-end', 'sampling'):
         subprocess.run([sys.argv[1], f'http://127.0.0.1:{server.server_port}/{case}', case], check=True)
 finally:
     server.shutdown()

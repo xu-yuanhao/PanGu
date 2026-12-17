@@ -7,11 +7,13 @@
 #include <string.h>
 #include <yyjson.h>
 struct pg_agent_resources_run {
+  pg_scope *scope;
   pg_lease *lease, *credentials;
   struct pg_agent_resources_run *previous;
   int bound;
   pangu_session *session;
   pg_resource_snapshot *snapshot;
+  pg_resource_binding binding;
   yyjson_doc *settings;
   pangu_loop_config original;
   pangu_core *prompts;
@@ -32,13 +34,30 @@ static pangu_status credentials_key(void *ctx, pangu_core *owner,
                                     pangu_slice provider,
                                     pangu_api_key_sink sink, void *out) {
   (void)ctx;
-  (void)owner;
   if (!provider.len)
     return PANGU_OK; /* Deterministic/anonymous providers need no auth. */
   pg_agent_resources_run *r = credential_run;
   if (!r || !r->credentials)
     return PANGU_INVALID;
   const pg_credentials_service *api = pg_lease_table(r->credentials);
+  if (r->scope) {
+    pg_lease *request = NULL;
+    pg_status rz = pg_service_acquire(
+        r->scope, PG_NAME(PG_CREDENTIAL_REQUEST_SERVICE), 1, &request);
+    if (rz == PG_NOMEM)
+      return PANGU_NOMEM;
+    if (rz == PG_OK) {
+      const pg_credential_request_service *rapi = pg_lease_table(request);
+      if (rapi && rapi->get_api_key && rapi->base == api &&
+          pg_lease_context(request) == pg_lease_context(r->credentials)) {
+        pangu_status status = rapi->get_api_key(
+            pg_lease_context(request), owner, provider, sink, out);
+        pg_lease_release(request);
+        return status;
+      }
+      pg_lease_release(request);
+    }
+  }
   char *key = NULL;
   size_t length = 0;
   pg_status z = api->get_api_key(pg_lease_context(r->credentials), provider,
@@ -193,6 +212,22 @@ pg_status pg_agent_resources_reload(pg_scope *scope) {
   }
   return z;
 }
+static int same_tool_name(pangu_slice a, pangu_slice b) {
+  return a.len == b.len &&
+         (!a.len || (a.data && b.data && !memcmp(a.data, b.data, a.len)));
+}
+static int active_tools_match(const pg_resource_binding *b,
+                              const pangu_core *owner) {
+  size_t n = pangu_core_active_tool_count(owner);
+  if (n != b->count)
+    return 0;
+  for (size_t i = 0; i < n; i++) {
+    const pangu_tool *t = pangu_core_active_tool_at(owner, i);
+    if (!t || !same_tool_name(t->name, b->tools[i].name))
+      return 0;
+  }
+  return 1;
+}
 static pangu_status request_view(pg_agent_resources_run *r, pangu_core *owner,
                                  const pangu_core *input, pangu_core **out) {
   pangu_status z = pangu_core_create(NULL, out);
@@ -207,11 +242,37 @@ static pangu_status request_view(pg_agent_resources_run *r, pangu_core *owner,
       z = pangu_core_append(*out, pangu_core_message_at(input, i));
     return z;
   }
-  pangu_content text = {.kind = PANGU_TEXT,
-                        .data = pg_resource_system_prompt(r->snapshot)};
+  pg_resource_binding dynamic = {0};
+  pangu_slice prompt = r->binding.prompt;
+  if (!active_tools_match(&r->binding, owner)) {
+    size_t n = pangu_core_active_tool_count(owner);
+    pangu_tool *active = NULL;
+    if (n) {
+      if (n > SIZE_MAX / sizeof(*active))
+        return PANGU_NOMEM;
+      active = malloc(n * sizeof(*active));
+      if (!active)
+        return PANGU_NOMEM;
+      for (size_t i = 0; i < n; i++) {
+        const pangu_tool *t = pangu_core_active_tool_at(owner, i);
+        if (!t) {
+          free(active);
+          return PANGU_INVALID;
+        }
+        active[i] = *t;
+      }
+    }
+    pg_status bz = pg_resource_bind_tools(r->snapshot, active, n, 0, &dynamic);
+    free(active);
+    if (bz != PG_OK)
+      return bz == PG_NOMEM ? PANGU_NOMEM : PANGU_INVALID;
+    prompt = dynamic.prompt;
+  }
+  pangu_content text = {.kind = PANGU_TEXT, .data = prompt};
   pangu_message system = {
       .role = PANGU_SYSTEM, .content = &text, .content_count = 1};
   z = pangu_core_append(*out, &system);
+  pg_resource_binding_release(&dynamic);
   for (size_t i = 0; z == PANGU_OK && i < pangu_core_message_count(input);
        i++) {
     const pangu_message *m = pangu_core_message_at(input, i);
@@ -256,11 +317,37 @@ void pg_agent_resources_release(pg_agent_resources_run *r) {
   free(r->messages);
   pangu_core_destroy(r->prompts);
   yyjson_doc_free(r->settings);
+  pg_resource_binding_release(&r->binding);
   pg_resource_snapshot_release(r->snapshot);
   if (r->lease)
     pg_lease_release(r->lease);
   free(r);
 }
+pg_status pg_agent_resources_rebind(pg_agent_resources_run *r, pangu_loop_config *cfg,
+                                    pg_resource_binding *binding) {
+  if (!r || !r->snapshot) return PG_OK;
+  pg_status z = pg_resource_bind_tools(r->snapshot, cfg->tools, cfg->tool_count, 1, binding);
+  if (!z) {
+    cfg->tools = binding->tools;
+    cfg->tool_count = binding->count;
+  }
+  return z;
+}
+unsigned pg_agent_resources_code_flags(const pg_agent_resources_run *r) {
+  if (!r || !r->settings) return 0;
+  yyjson_val *root = yyjson_doc_get_root(r->settings);
+  yyjson_val *mode = yyjson_obj_get(yyjson_obj_get(root, "codemode"), "mode");
+  unsigned flags = yyjson_equals_str(mode, "only") ? PG_APP_CODEMODE_ONLY | PG_APP_CODEMODE
+                   : yyjson_equals_str(mode, "on") ? PG_APP_CODEMODE : 0;
+  size_t i, n;
+  yyjson_val *name;
+  yyjson_arr_foreach(yyjson_obj_get(root, "defaultTools"), i, n, name) {
+    if (yyjson_equals_str(name, "codemode")) flags |= PG_APP_CODEMODE;
+    if (yyjson_equals_str(name, "tool_search")) flags |= PG_APP_TOOL_SEARCH;
+  }
+  return flags;
+}
+
 static pangu_slice setting(yyjson_val *root, const char *key) {
   yyjson_val *v = yyjson_obj_get(root, key);
   return yyjson_is_str(v) ? (pangu_slice){yyjson_get_str(v), yyjson_get_len(v)}
@@ -268,6 +355,7 @@ static pangu_slice setting(yyjson_val *root, const char *key) {
 }
 pg_status pg_agent_resources_prepare(pg_scope *scope, pangu_session *session,
                                      pangu_loop_config *cfg,
+                                     int use_default_tools,
                                      const pangu_message *input, size_t count,
                                      pg_agent_resources_run **out,
                                      const pangu_message **messages) {
@@ -276,6 +364,7 @@ pg_status pg_agent_resources_prepare(pg_scope *scope, pangu_session *session,
   pg_agent_resources_run *r = calloc(1, sizeof(*r));
   if (!r)
     return PG_NOMEM;
+  r->scope = scope;
   pg_status z = acquire(scope, &r->lease, &r->snapshot);
   if (z != PG_OK && z != PG_NOT_FOUND)
     goto fail;
@@ -330,6 +419,14 @@ pg_status pg_agent_resources_prepare(pg_scope *scope, pangu_session *session,
           !memcmp(level.data, names[i], level.len))
         cfg->thinking_level = (pangu_thinking_level)i;
   }
+  z = pg_resource_bind_tools(r->snapshot, cfg->tools, cfg->tool_count,
+                             use_default_tools, &r->binding);
+  if (z != PG_OK)
+    goto fail;
+  cfg->tools = r->binding.count ? r->binding.tools : NULL;
+  cfg->tool_count = r->binding.count;
+  if (!r->binding.count)
+    cfg->override_fields |= PANGU_RUN_OVERRIDE_TOOLS;
   r->session = session;
   r->original = *cfg;
   cfg->has_request_ctx = 1;

@@ -1,3 +1,4 @@
+#include "tool-path.h"
 #include <pangu/services/execution.h>
 #include <pangu/services/schema.h>
 #include <uv.h>
@@ -146,14 +147,9 @@ static pangu_status search_append(void *ctx,pangu_slice data) {
   memmove(p,p+start,s->pending_size-start); s->pending_size-=start;
   return PANGU_OK;
 }
-static pangu_status list_directory(const char *cwd,const char *path,search_output *s) {
-  size_t n=strlen(cwd)+strlen(path)+2;
-  char *name=malloc(n);
-  if (!name) return PANGU_NOMEM;
-  if (path[0]=='/' || (strlen(path)>2 && path[1]==':')) snprintf(name,n,"%s",path);
-  else snprintf(name,n,"%s/%s",cwd,path);
+static pangu_status list_directory(const char *name,search_output *s) {
   uv_fs_t req;
-  int rc=uv_fs_scandir(NULL,&req,name,0,NULL); free(name);
+  int rc=uv_fs_scandir(NULL,&req,name,0,NULL);
   if (rc<0) { uv_fs_req_cleanup(&req); return PANGU_TOOL_ERROR; }
   uv_dirent_t entry;
   while (uv_fs_scandir_next(&req,&entry)==0) {
@@ -167,6 +163,53 @@ static pangu_status list_directory(const char *cwd,const char *path,search_outpu
   }
   uv_fs_req_cleanup(&req); return PANGU_OK;
 }
+static int powershell_program(const char *program) {
+  if (!program) {
+#ifdef _WIN32
+    return 1;
+#else
+    return 0;
+#endif
+  }
+  const char *base = program;
+  for (const char *p = program; *p; ++p) if (*p == '/' || *p == '\\') base = p+1;
+  char lower[16];
+  size_t n = strlen(base);
+  if (n >= sizeof(lower)) return 0;
+  for (size_t i = 0; i <= n; ++i)
+    lower[i] = base[i] >= 'A' && base[i] <= 'Z' ? base[i] + ('a'-'A') : base[i];
+  if (n >= 4 && !strcmp(lower+n-4, ".exe")) lower[n-4] = 0;
+  return !strcmp(lower, "pwsh") || !strcmp(lower, "powershell");
+}
+static pangu_status run_shell(execution *e, pangu_core *owner, pg_process_request *request,
+                              const char *command, accumulator *a, int *code) {
+  const pg_execution_tools_config *cfg = &e->config;
+  const char *args[] = {cfg->shell ? cfg->shell : "bash", "-c", command, NULL};
+  const char *ps[] = {cfg->shell ? cfg->shell : "pwsh", "-NoProfile", "-NonInteractive",
+                      "-ExecutionPolicy", "Bypass", "-Command", NULL, NULL};
+  char *script = NULL;
+  request->argv = args;
+  if (powershell_program(cfg->shell)) {
+    static const char prefix[] = "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\n";
+    size_t n = strlen(command);
+    if (n > SIZE_MAX-sizeof(prefix)) return PANGU_NOMEM;
+    script = malloc(sizeof(prefix)+n);
+    if (!script) return PANGU_NOMEM;
+    memcpy(script, prefix, sizeof(prefix)-1);
+    memcpy(script+sizeof(prefix)-1, command, n+1);
+    ps[6] = script;
+    request->argv = ps;
+  }
+  pangu_status st = cfg->environment.run(cfg->environment.ctx, owner, request, append, a, code);
+  if (script && !cfg->shell && st == PANGU_TOOL_ERROR && *code == PG_PROCESS_NOT_STARTED &&
+      !a->total && !pangu_core_is_cancelled(owner)) {
+    ps[0] = "powershell";
+    *code = 0;
+    st = cfg->environment.run(cfg->environment.ctx, owner, request, append, a, code);
+  }
+  free(script);
+  return st;
+}
 static pangu_status execute(void *ctx,pangu_core *owner,const pangu_content *call,
                             pangu_tool_sink sink,void *sink_ctx) {
   execution *e=ctx;
@@ -174,7 +217,8 @@ static pangu_status execute(void *ctx,pangu_core *owner,const pangu_content *cal
   yyjson_doc *d=yyjson_read(call->data.data,call->data.len,0);
   if (!d) return PANGU_TOOL_ERROR;
   yyjson_val *root=yyjson_doc_get_root(d);
-  int bash=call->name.len==4&&!memcmp(call->name.data,"bash",4);
+  int shell=(call->name.len==4&&!memcmp(call->name.data,"bash",4)) ||
+            (call->name.len==10&&!memcmp(call->name.data,"powershell",10));
   int grep=call->name.len==4&&!memcmp(call->name.data,"grep",4);
   int ls=call->name.len==2&&!memcmp(call->name.data,"ls",2);
   const char *path=string(root,"path",".");
@@ -182,23 +226,28 @@ static pangu_status execute(void *ctx,pangu_core *owner,const pangu_content *cal
   pg_process_request request={.cwd=e->config.cwd,.env=e->config.env,
     .poll=e->config.poll,.poll_ctx=e->config.poll_ctx};
   int code=0; pangu_status st=PANGU_OK;
+  char *absolute=NULL;
+  if (!shell && path) {
+    if (!*path) path=".";
+    st=pg_tool_path(e->config.cwd,(pangu_slice){path,strlen(path)},0,&absolute);
+    if (st) { yyjson_doc_free(d); return st; }
+    path=absolute;
+  }
   accumulator a={.fd=-1,.directory=e->config.temp_directory};
   search_output s={.grep=grep,.base=path?path:"",.limit=grep?100:ls?500:1000};
   yyjson_val *v=yyjson_obj_get(root,"limit");
   if (v) s.limit=(size_t)yyjson_get_uint(v);
   const char *argv[24]; size_t argc=0; char *full_pattern=NULL;
-  if (bash) {
+  if (shell) {
     double timeout=yyjson_get_num(yyjson_obj_get(root,"timeout"));
     if (!command || timeout<0 || timeout>2147483.647 || (yyjson_obj_get(root,"timeout") && timeout==0)) st=PANGU_TOOL_ERROR;
     else {
       request.timeout_ms=(uint64_t)(timeout*1000);
-      argv[argc++]=e->config.shell?e->config.shell:"bash";
-      argv[argc++]="-c"; argv[argc++]=command; argv[argc]=NULL;
-      request.argv=argv;
-      st=e->config.environment.run(e->config.environment.ctx,owner,&request,append,&a,&code);
+      if (!request.timeout_ms && timeout > 0) request.timeout_ms = 1;
+      st=run_shell(e,owner,&request,command,&a,&code);
     }
   } else if (!path || (!ls && !pattern)) st=PANGU_TOOL_ERROR;
-  else if (ls) st=list_directory(e->config.cwd,path,&s);
+  else if (ls) st=list_directory(path,&s);
   else {
     argv[argc++]=grep?"rg":"fd";
     if (grep) {
@@ -233,7 +282,7 @@ static pangu_status execute(void *ctx,pangu_core *owner,const pangu_content *cal
   if (!st) {
     yyjson_mut_val *obj=yyjson_mut_obj(details); yyjson_mut_doc_set_root(details,obj);
     size_t start=0;
-    if (bash) {
+    if (shell) {
       if (a.total>a.size) {
         while (start<a.size && ((unsigned char)a.bytes[start]&0xc0)==0x80) ++start;
         /* Prefer complete lines; retain a suffix for an overlong final line. */
@@ -271,11 +320,11 @@ static pangu_status execute(void *ctx,pangu_core *owner,const pangu_content *cal
   if (!st) {
     pangu_content content={.kind=PANGU_TEXT,.data={text,strlen(text)}};
     pangu_message result={.role=PANGU_TOOL_RESULT,.content=&content,.content_count=1,
-      .details_json={json,json_len},.is_error=bash&&code!=0};
+      .details_json={json,json_len},.is_error=shell&&code!=0};
     st=sink(sink_ctx,&result,1);
   }
   free(text); free(json); yyjson_mut_doc_free(details);
-  free(a.path); free(s.pending); free(full_pattern); yyjson_doc_free(d);
+  free(a.path); free(s.pending); free(full_pattern); free(absolute); yyjson_doc_free(d);
   return st;
 }
 static void destroy(void *ctx) { free(ctx); }
@@ -294,6 +343,10 @@ static pg_status install(pg_scope *scope,const void *cfg,size_t size) {
   for (size_t i=0;i<4;++i) e->tools[i]=(pangu_tool){.name={names[i],strlen(names[i])},
     .description=SL("Native execution/search: bash tail 2000 lines/50KB with full spill; searches head 50KB with result limits"),
     .schema_json={schemas[i],strlen(schemas[i])},.ctx=e,.validate=c->validate?validate:NULL,.validate_call=(!c->validate_arguments && c->validate==pg_schema_validate)?pg_schema_normalize_tool:NULL,.validate_arguments=(c->validate_arguments || c->validate==pg_schema_validate)?validate_arguments:NULL,.execute=execute};
+  if (powershell_program(c->shell)) {
+    e->tools[0].name=SL("powershell");
+    e->tools[0].description=SL("Execute a PowerShell command in the current working directory. Returns combined stdout and stderr, retaining the last 2000 lines or 50KB and saving overflow to a temp file. Optional timeout in seconds.");
+  }
   e->service=(pg_tools_service){e->tools,4};
   pg_status st=pg_scope_defer(scope,destroy,e); if (st) { free(e); return st; }
   return pg_service_register(scope,PG_NAME(PG_EXECUTION_TOOLS_SERVICE),1,&e->service,e);

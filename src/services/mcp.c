@@ -10,13 +10,19 @@
 #include <yyjson.h>
 #ifndef _WIN32
 #include <unistd.h>
+#else
+#include <io.h>
+#include "win-child.h"
 #endif
-#ifndef _WIN32
 #define SL(s) ((pangu_slice){s, sizeof(s) - 1})
 typedef struct {
   client base;
   uv_loop_t loop;
+#ifdef _WIN32
+  HANDLE process, job;
+#else
   uv_process_t process;
+#endif
   uv_pipe_t input, output, error;
   uv_timer_t tick;
   int spawned, exited, closed, io_error, busy;
@@ -89,7 +95,8 @@ static pangu_status send_message(client *base, const char *method,
     ok = ok && yyjson_mut_obj_add_uint(d, r, "id", id);
   if (params) {
     yyjson_mut_val *p = yyjson_val_mut_copy(d, params);
-    ok = ok && p && yyjson_mut_obj_add_val(d, r, "params", p);
+    ok = ok && p && pg_mcp_progress_start(base, method, id, d, p) &&
+         yyjson_mut_obj_add_val(d, r, "params", p);
   }
   yyjson_mut_doc_set_root(d, r);
   pangu_status st = ok ? send_doc(c, d) : PANGU_NOMEM;
@@ -98,12 +105,13 @@ static pangu_status send_message(client *base, const char *method,
 }
 /* Incoming ping is supported; capabilities advertise no roots/sampling/etc. */
 static void server_request(stdio_client *c, yyjson_val *root) {
-  yyjson_mut_doc *d = pg_mcp_client_server_response(root);
+  yyjson_mut_doc *d = pg_mcp_client_server_response(&c->base, root);
   if (!d || send_doc(c, d) != PANGU_OK)
     c->io_error = 1;
   yyjson_mut_doc_free(d);
 }
 
+static uint64_t now(void) { return uv_hrtime() / 1000000; }
 static void frame(stdio_client *c) {
   yyjson_doc *d = yyjson_read(c->line, c->used, 0);
   if (!d)
@@ -114,6 +122,8 @@ static void frame(stdio_client *c) {
   if (yyjson_is_str(yyjson_obj_get(r, "method"))) {
     if (yyjson_is_str(id) || yyjson_is_num(id))
       server_request(c, r);
+    else if (!id && !c->response && !pg_mcp_notification(&c->base, r, now()))
+      c->io_error = 1;
     goto done;
   }
   yyjson_val *error = yyjson_obj_get(r, "error"),
@@ -141,6 +151,7 @@ static void read_output(uv_stream_t *stream, ssize_t n, const uv_buf_t *b) {
   stdio_client *c = stream->data;
   if (n < 0) {
     c->closed = 1;
+    pg_mcp_client_closed(&c->base);
     uv_read_stop(stream);
   }
   for (ssize_t i = 0; i < n; ++i) {
@@ -181,17 +192,52 @@ static void read_error(uv_stream_t *s, ssize_t n, const uv_buf_t *b) {
     uv_read_stop(s);
   free(b->base);
 }
+#ifndef _WIN32
 static void exited(uv_process_t *p, int64_t status, int signal) {
   (void)status;
   (void)signal;
   stdio_client *c = p->data;
   c->exited = 1;
   c->closed = 1;
+  pg_mcp_client_closed(&c->base);
   uv_close((uv_handle_t *)p, NULL);
 }
+#else
+static int spawn_win(stdio_client *c, const pg_mcp_stdio_config *cfg) {
+  c->job = CreateJobObjectW(NULL, NULL);
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION info = {0};
+  info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  if (!c->job || !SetInformationJobObject(c->job, JobObjectExtendedLimitInformation,
+                                           &info, sizeof(info))) return 0;
+  uv_pipe_t *streams[] = {&c->input, &c->output, &c->error};
+  int child[3] = {-1,-1,-1};
+  HANDLE handles[3];
+  int ok = 0;
+  for (int i=0;i<3;i++) {
+    uv_file pair[2];
+    if (uv_pipe(pair, i ? UV_NONBLOCK_PIPE : 0, i ? 0 : UV_NONBLOCK_PIPE)) goto done;
+    int parent = pair[i ? 0 : 1];
+    child[i] = pair[i ? 1 : 0];
+    if (uv_pipe_open(streams[i], parent)) { _close(parent); goto done; }
+    if (parent<=2) _close(parent); /* libuv duplicates stdio descriptors */
+    handles[i] = (HANDLE)_get_osfhandle(child[i]);
+    if (!SetHandleInformation(handles[i],HANDLE_FLAG_INHERIT,HANDLE_FLAG_INHERIT)) goto done;
+  }
+  ok = !win_child(c->job,cfg->argv,cfg->cwd,cfg->env,
+                  handles[0],handles[1],handles[2],&c->process);
+done:
+  for (int i=0;i<3;i++) if (child[i]>=0) _close(child[i]);
+  return ok;
+}
+#endif
 static void tick(uv_timer_t *t) { (void)t; }
-static uint64_t now(void) { return uv_hrtime() / 1000000; }
-static void pump(stdio_client *c) { uv_run(&c->loop, UV_RUN_ONCE); }
+static void pump(stdio_client *c) {
+  uv_run(&c->loop, UV_RUN_ONCE);
+#ifdef _WIN32
+  if (c->spawned && !c->exited && WaitForSingleObject(c->process,0)==WAIT_OBJECT_0)
+    c->exited = 1;
+#endif
+}
 static void kill_tree(stdio_client *c, int signal) {
 #ifndef _WIN32
   if (c->spawned && c->process.pid > 0) {
@@ -199,8 +245,8 @@ static void kill_tree(stdio_client *c, int signal) {
       uv_process_kill(&c->process, signal);
   }
 #else
-  if (c->spawned && !c->exited)
-    uv_process_kill(&c->process, signal);
+  (void)signal;
+  if (c->job) TerminateJobObject(c->job,1);
 #endif
 }
 static void close_handle(uv_handle_t *h) {
@@ -225,6 +271,10 @@ static void cleanup(void *ctx) {
     while (!c->exited)
       pump(c);
   }
+#ifdef _WIN32
+  if (c->process) CloseHandle(c->process);
+  if (c->job) CloseHandle(c->job);
+#endif
   if (c->pipes >= 1)
     close_handle((uv_handle_t *)&c->input);
   if (c->pipes >= 2)
@@ -283,6 +333,7 @@ static pangu_status request(client *base, const char *method,
       st = PANGU_TOOL_ERROR;
       break;
     }
+    if (base->progress_id && base->progress_ms > start) start = base->progress_ms;
     if (now() - start >= c->base.cfg.timeout_ms) {
       c->base.last_error = "MCP request timed out";
       st = PANGU_TOOL_ERROR;
@@ -300,6 +351,7 @@ static pangu_status request(client *base, const char *method,
     yyjson_doc_free(c->response);
     c->response = NULL;
   }
+  base->progress_id = 0;
   c->waiting = 0;
   c->busy = 0;
   return st;
@@ -308,13 +360,22 @@ static int valid_name(pg_name s) {
   return s.data && s.size && !memchr(s.data, 0, s.size);
 }
 static pg_status apply(pg_scope *scope, const void *config, size_t size) {
-  if (!config || size != sizeof(pg_mcp_stdio_config))
+  if (!config || (size != sizeof(pg_mcp_stdio_config) &&
+                  size != offsetof(pg_mcp_stdio_config, events) &&
+                  size != offsetof(pg_mcp_stdio_config, progress)))
     return PG_INVALID;
-  const pg_mcp_stdio_config *cfg = config;
+  pg_mcp_stdio_config copy = {0};
+  memcpy(&copy, config, size);
+  const pg_mcp_stdio_config *cfg = &copy;
   if (!valid_name(cfg->service_name) ||
       (cfg->tool_prefix.size && !valid_name(cfg->tool_prefix)) || !cfg->argv ||
       !cfg->argv[0] || !cfg->argv[0][0] || !cfg->validate ||
+#ifdef _WIN32
+      (cfg->cwd && !(cfg->cwd[0]=='\\' && cfg->cwd[1]=='\\') &&
+       !(cfg->cwd[0] && cfg->cwd[1]==':' && (cfg->cwd[2]=='\\' || cfg->cwd[2]=='/'))))
+#else
       (cfg->cwd && cfg->cwd[0] != '/'))
+#endif
     return PG_INVALID;
   stdio_client *c = calloc(1, sizeof(*c));
   if (!c)
@@ -350,6 +411,9 @@ static pg_status apply(pg_scope *scope, const void *config, size_t size) {
   c->pipes = 3;
   c->output.data = c;
   c->error.data = c;
+#ifdef _WIN32
+  if (!spawn_win(c,cfg)) return PG_FAILED;
+#else
   c->process.data = c;
   uv_stdio_container_t io[3] = {0};
   io[0].flags = UV_CREATE_PIPE | UV_READABLE_PIPE;
@@ -371,6 +435,7 @@ static pg_status apply(pg_scope *scope, const void *config, size_t size) {
     close_handle((uv_handle_t *)&c->process);
     return PG_FAILED;
   }
+#endif
   c->spawned = 1;
   if (uv_read_start((uv_stream_t *)&c->output, allocate, read_output) ||
       uv_read_start((uv_stream_t *)&c->error, allocate, read_error))
@@ -380,14 +445,6 @@ static pg_status apply(pg_scope *scope, const void *config, size_t size) {
   return pg_mcp_client_publish(&c->base, scope, cfg->service_name,
                                cfg->tool_prefix);
 }
-#else
-static pg_status apply(pg_scope *scope, const void *config, size_t size) {
-  (void)scope;
-  (void)config;
-  (void)size;
-  return PG_FAILED;
-}
-#endif
 const pg_plugin pg_mcp_stdio_plugin = {PANGU_SERVICES_ABI,
                                        sizeof(pg_plugin),
                                        {"pangu.mcp.stdio", 15},

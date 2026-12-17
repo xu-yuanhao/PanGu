@@ -1,9 +1,17 @@
 #include <pangu/agent/app.h>
+#include "../core/sampling.h"
 #include <pangu/agent/recovery.h>
+#include <pangu/agent/tree.h>
 #include <pangu/agent/approval.h>
+#include "model_internal.h"
+#include "runtime_internal.h"
+#ifdef PANGU_AGENT_CODEMODE
+#include "codemode_internal.h"
+#endif
 #include <pangu/services/approval.h>
 #include <pangu/services/model.h>
 #include <pangu/services/tools.h>
+#include <pangu/services/virtual.h>
 #include <pangu/tui/plugin.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,7 +21,14 @@
 #define SESSION_SLOT(a, slot) ((a)->service->size >= offsetof(pg_session_service, slot) + sizeof((a)->service->slot) && (a)->service->slot)
 struct pg_agent_app {
   pg_host *host;
+  pg_agent_runtime *runtime;
   pg_app_approval_policy approval;
+  int (*refresh)(void *, pangu_core *);
+  void (*drained)(void *);
+  void *refresh_ctx;
+#ifdef PANGU_AGENT_CODEMODE
+  pg_code_session *code;
+#endif
   pg_lease *session;
   const pg_session_service *service;
   int running, presenting, actions_enabled;
@@ -23,6 +38,39 @@ struct pg_agent_app {
   pg_lease *presentation;
   const pg_tui_service *view;
 };
+static int slice_equal(pangu_slice a, pangu_slice b) {
+  return a.len == b.len &&
+         (!a.len || (a.data && b.data && !memcmp(a.data, b.data, a.len)));
+}
+static const pangu_slice virtual_api = {
+    PG_VIRTUAL_MODEL_API, sizeof(PG_VIRTUAL_MODEL_API) - 1};
+static pg_session_model resolve_branch_model(void *root, pg_session_model selected,
+                                             pg_session_model response) {
+  if (!selected.api.len && slice_equal(selected.provider, response.provider) &&
+      slice_equal(selected.model_id, response.model_id))
+    return selected;
+  /* Recheck the current publication on each read. A router may survive the
+   * removal of one model, and an extension may register again after open. */
+  pg_lease *lease = NULL;
+  if (pg_service_acquire(root, PG_NAME(PG_MODEL_CATALOG_SERVICE), 1, &lease) != PG_OK)
+    return selected;
+  const pg_model_catalog_service *cat = pg_lease_table(lease);
+  void *ctx = pg_lease_context(lease);
+  if (cat && cat->find) {
+    const pg_model_entry *current = cat->find(ctx, selected.provider, selected.model_id);
+    if (!current || (selected.api.len && !slice_equal(current->model.api, virtual_api))) {
+      const pg_model_entry *target = cat->find(ctx, response.provider, response.model_id);
+      if (target && !slice_equal(target->model.api, virtual_api)) {
+        selected = response;
+        /* Let apply_catalog_defaults copy a changed API under its own lease. */
+        if (!slice_equal(response.api, target->model.api))
+          selected.api = (pangu_slice){0};
+      }
+    }
+  }
+  pg_lease_release(lease);
+  return selected;
+}
 pg_status pg_agent_app_open(const pg_session_options *options,
                             const pg_app_plugin *plugins, size_t count,
                             pg_agent_app **out) {
@@ -34,6 +82,8 @@ pg_status pg_agent_app_open(const pg_session_options *options,
   if (!a)
     return PG_NOMEM;
   pg_status z = pg_host_create(&a->host);
+  if (z == PG_OK)
+    z = pg_agent_runtime_install(pg_host_root(a->host), a, &a->runtime);
   for (size_t i = 0; z == PG_OK && i < count; i++) {
     pg_scope *scope = NULL;
     z = pg_plugin_install(pg_host_root(a->host), plugins[i].plugin,
@@ -50,7 +100,10 @@ pg_status pg_agent_app_open(const pg_session_options *options,
     pg_agent_app_close(a);
     return z;
   }
+  pg_agent_runtime_sync_durable(a->runtime, pg_host_root(a->host));
   a->service = pg_lease_table(a->session);
+  pg_session_bind_catalog(pg_agent_app_session(a),
+      (pg_branch_catalog){pg_host_root(a->host), virtual_api, resolve_branch_model});
   *out = a;
   return PG_OK;
 }
@@ -74,9 +127,11 @@ pg_status pg_agent_app_load_plugin(pg_agent_app *a, pg_name cwd, pg_name path,
                                  config_size, &scope, diagnostic);
 }
 static pg_status resolve_tools(pg_agent_app *a, pangu_loop_config *config,
-                               pg_lease **lease) {
+                               pg_lease **lease, int *use_defaults) {
   *lease = NULL;
-  if (config->tools || config->tool_count)
+  *use_defaults = 0;
+  if (config->tools || config->tool_count ||
+      (config->override_fields & PANGU_RUN_OVERRIDE_TOOLS))
     return PG_OK;
   pg_status z = pg_service_acquire(pg_host_root(a->host),
                                    PG_NAME(PG_TOOLS_SERVICE), 1, lease);
@@ -92,6 +147,23 @@ static pg_status resolve_tools(pg_agent_app *a, pangu_loop_config *config,
   }
   config->tools = tools->tools;
   config->tool_count = tools->count;
+  *use_defaults = 1;
+  return PG_OK;
+}
+pg_status pg_agent_app_set_codemode(pg_agent_app *a, const pg_app_codemode *cfg) {
+  if (!a || !cfg || a->running || a->presenting) return PG_INVALID;
+#ifdef PANGU_AGENT_CODEMODE
+  return pg_code_create(a, cfg, &a->code);
+#else
+  return PG_NOT_FOUND;
+#endif
+}
+pg_status pg_agent_app_set_tool_refresh(pg_agent_app *a, void *ctx,
+    int (*refresh)(void *, pangu_core *), void (*drained)(void *)) {
+  if (!a || a->running || a->presenting) return PG_INVALID;
+  a->refresh = refresh;
+  a->drained = drained;
+  a->refresh_ctx = ctx;
   return PG_OK;
 }
 pg_status pg_agent_app_set_approval(pg_agent_app *a, pg_app_approval_policy policy) {
@@ -173,10 +245,22 @@ typedef struct approval_generation {
   pg_scope *scope;
   pg_lease *lease;
 } approval_generation;
+typedef struct tool_generation {
+  struct tool_generation *next;
+  pg_lease *lease;
+#ifdef PANGU_AGENT_RESOURCES
+  pg_resource_binding binding;
+#endif
+} tool_generation;
+
 typedef struct approval_run {
+  tool_generation *published;
+  pangu_loop_config *session_config;
+  int explicit_tools;
   struct approval_run *previous;
   pg_agent_app *app;
   pangu_prepare_update_fn request, next;
+  pangu_prepare_fn legacy_next;
   approval_generation *generations;
 } approval_run;
 /* Same owner-thread stack pattern as resources credentials: preserve every
@@ -193,8 +277,19 @@ static void approval_release(approval_run *run) {
       free((void *)g->owned[i].name.data);
       free((void *)g->owned[i].description.data);
       free((void *)g->owned[i].schema_json.data);
+      free((void *)g->owned[i].sampling.openai_lark.data);
+      free((void *)g->owned[i].sampling.openai_regex.data);
     }
     free(g->owned); free(g);
+  }
+  while (run->published) {
+    tool_generation *g = run->published;
+    run->published = g->next;
+#ifdef PANGU_AGENT_RESOURCES
+    pg_resource_binding_release(&g->binding);
+#endif
+    if (g->lease) pg_lease_release(g->lease);
+    free(g);
   }
 }
 static pangu_status approval_selection(approval_run *run, pangu_loop_config *cfg) {
@@ -209,13 +304,18 @@ static pangu_status approval_selection(approval_run *run, pangu_loop_config *cfg
   g->source.tools = g->owned;
   g->source.count = cfg->tool_count;
   for (size_t i = 0; i < cfg->tool_count; ++i) {
+    if (!pangu_sampling_valid(cfg->tools[i].sampling)) return PANGU_INVALID;
     g->owned[i] = cfg->tools[i];
     g->owned[i].name = (pangu_slice){0};
     g->owned[i].description = (pangu_slice){0};
     g->owned[i].schema_json = (pangu_slice){0};
-    pangu_slice input[] = {cfg->tools[i].name, cfg->tools[i].description, cfg->tools[i].schema_json};
-    pangu_slice *output[] = {&g->owned[i].name, &g->owned[i].description, &g->owned[i].schema_json};
-    for (size_t j = 0; j < 3; ++j) {
+    g->owned[i].sampling.openai_lark = (pangu_slice){0};
+    g->owned[i].sampling.openai_regex = (pangu_slice){0};
+    pangu_slice input[] = {cfg->tools[i].name, cfg->tools[i].description, cfg->tools[i].schema_json,
+        cfg->tools[i].sampling.openai_lark, cfg->tools[i].sampling.openai_regex};
+    pangu_slice *output[] = {&g->owned[i].name, &g->owned[i].description, &g->owned[i].schema_json,
+        &g->owned[i].sampling.openai_lark, &g->owned[i].sampling.openai_regex};
+    for (size_t j = 0; j < sizeof(input)/sizeof(input[0]); ++j) {
       if (!input[j].len) continue;
       if (!input[j].data) return PANGU_INVALID;
       char *copy = malloc(input[j].len);
@@ -233,26 +333,43 @@ typedef struct {
   pangu_request_update_sink sink;
   void *ctx;
   pangu_status failure;
+  int submitted;
 } approval_update;
 static pangu_status approval_update_sink(void *ctx, const pangu_request_update *u) {
   approval_update *a = ctx;
   if (a->failure != PANGU_OK) return a->failure;
   if (!u) return a->failure = PANGU_INVALID;
   pangu_request_update copy = *u;
-  if (u->fields & PANGU_UPDATE_TOOLS) {
+  if (u->fields & PANGU_UPDATE_TOOLS) a->run->explicit_tools = 1;
+  if ((u->fields & PANGU_UPDATE_TOOLS) &&
+      a->run->app->approval != PG_APP_APPROVAL_DISABLED) {
     pangu_loop_config selection = {.tools = u->tools, .tool_count = u->tool_count};
     a->failure = approval_selection(a->run, &selection);
     if (a->failure != PANGU_OK) return a->failure;
     copy.tools = selection.tools;
   }
+#ifdef PANGU_AGENT_CODEMODE
+  a->failure = pg_code_refresh(a->run->app->code, &copy);
+  if (a->failure != PANGU_OK) return a->failure;
+#endif
+  a->submitted = 1;
   return a->failure = a->sink(a->ctx, &copy);
 }
 static pangu_status approval_prepare(void *ctx, pangu_core *core,
     pangu_request_update_sink sink, void *out, int next) {
   approval_run *run = active_approval;
   if (!run) return PANGU_INVALID;
-  approval_update update = {run, sink, out, PANGU_OK};
-  pangu_status z = (next ? run->next : run->request)(ctx, core, approval_update_sink, &update);
+  approval_update update = {run, sink, out, PANGU_OK, 0};
+  pangu_prepare_update_fn hook = next ? run->next : run->request;
+  pangu_status z = hook ? hook(ctx, core, approval_update_sink, &update)
+                        : run->legacy_next ? run->legacy_next(ctx, core) : PANGU_OK;
+#ifdef PANGU_AGENT_CODEMODE
+  if (z == PANGU_OK && !update.submitted && update.failure == PANGU_OK) {
+    pangu_request_update u = {0};
+    z = pg_code_refresh(run->app->code, &u);
+    if (z == PANGU_OK && u.fields) z = sink(out, &u);
+  }
+#endif
   return update.failure != PANGU_OK ? update.failure : z;
 }
 static pangu_status approval_prepare_request(void *ctx, pangu_core *core,
@@ -262,6 +379,69 @@ static pangu_status approval_prepare_request(void *ctx, pangu_core *core,
 static pangu_status approval_prepare_next(void *ctx, pangu_core *core,
     pangu_request_update_sink sink, void *out) {
   return approval_prepare(ctx, core, sink, out, 1);
+}
+#ifdef PANGU_AGENT_CODEMODE
+static pg_status bind_code(approval_run *run, pangu_loop_config *config) {
+  pg_agent_app *a = run->app;
+  unsigned flags = 0;
+#ifdef PANGU_AGENT_RESOURCES
+  flags = pg_agent_resources_code_flags(a->active_resources);
+#endif
+  pangu_loop_config extra = {0};
+  pg_status z = pg_code_begin(a->code, flags, config, &extra);
+  if (z) return z;
+  if (a->approval != PG_APP_APPROVAL_DISABLED &&
+      approval_selection(run, &extra) != PANGU_OK) return PG_FAILED;
+  z = pg_code_bind(a->code, config, &extra, approval_prepare_next);
+  if (extra.tool_count && run->next) config->prepare_next_turn_update = approval_prepare_next;
+  if (extra.tool_count && run->request) config->prepare_request_update = approval_prepare_request;
+  return z;
+}
+#endif
+
+/* Only between tool batches. Old provider leases remain pinned through
+ * agent_end, including when Core rejects a preparation transaction. */
+static pangu_status refresh_request(void *ctx, pangu_core *core,
+    pangu_request_update_sink sink, void *out) {
+  (void)ctx;
+  approval_run *run = active_approval;
+  pg_agent_app *a = run->app;
+  if (run->explicit_tools || pangu_core_is_cancelled(core) ||
+      !a->refresh(a->refresh_ctx, core)) return PANGU_OK;
+  tool_generation *g = calloc(1, sizeof(*g));
+  if (!g) return PANGU_NOMEM;
+  g->next = run->published;
+  run->published = g;
+  pangu_loop_config cfg = *run->session_config;
+  cfg.tools = NULL;
+  cfg.tool_count = 0;
+  cfg.override_fields &= ~PANGU_RUN_OVERRIDE_TOOLS;
+  int defaults;
+  pg_status z = resolve_tools(a, &cfg, &g->lease, &defaults);
+  if (z || !defaults) return PANGU_INVALID;
+#ifdef PANGU_AGENT_RESOURCES
+  z = pg_agent_resources_rebind(a->active_resources, &cfg, &g->binding);
+  if (z) return z == PG_NOMEM ? PANGU_NOMEM : PANGU_INVALID;
+#endif
+  if (a->approval != PG_APP_APPROVAL_DISABLED) {
+    pangu_status st = approval_selection(run, &cfg);
+    if (st) return st;
+  }
+#ifdef PANGU_AGENT_CODEMODE
+  if (a->code) {
+    /* A recovery run may reuse the outer config after Core returns. */
+    run->session_config->tools = NULL;
+    run->session_config->tool_count = 0;
+    pg_code_end(a->code);
+    z = bind_code(run, &cfg);
+    if (z) return z == PG_NOMEM ? PANGU_NOMEM : PANGU_INVALID;
+  }
+#endif
+  run->session_config->tools = cfg.tools;
+  run->session_config->tool_count = cfg.tool_count;
+  pangu_request_update update = {.fields = PANGU_UPDATE_TOOLS,
+      .tools = cfg.tools, .tool_count = cfg.tool_count};
+  return sink(out, &update);
 }
 static pg_status resolve_classifier(pg_agent_app *a, pg_lease **lease) {
   *lease = NULL;
@@ -288,32 +468,176 @@ static void release_classifier(pg_agent_app *a, pg_lease *lease) {
   pg_session_set_context_classifier(pg_agent_app_session(a), NULL, NULL);
   pg_lease_release(lease);
 }
+static pg_status resolve_router(pg_agent_app *a, pg_lease **lease) {
+  *lease = NULL;
+  pangu_session *session = pg_agent_app_session(a);
+  if (pg_session_model_router(session, NULL))
+    return PG_OK; /* Explicit caller-owned router wins. */
+  pg_status z = pg_service_acquire(pg_host_root(a->host),
+      PG_NAME(PG_MODEL_ROUTER_SERVICE), PG_MODEL_ROUTER_ABI, lease);
+  if (z == PG_NOT_FOUND)
+    return PG_OK;
+  if (z != PG_OK)
+    return z;
+  if (pg_session_set_model_router(session, pg_lease_table(*lease),
+                                        pg_lease_context(*lease)) != PG_SESSION_OK) {
+    pg_lease_release(*lease);
+    *lease = NULL;
+    return PG_ABI;
+  }
+  return PG_OK;
+}
+static void release_router(pg_agent_app *a, pg_lease *lease) {
+  if (!lease)
+    return;
+  pg_session_set_model_router(pg_agent_app_session(a), NULL, NULL);
+  pg_lease_release(lease);
+}
+typedef struct {
+  char *provider, *model_id, *api;
+} owned_session_model;
+static void release_session_model(owned_session_model *m) {
+  free(m->provider);
+  free(m->model_id);
+  free(m->api);
+  *m = (owned_session_model){0};
+}
+static int dup_opt_slice(pangu_slice s, char **buf, pangu_slice *out) {
+  if (!s.len)
+    return 1;
+  char *p = malloc(s.len + 1);
+  if (!p)
+    return 0;
+  memcpy(p, s.data, s.len);
+  p[s.len] = 0;
+  *buf = p;
+  *out = (pangu_slice){p, s.len};
+  return 1;
+}
+static pg_session_status apply_session_defaults(pg_agent_app *a,
+                                                pangu_loop_config *config,
+                                                owned_session_model *owned) {
+  *owned = (owned_session_model){0};
+  pangu_session *session = pg_agent_app_session(a);
+  if (SESSION_SLOT(a, model_state)) {
+    pg_session_model sm = a->service->model_state(session);
+    if (!config->model_config.id.len && sm.model_id.len &&
+        !dup_opt_slice(sm.model_id, &owned->model_id,
+                       &config->model_config.id))
+      return PG_SESSION_NOMEM;
+    if (!config->model_config.provider.len && sm.provider.len &&
+        !dup_opt_slice(sm.provider, &owned->provider,
+                       &config->model_config.provider)) {
+      release_session_model(owned);
+      return PG_SESSION_NOMEM;
+    }
+    if (!config->model_config.api.len && sm.api.len &&
+        slice_equal(config->model_config.provider, sm.provider) &&
+        slice_equal(config->model_config.id, sm.model_id) &&
+        !dup_opt_slice(sm.api, &owned->api, &config->model_config.api)) {
+      release_session_model(owned);
+      return PG_SESSION_NOMEM;
+    }
+  }
+  if (!config->thinking_level && SESSION_SLOT(a, has_thinking_level) &&
+      SESSION_SLOT(a, thinking_level) &&
+      a->service->has_thinking_level(session))
+    config->thinking_level = a->service->thinking_level(session);
+  return PG_SESSION_OK;
+}
+static pg_session_status apply_catalog_defaults(pg_agent_app *a,
+                                                pangu_loop_config *config,
+                                                owned_session_model *owned) {
+  if (config->model_config.provider.len && config->model_config.id.len &&
+      config->model_config.api.len)
+    return PG_SESSION_OK;
+  pg_lease *lease = NULL;
+  pg_status z = pg_service_acquire(pg_host_root(a->host),
+                                   PG_NAME(PG_MODEL_CATALOG_SERVICE), 1, &lease);
+  if (z == PG_NOT_FOUND)
+    return PG_SESSION_OK;
+  if (z != PG_OK)
+    return PG_SESSION_CORE_ERROR;
+  const pg_model_catalog_service *cat = pg_lease_table(lease);
+  void *ctx = pg_lease_context(lease);
+  if (!cat || !cat->count || !cat->at || !cat->find) {
+    pg_lease_release(lease);
+    return PG_SESSION_CORE_ERROR;
+  }
+  const pg_model_entry *entry = NULL;
+  if (config->model_config.provider.len && config->model_config.id.len) {
+    entry = cat->find(ctx, config->model_config.provider,
+                      config->model_config.id);
+  } else if (!config->model_config.provider.len && !config->model_config.id.len) {
+    entry = cat->at(ctx, 0);
+  } else {
+    size_t n = cat->count(ctx);
+    for (size_t i = 0; i < n; i++) {
+      const pg_model_entry *e = cat->at(ctx, i);
+      if (!e)
+        continue;
+      if ((config->model_config.provider.len &&
+           slice_equal(e->model.provider, config->model_config.provider)) ||
+          (config->model_config.id.len &&
+           slice_equal(e->model.id, config->model_config.id))) {
+        entry = e;
+        break;
+      }
+    }
+  }
+  pg_session_status st = PG_SESSION_OK;
+  if (entry) {
+    if (!config->model_config.provider.len && entry->model.provider.len &&
+        !dup_opt_slice(entry->model.provider, &owned->provider,
+                       &config->model_config.provider))
+      st = PG_SESSION_NOMEM;
+    if (st == PG_SESSION_OK && !config->model_config.id.len &&
+        entry->model.id.len &&
+        !dup_opt_slice(entry->model.id, &owned->model_id,
+                       &config->model_config.id))
+      st = PG_SESSION_NOMEM;
+    if (st == PG_SESSION_OK && !config->model_config.api.len &&
+        entry->model.api.len &&
+        !dup_opt_slice(entry->model.api, &owned->api,
+                       &config->model_config.api))
+      st = PG_SESSION_NOMEM;
+  }
+  pg_lease_release(lease);
+  return st;
+}
 static pg_session_status app_run(pg_agent_app *a, const pangu_message *m,
                                  size_t n, const pangu_loop_config *c,
-                                 int presentation_action) {
+                                 int presentation_action, int retry) {
   if (!a || !a->service)
     return PG_SESSION_INVALID;
   if (a->running || (a->presenting && !presentation_action))
     return PG_SESSION_BUSY;
-  if (!c)
+  if (!c || (retry && !SESSION_SLOT(a, retry)))
     return PG_SESSION_INVALID;
   const pangu_message *originals = m;
   pangu_loop_config config = *c;
+  owned_session_model owned_model = {0};
+  if (apply_session_defaults(a, &config, &owned_model) != PG_SESSION_OK)
+    return PG_SESSION_NOMEM;
   pg_lease *model = NULL;
   if (!config.model && !config.request && !config.request_events) {
     pg_status status = pg_service_acquire(pg_host_root(a->host),
                                           PG_NAME(PG_MODEL_SERVICE), 1, &model);
-    if (status != PG_OK)
+    if (status != PG_OK) {
+      release_session_model(&owned_model);
       return PG_SESSION_CORE_ERROR;
+    }
     const pg_model_service *provider = pg_lease_table(model);
     config.request_events = provider->request_events;
     config.has_request_ctx = 1;
     config.request_ctx = pg_lease_context(model);
   }
   pg_lease *tools = NULL;
-  if (resolve_tools(a, &config, &tools) != PG_OK) {
+  int use_default_tools = 0;
+  if (resolve_tools(a, &config, &tools, &use_default_tools) != PG_OK) {
     if (model)
       pg_lease_release(model);
+    release_session_model(&owned_model);
     return PG_SESSION_CORE_ERROR;
   }
   pg_lease *classifier = NULL;
@@ -322,24 +646,40 @@ static pg_session_status app_run(pg_agent_app *a, const pangu_message *m,
       pg_lease_release(tools);
     if (model)
       pg_lease_release(model);
+    release_session_model(&owned_model);
     return PG_SESSION_CORE_ERROR;
   }
 #ifdef PANGU_AGENT_RESOURCES
   pg_agent_resources_run *resources = NULL;
   pg_status prepared =
       pg_agent_resources_prepare(pg_agent_app_scope(a), pg_agent_app_session(a),
-                                 &config, m, n, &resources, &m);
+                                 &config, use_default_tools, m, n, &resources,
+                                 &m);
   if (prepared != PG_OK) {
     release_classifier(a, classifier);
     if (tools)
       pg_lease_release(tools);
     if (model)
       pg_lease_release(model);
+    release_session_model(&owned_model);
     return prepared == PG_NOMEM ? PG_SESSION_NOMEM : PG_SESSION_INVALID;
   }
 #endif
+  pg_session_status cat_status = apply_catalog_defaults(a, &config, &owned_model);
+  if (cat_status != PG_SESSION_OK) {
+#ifdef PANGU_AGENT_RESOURCES
+    pg_agent_resources_release(resources);
+#endif
+    release_classifier(a, classifier);
+    if (tools)
+      pg_lease_release(tools);
+    if (model)
+      pg_lease_release(model);
+    release_session_model(&owned_model);
+    return cat_status;
+  }
   approval_run approval = {.app = a, .request = config.prepare_request_update,
-      .next = config.prepare_next_turn_update};
+      .next = config.prepare_next_turn_update, .legacy_next = config.prepare_next_turn};
   pg_status wrapped = PG_OK;
   if (a->approval != PG_APP_APPROVAL_DISABLED) {
     pangu_status status = approval_selection(&approval, &config);
@@ -355,20 +695,56 @@ static pg_session_status app_run(pg_agent_app *a, const pangu_message *m,
     release_classifier(a, classifier);
     if (tools) pg_lease_release(tools);
     if (model) pg_lease_release(model);
+    release_session_model(&owned_model);
     return wrapped == PG_NOMEM ? PG_SESSION_NOMEM : PG_SESSION_CORE_ERROR;
+  }
+  pg_agent_runtime_run *rt_run = NULL;
+  if (pg_agent_runtime_prepare_run(a->runtime, a, &config, &rt_run) != PG_OK) {
+    approval_release(&approval);
+#ifdef PANGU_AGENT_RESOURCES
+    pg_agent_resources_release(resources);
+#endif
+    release_classifier(a, classifier);
+    if (tools) pg_lease_release(tools);
+    if (model) pg_lease_release(model);
+    release_session_model(&owned_model);
+    return PG_SESSION_NOMEM;
   }
 #ifdef PANGU_AGENT_RESOURCES
   a->active_resources = resources;
   pg_agent_resources_enter(resources);
 #endif
+  pg_lease *router = NULL;
+  pg_status route_status = resolve_router(a, &router);
+#ifdef PANGU_AGENT_CODEMODE
+  int tools_disabled = !c->tool_count &&
+                       (c->tools || (c->override_fields & PANGU_RUN_OVERRIDE_TOOLS));
+  if (route_status == PG_OK && a->code && !tools_disabled)
+    route_status = bind_code(&approval, &config);
+#endif
+  if (use_default_tools && a->refresh && !config.prepare_request_update &&
+      !config.prepare_request) {
+    approval.session_config = &config;
+    config.prepare_request_update = refresh_request;
+    if (approval.next) config.prepare_next_turn_update = approval_prepare_next;
+  }
+  pg_agent_runtime_enter_run(rt_run);
   approval.previous = active_approval;
   active_approval = &approval;
   a->running = 1;
-  pg_session_status z = SESSION_SLOT(a, run_inputs)
-      ? a->service->run_inputs(pg_agent_app_session(a), m, n, &config, originals)
-      : a->service->run(pg_agent_app_session(a), m, n, &config);
+  pg_session_status z = route_status == PG_NOMEM ? PG_SESSION_NOMEM
+      : route_status != PG_OK ? PG_SESSION_CORE_ERROR : retry
+      ? a->service->retry(pg_agent_app_session(a), &config)
+      : SESSION_SLOT(a, run_inputs)
+            ? a->service->run_inputs(pg_agent_app_session(a), m, n, &config, originals)
+            : a->service->run(pg_agent_app_session(a), m, n, &config);
   a->running = 0;
   active_approval = approval.previous;
+  release_router(a, router);
+#ifdef PANGU_AGENT_CODEMODE
+  pg_code_end(a->code);
+#endif
+  pg_agent_runtime_release_run(rt_run);
   approval_release(&approval);
 #ifdef PANGU_AGENT_RESOURCES
   a->active_resources = NULL;
@@ -376,14 +752,20 @@ static pg_session_status app_run(pg_agent_app *a, const pangu_message *m,
 #endif
   if (tools)
     pg_lease_release(tools);
+  if (a->drained) a->drained(a->refresh_ctx);
   if (model)
     pg_lease_release(model);
   release_classifier(a, classifier);
+  release_session_model(&owned_model);
   return z;
 }
 pg_session_status pg_agent_app_run(pg_agent_app *a, const pangu_message *m,
                                    size_t n, const pangu_loop_config *c) {
-  return app_run(a, m, n, c, 0);
+  return app_run(a, m, n, c, 0, 0);
+}
+pg_session_status pg_agent_app_retry(pg_agent_app *a,
+                                     const pangu_loop_config *c) {
+  return app_run(a, NULL, 0, c, 0, 1);
 }
 static pg_session_status app_compact(pg_agent_app *a, size_t keep,
                                      const pangu_loop_config *cfg,
@@ -393,12 +775,17 @@ static pg_session_status app_compact(pg_agent_app *a, size_t keep,
   if (a->running || (a->presenting && !presentation_action))
     return PG_SESSION_BUSY;
   pangu_loop_config config = *cfg;
+  owned_session_model owned_model = {0};
+  if (apply_session_defaults(a, &config, &owned_model) != PG_SESSION_OK)
+    return PG_SESSION_NOMEM;
   pg_lease *model = NULL;
   if (!config.model && !config.request && !config.request_events) {
     pg_status z = pg_service_acquire(pg_host_root(a->host),
                                      PG_NAME(PG_MODEL_SERVICE), 1, &model);
-    if (z != PG_OK)
+    if (z != PG_OK) {
+      release_session_model(&owned_model);
       return PG_SESSION_CORE_ERROR;
+    }
     const pg_model_service *api = pg_lease_table(model);
     config.request_events = api->request_events;
     config.has_request_ctx = 1;
@@ -409,27 +796,43 @@ static pg_session_status app_compact(pg_agent_app *a, size_t keep,
   const pangu_message *unused = NULL;
   pg_status prepared =
       pg_agent_resources_prepare(pg_agent_app_scope(a), pg_agent_app_session(a),
-                                 &config, NULL, 0, &resources, &unused);
+                                 &config, 0, NULL, 0, &resources, &unused);
   if (prepared != PG_OK) {
     if (model)
       pg_lease_release(model);
+    release_session_model(&owned_model);
     return prepared == PG_NOMEM ? PG_SESSION_NOMEM : PG_SESSION_INVALID;
   }
 #endif
+  pg_session_status cat_status = apply_catalog_defaults(a, &config, &owned_model);
+  if (cat_status != PG_SESSION_OK) {
+#ifdef PANGU_AGENT_RESOURCES
+    pg_agent_resources_release(resources);
+#endif
+    if (model)
+      pg_lease_release(model);
+    release_session_model(&owned_model);
+    return cat_status;
+  }
 #ifdef PANGU_AGENT_RESOURCES
   a->active_resources = resources;
   pg_agent_resources_enter(resources);
 #endif
+  pg_lease *router = NULL;
+  pg_status route_status = resolve_router(a, &router);
   a->running = 1;
-  pg_session_status z =
-      a->service->compact(pg_agent_app_session(a), keep, &config);
+  pg_session_status z = route_status == PG_OK
+      ? a->service->compact(pg_agent_app_session(a), keep, &config)
+      : PG_SESSION_CORE_ERROR;
   a->running = 0;
+  release_router(a, router);
 #ifdef PANGU_AGENT_RESOURCES
   a->active_resources = NULL;
   pg_agent_resources_release(resources);
 #endif
   if (model)
     pg_lease_release(model);
+  release_session_model(&owned_model);
   return z;
 }
 pg_session_status pg_agent_app_compact(pg_agent_app *a, size_t keep,
@@ -439,6 +842,9 @@ pg_session_status pg_agent_app_compact(pg_agent_app *a, size_t keep,
 void pg_agent_app_close(pg_agent_app *a) {
   if (!a || a->running || a->presenting)
     return;
+#ifdef PANGU_AGENT_CODEMODE
+  pg_code_destroy(a->code);
+#endif
   if (a->session)
     pg_lease_release(a->session);
   if (a->host)
@@ -457,7 +863,19 @@ static pg_session_status view_run(void *ctx, const pangu_message *messages,
   pg_agent_app *a = ctx;
   if (!a->presenting || !a->actions_enabled)
     return PG_SESSION_BUSY;
-  return app_run(a, messages, count, loop, 1);
+  if (count == 1 && messages && messages[0].role == PANGU_USER &&
+      messages[0].content_count == 1 &&
+      messages[0].content[0].kind == PANGU_TEXT) {
+    pg_command_result cres = {0};
+    pg_command_status cst = pg_agent_app_execute_command(
+        a, messages[0].content[0].data, loop, &cres);
+    pg_command_result_free(&cres);
+    if (cst != PG_CMD_NOT_COMMAND && cst != PG_CMD_NOT_FOUND)
+      return cst == PG_CMD_OK     ? PG_SESSION_OK
+             : cst == PG_CMD_BUSY ? PG_SESSION_BUSY
+                                  : PG_SESSION_INVALID;
+  }
+  return app_run(a, messages, count, loop, 1, 0);
 }
 static pg_session_status view_enqueue(void *ctx, pangu_queue_kind kind,
                                       const pangu_message *message) {
