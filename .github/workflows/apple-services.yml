@@ -61,8 +61,8 @@ jobs:
             device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if ".iOS-" in k for d in v if d["name"].startswith("iPhone")))')
             xcrun simctl bootstatus "$device" -b
             for test in pangu_services_embed pangu_services_host_test pangu_services_execution_test; do
-              args=()
-              if [ "$test" = pangu_services_execution_test ]; then args=(. --injected-only); fi
-              xcrun simctl spawn "$device" "$PWD/build/apple/$test.app/$test" "${args[@]}"
+              args=("$PWD/build/apple/$test.app/$test")
+              if [ "$test" = pangu_services_execution_test ]; then args+=(. --injected-only); fi
+              xcrun simctl spawn "$device" "${args[@]}"
             done
           fi
