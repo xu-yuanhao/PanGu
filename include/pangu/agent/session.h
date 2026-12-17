@@ -21,7 +21,7 @@ typedef enum {
   PG_SESSION_CANCELLED,
   PG_SESSION_CORE_ERROR
 } pg_session_status;
-typedef enum { PG_STORE_JSONL, PG_STORE_SQLITE } pg_session_backend;
+typedef enum { PG_STORE_JSONL, PG_STORE_SQLITE, PG_STORE_MEMORY } pg_session_backend;
 typedef struct {
   pangu_slice path;
   pg_session_backend backend;
@@ -140,6 +140,9 @@ const pangu_message *pg_session_queue_at(const pangu_session *,
                                          pangu_queue_kind, size_t);
 pg_session_status pg_session_enqueue(pangu_session *, pangu_queue_kind,
                                      const pangu_message *);
+/* Owner-thread poll for synchronous host callbacks without a Core argument.
+ * True only during a cancelled operation/run. Does not change session state. */
+int pg_session_is_cancelled(const pangu_session *);
 void pg_session_cancel(
     pangu_session *); /* same-thread cooperative; drops draft when idle */
 pg_session_status
