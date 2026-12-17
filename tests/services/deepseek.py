@@ -151,6 +151,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 definition='[a-z]+' if syntax=='regex' else 'start: /[a-z]+/')
         elif 'responses-grammar-disabled' in self.path:
             assert spec['type']=='function' and 'format' not in spec
+        elif 'responses-prefer-union' in self.path:
+            assert not spec['strict'] and spec['parameters']['properties']['x']['anyOf'][0]['type']==['array','null']
         elif 'responses-prefer' in self.path:
             assert not spec['strict'] and spec['parameters']['additionalProperties'] is True
         elif 'responses-require' in self.path:
@@ -777,7 +779,7 @@ try:
     assert server.codex=={'codex':3,'codex-none':2,'codex-quota':1,'codex-delay':1,'codex-timeout':1,'codex-length':1,'codex-cancel':1}
     for mode in ('responses','responses-length','responses-filtered','responses-grammar',
                  'responses-grammar-chat','responses-grammar-regex','responses-grammar-disabled','responses-grammar-conflict',
-                 'responses-prefer','responses-require','responses-require-disabled'):
+                 'responses-prefer','responses-prefer-union','responses-require','responses-require-disabled'):
         model = dict(id='test',reasoning=True,input=['text','image'])
         model['compat']=dict(supportsOpenAIGrammarTools='disabled' not in mode,
                              supportsStrictMode=mode!='responses-require-disabled')

@@ -44,6 +44,14 @@ static int strict_node(yyjson_mut_doc *d, yyjson_mut_val *v, unsigned depth,int 
   if (any && !yyjson_mut_arr_size(any)) { *invalid=1; return 0; }
   yyjson_mut_arr_foreach(any,i,n,x) {
     yyjson_mut_val *type=yyjson_mut_obj_get(x,"type");
+    size_t j,count;
+    yyjson_mut_val *member;
+    yyjson_mut_arr_foreach(type,j,count,member) {
+      if (yyjson_mut_equals_str(member,"object") || yyjson_mut_equals_str(member,"array")) {
+        *invalid=1;
+        return 0;
+      }
+    }
     if (yyjson_mut_equals_str(type,"object") || yyjson_mut_equals_str(type,"array") ||
         yyjson_mut_obj_get(x,"items")) { *invalid=1; return 0; }
     if (!strict_node(d,x,depth+1,anthropic,invalid)) return 0;

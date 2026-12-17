@@ -391,7 +391,9 @@ static void protocol_run(const char *json, fixture *f, pangu_tool *tool, const c
     }
     if (strstr(mode,"prefer")) {
       tool->sampling.kind=PANGU_SAMPLING_JSON_SCHEMA_PREFER;
-      tool->schema_json=SL("{\"type\":\"object\",\"additionalProperties\":true}");
+      if (strstr(mode,"union"))
+        tool->schema_json=SL("{\"type\":\"object\",\"properties\":{\"x\":{\"anyOf\":[{\"type\":[\"array\",\"null\"]},{\"type\":\"string\"}]}}}");
+      else tool->schema_json=SL("{\"type\":\"object\",\"additionalProperties\":true}");
     }
     if (strstr(mode,"require")) tool->sampling.kind=PANGU_SAMPLING_JSON_SCHEMA_REQUIRE;
     loop.model_config.provider = SL("openai");
