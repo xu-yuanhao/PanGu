@@ -61,10 +61,10 @@ static pangu_status injected(void *ctx,pangu_core *c,const pg_process_request *r
 }
 int main(int argc,char **argv) {
   int injected_only = argc == 3 && !strcmp(argv[2],"--injected-only");
-  CHECK(argc==2 || injected_only);
+  CHECK(argc==2 || (argc==3 && (injected_only || !strncmp(argv[2],"PATH=",5))));
   pg_host *host; pg_scope *scope; pg_lease *lease;
   CHECK(pg_host_create(&host)==PG_OK);
-  const char *env[]={"PANGU_TEST_VALUE=中文 env", "PATH=/usr/bin:/bin",NULL};
+  const char *env[]={"PANGU_TEST_VALUE=中文 env", argc==3 && !injected_only ? argv[2] : "PATH=/usr/bin:/bin",NULL};
   polling polling_state={0};
   pg_execution_tools_config config={.environment=pg_local_execution_environment(),.cwd=argv[1],.env=env,
     .temp_directory=argv[1],.validate=pg_schema_validate,.poll=poll,.poll_ctx=&polling_state};

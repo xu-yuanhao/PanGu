@@ -10,7 +10,7 @@ import time
 mode, directory = sys.argv[1:]
 root = pathlib.Path(directory)
 if mode == 'normal':
-    assert pathlib.Path.cwd() == root
+    assert pathlib.Path.cwd().samefile(root)
     assert os.environ['PANGU_MCP_FIXTURE'] == 'controlled'
     assert 'PANGU_MCP_INHERITED' not in os.environ
 log = root / (mode + '.jsonl')

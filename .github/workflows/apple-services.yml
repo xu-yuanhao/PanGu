@@ -55,7 +55,7 @@ jobs:
           cmake -S src/services -B build/apple "${common[@]}" -DCMAKE_FIND_ROOT_PATH="$prefix" -DCMAKE_PREFIX_PATH="$prefix" -DCURL_DIR="$prefix/lib/cmake/CURL" -DPANGU_SERVICES_RESOURCES=OFF -DPANGU_SERVICES_MCP=OFF -DPANGU_SERVICES_MCP_HTTP=OFF -DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON -DCMAKE_DISABLE_FIND_PACKAGE_LibXml2=ON -DCMAKE_DISABLE_FIND_PACKAGE_zstd=ON
           cmake --build build/apple --target pangu_services_embed pangu_services_host_test pangu_services_execution_test pangu_services_deepseek -j3
           for test in pangu_services_embed pangu_services_host_test pangu_services_execution_test; do
-            xcrun lipo -verify_arch arm64 "build/apple/$test"
+            xcrun lipo "build/apple/$test" -verify_arch arm64
           done
           if [ "$sdk" = iphonesimulator ]; then
             device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if ".iOS-" in k for d in v if d["name"].startswith("iPhone")))')

@@ -1,4 +1,6 @@
+import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,4 +13,13 @@ with tempfile.TemporaryDirectory(prefix='pangu 执行 space ') as directory:
     (root / '.gitignore').write_text('ignored.txt\n', encoding='utf-8')
     (root / '.git').mkdir()
     (folder / 'ignored.txt').write_text('needle ignored\n', encoding='utf-8')
-    subprocess.run([sys.argv[1], directory], check=True, timeout=20)
+    # The child gets an isolated environment. Resolve Homebrew and other
+    # non-system tool locations before the caller's PATH is removed.
+    dirs = ['/usr/bin', '/bin']
+    for name in ('rg', 'fd'):
+        command = shutil.which(name)
+        if not command:
+            raise RuntimeError(f'{name} is required for the execution test')
+        dirs.append(str(pathlib.Path(command).absolute().parent))
+    subprocess.run([sys.argv[1], str(root.resolve()), 'PATH=' + os.pathsep.join(dict.fromkeys(dirs))],
+                   check=True, timeout=20)
