@@ -16,7 +16,26 @@ static pangu_status capture(void *ctx, pangu_slice data) {
   return ctx ? PANGU_CANCELLED : PANGU_OK;
 }
 
+/* A full pipe must drain while the child is still producing output. */
+enum { chunk_bytes=8192, chunks=64 };
+static pangu_status verify_stream(void *ctx,pangu_slice data) {
+  size_t *offset=ctx;
+  for (size_t i=0;i<data.len;i++,(*offset)++)
+    CHECK(data.data[i]=='A'+(*offset/chunk_bytes)%26);
+  return PANGU_OK;
+}
+
 int main(int argc, char **argv) {
+  if (argc>1 && !strcmp(argv[1],"bulk")) {
+    char buf[chunk_bytes];
+    for (int i=0;i<chunks;i++) {
+      memset(buf,'A'+i%26,sizeof(buf));
+      FILE *stream=i%2 ? stderr : stdout;
+      CHECK(fwrite(buf,1,sizeof(buf),stream)==sizeof(buf));
+      CHECK(!fflush(stream));
+    }
+    return 0;
+  }
   if (argc > 1 && !strcmp(argv[1], "tree")) {
     STARTUPINFOW si = {0};
     PROCESS_INFORMATION pi = {0};
@@ -53,6 +72,11 @@ int main(int argc, char **argv) {
   r.argv=ps; r.env=NULL; used=0;
   CHECK(env.run(env.ctx,NULL,&r,capture,NULL,&code)==PANGU_OK);
   CHECK(!code && strstr(output,"\xe4\xb8\xad\xe6\x96\x87"));
+  const char *bulk[]={exe,"bulk",NULL};
+  r.argv=bulk;
+  size_t offset=0;
+  CHECK(env.run(env.ctx,NULL,&r,verify_stream,&offset,&code)==PANGU_OK);
+  CHECK(!code && offset==chunk_bytes*chunks);
   const char *tree[] = {exe,"tree",NULL};
   r.argv=tree;
   for (int cancel=0;cancel<2;++cancel) {
