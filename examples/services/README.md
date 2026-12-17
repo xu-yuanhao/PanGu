@@ -85,8 +85,17 @@ claim to install the optional proxy APIs. Root packaging owns the full Core.
   reasoning before text, indexed tool deltas, usage, finish and raw chunk hooks.
   The C adapter currently preserves raw incomplete argument JSON during deltas,
   validates complete JSON before tool_end; Pi's partial parsed object projection
-  remains a difference. Image/grammar tools and the full compatibility matrix are
-  outside this minimum provider and must not silently fall back to text.
+  remains a difference.
+- Pi `api/constrained-sampling.ts` and `test/openai-codex-stream.test.ts`
+  guide the shared adapters in `chat-schema.c` and `chat-grammar.c`.
+  Set `tool.sampling.kind` to `PANGU_SAMPLING_JSON_SCHEMA_PREFER` to
+  permit ordinary function calls when strict sampling is unavailable, or
+  `PANGU_SAMPLING_JSON_SCHEMA_REQUIRE` to reject that request locally.
+  For `PANGU_SAMPLING_GRAMMAR`, supply a schema with one required string
+  and set `openai_lark` or `openai_regex`. With both set, Lark wins.
+  Compatible Chat Completions and Responses routes use custom calls and
+  replay raw input. Core receives JSON deltas and complete object snapshots.
+  Other routes retain the ordinary function schema.
 - Pi Durable `src/tools/{read,write,path-utils,file-mutation-queue}.ts`,
   `src/env/node.ts`, Coding Agent `src/core/tools/write.ts`: environment seam,
   parent creation, write ordering and cancellation after settled IO. See S03 below for the native adaptations.
@@ -102,7 +111,7 @@ All three sources are MIT; full notices are in `THIRD-PARTY-NOTICES`.
 
 Linux x86-64 GCC 16.2.1: normal 5/5 and full C/C++ ASan/UBSan 5/5 passed. A C-only parent consumer also compiled, linked and ran the validator successfully. Actual DeepSeek:
 two requests, tool roundtrip, final text passed; response content redacted.
-Windows/macOS/mobile SDK runs have not been performed in this environment.
+Desktop and mobile service checks are recorded in `docs/Agent服务-TODO.md`.
 
 ## S03 文件组合与可选图片
 
@@ -219,11 +228,11 @@ are length-delimited, canonicalized and never searched through PATH. Perform
 product trust decisions before calling: library constructors execute native code.
 This is loading, not discovery, package installation or sandboxing.
 
-Native modules now require `PG_DYNAMIC_ABI == 4`: C04 appends a
-`uint32_t presence` field with six defined bits to `pangu_message`, without changing `pangu_tool`.
-Rebuild ABI1/2/3 modules. The loader rejects ABI3 at the descriptor check before
-calling its factory; the stable `_v1` export name does not select an older ABI.
-The regression fixture declares literal ABI3 and aborts if its factory runs.
+Native modules now require `PG_DYNAMIC_ABI == 5`: the public `pangu_tool`
+and `pangu_tool_declaration` layouts add provider sampling configuration.
+Rebuild ABI 1–4 modules. The loader rejects the old descriptor before invoking
+its factory; the stable `_v1` export name does not select an older ABI.
+The regression fixture advertises ABI 4 and aborts if its factory runs.
 
 Service producers need no new flags here: assistant usage is always present,
 and Core marks thinking on finalization. File/execution/approval/MCP results do
@@ -414,7 +423,7 @@ runtime/format vocabulary or every JavaScript scalar-number edge case.
 在可信的绝对目录中放置 `packages/example.workflow/pangu.json` 和同目录的动态库 `module.bin`。Linux x86_64 示例使用构建目标 `pangu_services_workflow` 的产物，平台和架构以管理服务的 `platform` 和 `architecture` 为准。
 
 ```json
-{"name":"example.workflow","version":"1.0","platform":"linux","arch":"x86_64","abi":4,"entry":"module.bin","config":{"enabled":true}}
+{"name":"example.workflow","version":"1.0","platform":"linux","arch":"x86_64","abi":5,"entry":"module.bin","config":{"enabled":true}}
 ```
 
 宿主在根作用域安装 `pg_extensions_plugin`，向 `pg_extensions_config.directory` 传入上述目录。通过 `PG_EXTENSIONS_SERVICE` ABI 1 获取管理服务。界面调用 `list` 读取候选、安装状态和可用性，调用 `change` 安装、启停、移除或重载，在 `PG_EXTENSIONS_CHANGED` 后安排刷新。操作在宿主线程、运行和事件回调之外执行，变更前释放受管服务租约。安装将选择持久化到 `extensions.json`，移除保留源包。只加载可信本地代码，元数据校验无法替代签名或隔离。
@@ -726,7 +735,7 @@ and application integration still require a device or system emulator.
 
 ### 服务生命周期测量
 
-在 Linux 或 Windows 的服务构建中运行 `ctest --test-dir build/code-mode -R '^services_lifecycle$' -V`，按实际构建目录替换路径。测试通过 `pangu_services_profile` 安装模型目录和文件工具，使用回环服务，不读取真实凭据。Linux 复用 `tools/integration/resource_sampling.py` 的进程采样和握手。Windows 使用进程句柄数及 libuv 的 CPU 和常驻内存读数。启用图片组件时，GIO 加载后的异步初始化会改变 Windows 进程句柄数，因此采样前等待稳定，超时即失败。
+在 Linux、macOS 或 Windows 的服务构建中运行 `ctest --test-dir build/code-mode -R '^services_lifecycle$' -V`，按实际构建目录替换路径。测试通过 `pangu_services_profile` 安装模型目录和文件工具，使用回环服务，不读取真实凭据。Linux 和 macOS 通过 /dev/fd 与 fcntl 统计有效描述符，排除采样目录自身。Linux 还通过 /proc 独立核对，并复用 `tools/integration/resource_sampling.py` 的进程采样和握手。Windows 使用进程句柄数及 libuv 的 CPU 和常驻内存读数。启用图片组件时，GIO 加载后的异步初始化会改变 Windows 进程句柄数，因此采样前等待稳定，超时即失败。
 
 预热后连续运行两轮，每轮在四个独立宿主中用相同的会话名发起请求。启用 ws 时应保持四条独立连接，无 ws 时验证 SSE 释放。每轮八个工作线程校验参数并读取 4 KiB 文件共 1,024 次，之后每个宿主替换文件工具 32 次。半数宿主主动关闭会话，其余直接撤销目录。检查实际内容、旧租约、注册撤销、连接归零以及销毁后回到预热时的句柄数量。Linux 额外检查线程数。
 

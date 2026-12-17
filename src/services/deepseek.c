@@ -233,6 +233,8 @@ static pangu_status payload(pangu_core *owner, int deepseek, int subscription, c
     ok = ok && pg_anthropic_payload(d, messages, owner, request, entry);
   } else {
     int mistral = entry && is(entry->model.api,"mistral-conversations");
+    int grammar=mistral ? 0 : pg_chat_capability(entry,"supportsOpenAIGrammarTools",0);
+    if (grammar<0) ok=0;
     if (mistral) {
       ok = ok && pg_mistral_payload(d,messages,owner,request,entry);
     } else {
@@ -273,10 +275,12 @@ static pangu_status payload(pangu_core *owner, int deepseek, int subscription, c
           }
           else if (b->kind == PANGU_TOOL_CALL) {
             yyjson_mut_val *call = yyjson_mut_obj(d), *fn = yyjson_mut_obj(d);
+            const pangu_tool *custom=pg_grammar_custom_tool(owner,grammar,b->name);
+            const char *kind=custom ? "custom" : "function";
             ok = call && fn && chat_id(d,call,"id",b->id,msg,target) &&
-                 yyjson_mut_obj_add_str(d, call, "type", "function") &&
-                 put(d, call, "function", fn) && text(d, fn, "name", b->name) &&
-                 text(d, fn, "arguments", b->data) &&
+                 yyjson_mut_obj_add_str(d,call,"type",kind) &&
+                 put(d,call,kind,fn) && text(d, fn, "name", b->name) &&
+                 (custom ? pg_grammar_replay_input(d,fn,custom,b->data) : text(d,fn,"arguments",b->data)) &&
                  yyjson_mut_arr_append(calls, call);
             nc++;
           } else
@@ -302,12 +306,23 @@ static pangu_status payload(pangu_core *owner, int deepseek, int subscription, c
         const pangu_tool *t = pangu_core_active_tool_at(owner, i);
         if (!t) { ok = 0; break; }
         yyjson_mut_val *o = yyjson_mut_obj(d), *fn = yyjson_mut_obj(d);
-        ok = o && fn && yyjson_mut_obj_add_str(d, o, "type", "function") &&
+        if (grammar && t->sampling.kind==PANGU_SAMPLING_GRAMMAR) {
+          yyjson_doc *schema=yyjson_read(t->schema_json.data,t->schema_json.len,0);
+          ok=o && fn && schema && yyjson_mut_obj_add_str(d,o,"type","custom") &&
+             put(d,o,"custom",fn) && text(d,fn,"name",t->name) && text(d,fn,"description",t->description) &&
+             pg_grammar_format(d,fn,t,schema,1) && yyjson_mut_arr_append(tools,o);
+          yyjson_doc_free(schema);
+          continue;
+        }
+        int strict=0;
+        int supports=mistral ? 1 : pg_chat_capability(entry,"supportsStrictMode",1);
+        yyjson_mut_val *params=json(d,t->schema_json);
+        ok = o && fn && pg_sample_schema(d,&params,t,supports,0,&strict) &&
+             yyjson_mut_obj_add_str(d, o, "type", "function") &&
              put(d, o, "function", fn) && text(d, fn, "name", t->name) &&
              text(d, fn, "description", t->description) &&
-             ((mistral || azure) ? pg_chat_schema(d,fn,json(d,t->schema_json),
-                                           t->has_constrained_sampling && t->constrained_sampling) :
-                        put(d, fn, "parameters", json(d, t->schema_json))) &&
+             (!(strict || mistral || azure) || yyjson_mut_obj_add_bool(d,fn,"strict",strict)) &&
+             put(d,fn,"parameters",params) &&
              yyjson_mut_arr_append(tools, o);
       }
     }
@@ -622,6 +637,30 @@ static void chunk(stream_state *s) {
     if (!yyjson_is_uint(idx)) {
       s->status = PANGU_MODEL_ERROR;
       break;
+    }
+    yyjson_val *custom=yyjson_obj_get(c,"custom");
+    if (!fn && custom) {
+      size_t index=(size_t)yyjson_get_uint(idx),slot=0;
+      while (slot<s->count && (s->blocks[slot].value.kind!=PANGU_TOOL_CALL ||
+             s->blocks[slot].tool_index!=index)) slot++;
+      pangu_slice name=slice(yyjson_obj_get(custom,"name")),id=slice(yyjson_obj_get(c,"id"));
+      int fresh=slot==s->count;
+      block *b=fresh ? pg_chat_new_block(s,PANGU_TOOL_CALL,index) : s->blocks+slot;
+      if (!b) break;
+      if ((!b->id.len && id.len && !pg_chat_append(&b->id,id.data,id.len)) ||
+          (!b->name.len && name.len && !pg_chat_append(&b->name,name.data,name.len))) {
+        s->status=PANGU_NOMEM;
+        break;
+      }
+      if (!b->custom) {
+        if (b->data.len) { s->status=PANGU_MODEL_ERROR; break; }
+        s->status=pg_grammar_custom_start(s,b,(pangu_slice){0},(pangu_slice){b->name.data,b->name.len});
+        if (s->status || (fresh && pg_chat_emit(s,PANGU_ASSISTANT_TOOL_START,slot,(pangu_slice){0}))) break;
+      }
+      pangu_slice input=slice(yyjson_obj_get(custom,"input"));
+      if (input.len) s->status=pg_grammar_custom_delta(s,slot,input,0);
+      if (s->status) break;
+      continue;
     }
     content_delta(s, PANGU_TOOL_CALL, slice(yyjson_obj_get(fn, "arguments")),
                   (size_t)yyjson_get_uint(idx), slice(yyjson_obj_get(c, "id")),
@@ -981,6 +1020,7 @@ pangu_status pg_chat_completions(const pg_deepseek_config *cfg, int deepseek,
                       .api = m->api,
                       .thinking_level = pangu_core_active_thinking(owner)};
   s.bedrock=bedrock;
+  s.grammar=pg_chat_capability(entry,"supportsOpenAIGrammarTools",0)>0;
   s.mistral = entry && is(entry->model.api,"mistral-conversations");
   s.gemini = entry && (is(entry->model.api,"google-generative-ai") || is(entry->model.api,"google-vertex"));
   int azure_responses = entry && is(entry->model.api,"azure-openai-responses");
@@ -1250,6 +1290,7 @@ finish_stream:
       block *b = &s.blocks[i];
       if (b->closed) continue;
       if (b->value.kind == PANGU_TOOL_CALL) {
+        if (b->custom && (status=pg_grammar_custom_delta(&s,i,(pangu_slice){0},1))) break;
         yyjson_doc *args = yyjson_read(b->data.data, b->data.len, 0);
         if (!args || !b->id.len || !b->name.len) {
           yyjson_doc_free(args);

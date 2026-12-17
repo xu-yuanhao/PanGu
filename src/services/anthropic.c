@@ -136,9 +136,14 @@ int pg_anthropic_payload(yyjson_mut_doc *d, yyjson_mut_val *messages, pangu_core
     if (!t || !tools) return 0;
     yyjson_doc *schema = yyjson_read(t->schema_json.data,t->schema_json.len,0);
     yyjson_mut_val *tool = yyjson_mut_arr_add_obj(d,tools);
-    int ok = tool && schema && field(d,tool,"name",t->name) &&
+    yyjson_mut_val *params=yyjson_val_mut_copy(d,yyjson_doc_get_root(schema));
+    int strict=0;
+    int ok = tool && schema && pg_sample_schema(d,&params,t,
+        pg_chat_capability(entry,"supportsStrictTools",0),1,&strict) &&
+        (!strict || yyjson_mut_obj_add_bool(d,tool,"strict",true)) &&
+        field(d,tool,"name",t->name) &&
         field(d,tool,"description",t->description) &&
-        yyjson_mut_obj_add_val(d,tool,"input_schema",yyjson_val_mut_copy(d,yyjson_doc_get_root(schema)));
+        yyjson_mut_obj_add_val(d,tool,"input_schema",params);
     yyjson_doc_free(schema);
     if (!ok) return 0;
   }

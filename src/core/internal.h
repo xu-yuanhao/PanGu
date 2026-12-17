@@ -38,6 +38,11 @@ pangu_status pangu_core_move_prefix(pangu_core *, pangu_core *, size_t);
 void pangu_core_dispatch(pangu_core *, const pangu_event *);
 void pangu_core_state_destroy(pangu_core *);
 void pangu_core_state_init(pangu_core *);
+static inline pangu_tool_declaration pangu_declaration(const pangu_tool *t) {
+    return (pangu_tool_declaration){.name=t->name,.description=t->description,
+        .schema_json=t->schema_json,.has_constrained_sampling=t->has_constrained_sampling,
+        .constrained_sampling=t->constrained_sampling,.sampling=t->sampling};
+}
 pangu_status pangu_core_declare_tools(pangu_core *,pangu_core *,const pangu_tool *,size_t);
 uint64_t pangu_core_monotonic_ns(void);
 int64_t pangu_core_wallclock_ms(void);

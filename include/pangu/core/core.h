@@ -46,9 +46,24 @@ typedef struct {
     pangu_slice name, value;
     int removed; /* sections use explicit deletion, distinct from empty value */
 } pangu_system_section;
+/* Provider constraint, independent of the schema used for local validation.
+ * NONE preserves the legacy has_constrained_sampling / constrained_sampling
+ * fields (including explicit false). A non-NONE kind takes precedence.
+ * GRAMMAR requires at least one nonempty UTF-8 variant, either or both. Use
+ * NULL/0 for a missing variant; JSON Schema kinds carry no grammar. Slices
+ * are length-delimited, borrowed on input and copied into Core-owned state. */
+typedef enum {
+    PANGU_SAMPLING_NONE, PANGU_SAMPLING_JSON_SCHEMA_PREFER,
+    PANGU_SAMPLING_JSON_SCHEMA_REQUIRE, PANGU_SAMPLING_GRAMMAR
+} pangu_sampling_kind;
+typedef struct {
+    pangu_sampling_kind kind;
+    pangu_slice openai_lark, openai_regex;
+} pangu_sampling_config;
 typedef struct {
     pangu_slice name, description, schema_json;
     int has_constrained_sampling, constrained_sampling;
+    pangu_sampling_config sampling;
 } pangu_tool_declaration;
 enum {
     PANGU_MESSAGE_HAS_THINKING_LEVEL=1u,

@@ -22,13 +22,14 @@ static int identifier(yyjson_mut_doc *d, yyjson_mut_val *o, pangu_slice id, int 
   if (sep) {
     size_t n = (size_t)(sep - id.data);
     pangu_slice item = {sep+1,id.len-n-1};
-    if (replay && item.len >= 3 && !memcmp(item.data,"fc_",3) && !field(d,o,"id",item)) return 0;
+    if (((replay==1 && item.len>=3 && !memcmp(item.data,"fc_",3)) ||
+         (replay==2 && item.len>=4 && !memcmp(item.data,"ctc_",4))) && !field(d,o,"id",item)) return 0;
     id.len = n;
   }
   return id.len && field(d,o,"call_id",id);
 }
 static int assistant(yyjson_mut_doc *d, yyjson_mut_val *input, const pangu_content *b,
-                     int replay, size_t turn, size_t part) {
+                     int replay, size_t turn, size_t part,pangu_core *owner,int grammar) {
   if (b->kind == PANGU_THINKING) {
     if (!replay || !b->signature.len) return 1;
     yyjson_doc *doc = yyjson_read(b->signature.data,b->signature.len,0);
@@ -40,11 +41,13 @@ static int assistant(yyjson_mut_doc *d, yyjson_mut_val *input, const pangu_conte
   }
   yyjson_mut_val *o = yyjson_mut_arr_add_obj(d,input);
   if (!o) return 0;
-  if (b->kind == PANGU_TOOL_CALL)
-    return yyjson_mut_obj_add_str(d,o,"type","function_call") &&
-           identifier(d,o,b->id,replay) && field(d,o,"name",b->name) &&
-           field(d,o,"arguments",b->data) &&
-           (!b->tool_namespace.len || field(d,o,"namespace",b->tool_namespace));
+  if (b->kind == PANGU_TOOL_CALL) {
+    const pangu_tool *custom=pg_grammar_custom_tool(owner,grammar,b->name);
+    return yyjson_mut_obj_add_str(d,o,"type",custom ? "custom_tool_call" : "function_call") &&
+           identifier(d,o,b->id,replay ? (custom ? 2 : 1) : 0) && field(d,o,"name",b->name) &&
+           (custom ? pg_grammar_replay_input(d,o,custom,b->data) : field(d,o,"arguments",b->data)) &&
+           (!replay || !b->tool_namespace.len || field(d,o,"namespace",b->tool_namespace));
+  }
   if (b->kind != PANGU_TEXT) return 0;
   yyjson_mut_val *parts = yyjson_mut_obj_add_arr(d,o,"content");
   yyjson_mut_val *text = yyjson_mut_arr_add_obj(d,parts);
@@ -147,7 +150,8 @@ static int options(yyjson_mut_doc *d, yyjson_mut_val *root, pangu_core *owner, c
   if (!model) { yyjson_doc_free(doc); return 0; }
   yyjson_val *metadata=yyjson_doc_get_root(model);
   yyjson_val *compat=yyjson_obj_get(metadata,"compat");
-  *strict=!yyjson_is_false(yyjson_obj_get(compat,"supportsStrictMode"));
+  yyjson_val *cap=yyjson_obj_get(compat,"supportsStrictMode");
+  *strict=yyjson_is_bool(cap) ? yyjson_get_bool(cap) : codex || same(entry->model.api,SL("azure-openai-responses"));
   if (entry->reasoning) {
     static const char *levels[] = {"off","minimal","low","medium","high","xhigh","max"};
     unsigned level=(unsigned)pangu_core_active_thinking(owner);
@@ -190,14 +194,16 @@ static int options(yyjson_mut_doc *d, yyjson_mut_val *root, pangu_core *owner, c
   yyjson_doc_free(doc);
   return ok;
 }
-int pg_responses_replay(yyjson_mut_doc *d,yyjson_mut_val *input,const pangu_message *m,size_t turn) {
+int pg_responses_replay(stream_state *s,yyjson_mut_doc *d,yyjson_mut_val *input,const pangu_message *m,size_t turn) {
   for (size_t j=0;j<m->content_count;j++)
-    if (!assistant(d,input,&m->content[j],1,turn,j)) return 0;
+    if (!assistant(d,input,&m->content[j],1,turn,j,s->owner,s->grammar)) return 0;
   return 1;
 }
 int pg_responses_payload(yyjson_mut_doc *d, yyjson_mut_val *input, pangu_core *owner,
                          const pangu_core *request, const pg_model_entry *entry, int subscription) {
   yyjson_mut_val *root = yyjson_mut_doc_get_root(d);
+  int grammar=pg_chat_capability(entry,"supportsOpenAIGrammarTools",0);
+  if (grammar<0) return 0;
   int strict=0;
   int codex=same(entry->model.api,SL("openai-codex-responses"));
   if (codex && !instructions(d,root,request)) return 0;
@@ -212,14 +218,15 @@ int pg_responses_payload(yyjson_mut_doc *d, yyjson_mut_val *input, pangu_core *o
       int replay = same(m->provider,entry->model.provider) && same(m->api,entry->model.api) &&
                    same(m->model,entry->model.id);
       for (size_t j = 0; j < m->content_count; ++j)
-        if (!assistant(d,input,&m->content[j],replay,i,j)) return 0;
+        if (!assistant(d,input,&m->content[j],replay,i,j,owner,grammar)) return 0;
       continue;
     }
     yyjson_mut_val *o = yyjson_mut_arr_add_obj(d,input);
     if (!o) return 0;
     int tool = m->role == PANGU_TOOL_RESULT;
     if (tool) {
-      if (!yyjson_mut_obj_add_str(d,o,"type","function_call_output") ||
+      if (!yyjson_mut_obj_add_str(d,o,"type",pg_grammar_custom_tool(owner,grammar,m->tool_name) ?
+                                  "custom_tool_call_output" : "function_call_output") ||
           !identifier(d,o,m->tool_call_id,0)) return 0;
       if (m->content_count == 1 && m->content[0].kind == PANGU_TEXT) {
         if (!field(d,o,"output",m->content[0].data)) return 0;
@@ -241,14 +248,17 @@ int pg_responses_payload(yyjson_mut_doc *d, yyjson_mut_val *input, pangu_core *o
     if (!tools || !t) return 0;
     yyjson_mut_val *tool = yyjson_mut_arr_add_obj(d,tools);
     yyjson_doc *schema = yyjson_read(t->schema_json.data,t->schema_json.len,0);
-    int ok = tool && schema && yyjson_mut_obj_add_str(d,tool,"type","function") &&
-        field(d,tool,"name",t->name) && field(d,tool,"description",t->description) &&
-        (strict ? pg_chat_schema(d,tool,yyjson_val_mut_copy(d,yyjson_doc_get_root(schema)),
-                                 t->has_constrained_sampling && t->constrained_sampling) :
-                  yyjson_mut_obj_add_val(d,tool,"parameters",yyjson_val_mut_copy(d,yyjson_doc_get_root(schema))));
-    if (ok && codex && strict && !(t->has_constrained_sampling && t->constrained_sampling)) {
-      yyjson_mut_val *null_value=yyjson_mut_null(d);
-      ok=null_value && yyjson_mut_obj_put(tool,yyjson_mut_str(d,"strict"),null_value);
+    int ok=tool && schema && field(d,tool,"name",t->name) && field(d,tool,"description",t->description);
+    if (ok && grammar && t->sampling.kind==PANGU_SAMPLING_GRAMMAR) {
+      ok=yyjson_mut_obj_add_str(d,tool,"type","custom") && pg_grammar_format(d,tool,t,schema,0);
+    } else if (ok) {
+      yyjson_mut_val *params=yyjson_val_mut_copy(d,yyjson_doc_get_root(schema));
+      int enabled=0;
+      ok=pg_sample_schema(d,&params,t,strict,0,&enabled) &&
+         yyjson_mut_obj_add_str(d,tool,"type","function") &&
+         yyjson_mut_obj_add_val(d,tool,"parameters",params) &&
+         (!strict || (codex && !enabled ? yyjson_mut_obj_add_null(d,tool,"strict") :
+                                         yyjson_mut_obj_add_bool(d,tool,"strict",enabled)));
     }
     yyjson_doc_free(schema);
     if (!ok) return 0;
@@ -289,7 +299,7 @@ static pangu_status open_item(stream_state *s, size_t index, yyjson_val *item) {
   } else if (same(type,SL("message"))) {
     kind = PANGU_TEXT;
     event = PANGU_ASSISTANT_TEXT_START;
-  } else if (same(type,SL("function_call"))) {
+  } else if (same(type,SL("function_call")) || same(type,SL("custom_tool_call"))) {
     kind = PANGU_TOOL_CALL;
     event = PANGU_ASSISTANT_TOOL_START;
   } else return PANGU_MODEL_ERROR;
@@ -298,6 +308,10 @@ static pangu_status open_item(stream_state *s, size_t index, yyjson_val *item) {
   if (kind == PANGU_TOOL_CALL) {
     pangu_slice call = get(item,"call_id"), name = get(item,"name"), id = get(item,"id");
     if (!call.len || !name.len) return PANGU_MODEL_ERROR;
+    if (same(type,SL("custom_tool_call"))) {
+      pangu_status st=pg_grammar_custom_start(s,b,get(item,"input"),name);
+      if (st) return st;
+    }
     if (!add(&b->id,call) || !add(&b->name,name) ||
         (id.len && (!add(&b->id,SL("|")) || !add(&b->id,id)))) return PANGU_NOMEM;
   }
@@ -308,11 +322,17 @@ static pangu_status close_item(stream_state *s, size_t i, yyjson_val *item) {
   pangu_slice type = get(item,"type");
   pangu_assistant_kind event;
   if (b->value.kind == PANGU_TOOL_CALL) {
-    if (!same(type,SL("function_call"))) return PANGU_MODEL_ERROR;
-    pangu_slice args = get(item,"arguments");
-    if (args.len) {
-      b->data.len = 0;
-      if (!add(&b->data,args)) return PANGU_NOMEM;
+    if (b->custom) {
+      if (!same(type,SL("custom_tool_call"))) return PANGU_MODEL_ERROR;
+      pangu_status st=pg_grammar_custom_delta(s,i,get(item,"input"),1);
+      if (st) return st;
+    } else {
+      if (!same(type,SL("function_call"))) return PANGU_MODEL_ERROR;
+      pangu_slice args = get(item,"arguments");
+      if (args.len) {
+        b->data.len = 0;
+        if (!add(&b->data,args)) return PANGU_NOMEM;
+      }
     }
     yyjson_doc *d = yyjson_read(b->data.data,b->data.len,0);
     int valid = d && yyjson_is_obj(yyjson_doc_get_root(d));
@@ -430,12 +450,16 @@ pangu_status pg_responses_chunk(stream_state *s, yyjson_val *r) {
     if (b->value.kind != PANGU_THINKING) return PANGU_MODEL_ERROR;
     if (same(type,SL("response.reasoning_summary_part.done"))) delta = SL("\n\n");
     event = PANGU_ASSISTANT_THINKING_DELTA;
+  } else if (same(type,SL("response.custom_tool_call_input.delta"))) {
+    return pg_grammar_custom_delta(s,i,delta,0);
+  } else if (same(type,SL("response.custom_tool_call_input.done"))) {
+    return pg_grammar_custom_delta(s,i,get(r,"input"),1);
   } else if (same(type,SL("response.function_call_arguments.done"))) {
-    if (b->value.kind != PANGU_TOOL_CALL) return PANGU_MODEL_ERROR;
+    if (b->custom || b->value.kind != PANGU_TOOL_CALL) return PANGU_MODEL_ERROR;
     b->data.len = 0;
     return add(&b->data,get(r,"arguments")) ? PANGU_OK : PANGU_NOMEM;
   } else if (same(type,SL("response.function_call_arguments.delta"))) {
-    if (b->value.kind != PANGU_TOOL_CALL) return PANGU_MODEL_ERROR;
+    if (b->custom || b->value.kind != PANGU_TOOL_CALL) return PANGU_MODEL_ERROR;
     event = PANGU_ASSISTANT_TOOL_DELTA;
   } else return PANGU_OK;
   if (!delta.data) return PANGU_MODEL_ERROR;

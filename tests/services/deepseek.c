@@ -23,6 +23,9 @@
 typedef struct {
   int keys, payloads, responses, chunks, text, thinking, tool, executed, cancel,
       deny, polls, replace, empty, prepares;
+  char fragments[256];
+  size_t fragment_len;
+  int custom_chat;
   const pangu_tool *replacement;
 } fixture;
 static int contains(pangu_slice value,const char *part) {
@@ -102,6 +105,16 @@ static void event(void *ctx, pangu_core *c, const pangu_event *e) {
       f->thinking++;
       break;
     case PANGU_ASSISTANT_TOOL_DELTA:
+      if (f->custom_chat) {
+        pangu_slice delta=e->assistant_event->delta;
+        CHECK(delta.len<=sizeof(f->fragments)-f->fragment_len);
+        memcpy(f->fragments+f->fragment_len,delta.data,delta.len);
+        f->fragment_len+=delta.len;
+        const pangu_content *part=&e->message->content[e->assistant_event->content_index];
+        yyjson_doc *snapshot=yyjson_read(part->data.data,part->data.len,0);
+        CHECK(snapshot && yyjson_is_str(yyjson_obj_get(yyjson_doc_get_root(snapshot),"payload")));
+        yyjson_doc_free(snapshot);
+      }
       f->tool++;
       break;
     default:
@@ -367,6 +380,20 @@ static void protocol_run(const char *json, fixture *f, pangu_tool *tool, const c
   }
   int responses = !strncmp(mode,"responses",9);
   if (responses) {
+    if (strstr(mode,"grammar")) {
+      tool->sampling.kind=PANGU_SAMPLING_GRAMMAR;
+      tool->sampling.openai_regex=SL("[a-z]+");
+      if (!strstr(mode,"regex")) tool->sampling.openai_lark=SL("start: /[a-z]+/");
+    }
+    if (!strcmp(mode,"responses-grammar-chat")) {
+      f->custom_chat=1;
+      tool->schema_json=SL("{\"type\":\"object\",\"properties\":{\"payload\":{\"type\":\"string\"}},\"required\":[\"payload\"]}");
+    }
+    if (strstr(mode,"prefer")) {
+      tool->sampling.kind=PANGU_SAMPLING_JSON_SCHEMA_PREFER;
+      tool->schema_json=SL("{\"type\":\"object\",\"additionalProperties\":true}");
+    }
+    if (strstr(mode,"require")) tool->sampling.kind=PANGU_SAMPLING_JSON_SCHEMA_REQUIRE;
     loop.model_config.provider = SL("openai");
     loop.request_options_json = SL("{\"maxTokens\":12,\"reasoningSummary\":\"auto\"}");
   }
@@ -532,9 +559,18 @@ static void protocol_run(const char *json, fixture *f, pangu_tool *tool, const c
   } else if (!strcmp(mode,"azure-missing")) {
     CHECK(status==PANGU_MODEL_ERROR && last && last->stop_reason==PANGU_ERROR);
     CHECK(last->error.len==strlen("Azure OpenAI base URL is required"));
-  } else if (!strcmp(mode,"responses") || !strcmp(mode,"azure") || !strcmp(mode,"azure-compat")) {
+  } else if (f->custom_chat) {
+    CHECK(status==PANGU_OK && f->executed==1 && f->tool==3);
+    yyjson_doc *args=yyjson_read(f->fragments,f->fragment_len,0);
+    CHECK(args && yyjson_equals_str(yyjson_obj_get(yyjson_doc_get_root(args),"payload"),"a\"b\n文"));
+    yyjson_doc_free(args);
+  } else if (!strcmp(mode,"responses-require-disabled") || !strcmp(mode,"responses-grammar-conflict")) {
+    CHECK(status!=PANGU_OK && !f->executed);
+  } else if (!strcmp(mode,"responses") || (responses && (strstr(mode,"grammar") ||
+             strstr(mode,"prefer") || strstr(mode,"require"))) || !strcmp(mode,"azure") || !strcmp(mode,"azure-compat")) {
     if (!strcmp(mode,"azure")) CHECK(last && last->model.len==5 && !memcmp(last->model.data,"gpt-5",5));
-    CHECK(status == PANGU_OK && f->executed == 2 && f->tool == 2 && f->thinking == 1);
+    CHECK(status == PANGU_OK && f->executed == 2 && f->thinking == 1);
+    CHECK(f->tool==(strstr(mode,"grammar") && !strstr(mode,"disabled") ? 4 : 2));
     CHECK(last && last->stop_reason == PANGU_STOP && last->content_count == 1);
     CHECK(last->usage.input == 7 && last->usage.cache_write == 2 && last->usage.cache_read == 1);
     CHECK(last->usage.has_reasoning && last->usage.reasoning == 2 && last->usage.total == 14);

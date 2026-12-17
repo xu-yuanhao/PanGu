@@ -170,12 +170,29 @@ int pg_gemini_payload(yyjson_mut_doc *d, yyjson_mut_val *messages, pangu_core *o
     yyjson_mut_val *tools = yyjson_mut_obj_add_arr(d,root,"tools");
     yyjson_mut_val *group = yyjson_mut_arr_add_obj(d,tools);
     yyjson_mut_val *items = yyjson_mut_obj_add_arr(d,group,"functionDeclarations");
+    int validated=0;
     if (!items) return 0;
     for (size_t i=0; i<n; ++i) {
       const pangu_tool *t = pangu_core_active_tool_at(owner,i);
       yyjson_mut_val *fn = yyjson_mut_arr_add_obj(d,items);
       if (!t || !fn || !field(d,fn,"name",t->name) || !field(d,fn,"description",t->description) ||
           !object(d,fn,"parametersJsonSchema",t->schema_json)) return 0;
+      yyjson_mut_val *params=yyjson_mut_obj_remove_key(fn,"parametersJsonSchema");
+      int strict=0;
+      if (!pg_sample_schema(d,&params,t,modern,0,&strict) ||
+          !yyjson_mut_obj_add_val(d,fn,"parametersJsonSchema",params)) return 0;
+      validated|=strict;
+    }
+    if (validated) {
+      pangu_slice raw=pangu_core_active_options(owner);
+      yyjson_doc *opts=raw.len ? yyjson_read(raw.data,raw.len,0) : NULL;
+      if (raw.len && !opts) return 0;
+      yyjson_val *choice=yyjson_obj_get(yyjson_doc_get_root(opts),"toolChoice");
+      const char *mode=yyjson_equals_str(choice,"none") ? "NONE" :
+                       yyjson_equals_str(choice,"any") ? "ANY" : "VALIDATED";
+      yyjson_doc_free(opts);
+      yyjson_mut_val *config=yyjson_mut_obj_add_obj(d,root,"toolConfig");
+      if (!config || !yyjson_mut_obj_add_str(d,yyjson_mut_obj_add_obj(d,config,"functionCallingConfig"),"mode",mode)) return 0;
     }
   }
   int discrete = modern || !strcmp(id,"gemini-flash-latest") ||

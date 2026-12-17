@@ -459,11 +459,11 @@ static int tools(doc *d,val *root,pangu_core *owner,yyjson_val *o,yyjson_val *me
     val *schema=yyjson_mut_obj_add_obj(d,spec,"inputSchema");
     if (!schema || !field(d,spec,"name",t->name) || !field(d,spec,"description",t->description) ||
         !document(d,schema,"json",t->schema_json)) return 0;
-    if (supports && t->has_constrained_sampling && t->constrained_sampling) {
-      val *v=yyjson_mut_obj_remove_key(schema,"json");
-      if (!pg_chat_schema(d,spec,v,1) ||
-          !yyjson_mut_obj_add_val(d,schema,"json",yyjson_mut_obj_remove_key(spec,"parameters"))) return 0;
-    }
+    val *v=yyjson_mut_obj_remove_key(schema,"json");
+    int strict=0;
+    if (!pg_sample_schema(d,&v,t,supports,0,&strict) ||
+        !yyjson_mut_obj_add_val(d,schema,"json",v) ||
+        (strict && !yyjson_mut_obj_add_bool(d,spec,"strict",true))) return 0;
   }
   if (yyjson_equals_str(choice,"any") || yyjson_equals_str(choice,"auto"))
     return yyjson_mut_obj_add_obj(d,yyjson_mut_obj_add_obj(d,cfg,"toolChoice"),

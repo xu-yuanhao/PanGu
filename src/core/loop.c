@@ -1,11 +1,21 @@
 /* Native adapter of Pi agent-loop.ts (d5b3de22), MIT; see Pi-LICENSE. */
 #include <pangu/core/loop.h>
 #include "internal.h"
+#include "sampling.h"
 #include <string.h>
 #include <stddef.h>
 typedef union snapshot_block snapshot_block;
 union snapshot_block {
+#if defined(_MSC_VER) && !defined(__clang__)
+    /* MSVC's C headers omit max_align_t. Match the CRT malloc alignment. */
+#if defined(_WIN64)
+    __declspec(align(16)) unsigned char alignment;
+#else
+    __declspec(align(8)) unsigned char alignment;
+#endif
+#else
     max_align_t alignment;
+#endif
     struct { size_t capacity; } allocation;
 };
 typedef struct {
@@ -43,7 +53,7 @@ typedef struct {
     const pangu_core *turn_results;
     const pangu_loop_config *config;
     const pangu_content *call;
-    int started, final, preserve, silent, skip_thinking;
+    int started, final, preserve, silent;
     int has_duration;
     uint64_t duration_ms;
     int64_t result_timestamp;
@@ -89,7 +99,7 @@ static pangu_status receive(void *ctx, const pangu_message *m, int final) {
     if (!m || r->final || (r->call ? m->role != PANGU_TOOL_RESULT : m->role != PANGU_ASSISTANT))
         return r->failure = PANGU_INVALID;
     pangu_message copy = *m;
-    if (!r->call && final && !r->skip_thinking) {
+    if (!r->call && final) {
         copy.thinking_level=r->config->thinking_level;
         copy.presence|=PANGU_MESSAGE_HAS_THINKING_LEVEL;
     }
@@ -708,13 +718,14 @@ static pangu_status receive_update(void *ctx,const pangu_request_update *update)
         }
         for (size_t i=0;i<update->tool_count;++i) {
             const pangu_tool *tool=&update->tools[i];
-            pangu_tool_declaration declaration={.name=tool->name,.description=tool->description,.schema_json=tool->schema_json};
+            pangu_tool_declaration declaration=pangu_declaration(tool);
             pangu_message m={.role=PANGU_SYSTEM,.tools_added=&declaration,.tools_added_count=1};
             pangu_status s=pangu_core_append_internal(&u->declarations,&m);
             if (s!=PANGU_OK) return u->failure=s;
             const pangu_tool_declaration *saved=u->declarations.messages[i]->tools_added;
             u->tools[i]=*tool; u->tools[i].name=saved->name;
             u->tools[i].description=saved->description; u->tools[i].schema_json=saved->schema_json;
+            u->tools[i].sampling=saved->sampling;
         }
     }
     if (update->fields&PANGU_UPDATE_MESSAGES) for (size_t i=0;i<update->messages->count;++i) {
@@ -855,6 +866,7 @@ static pangu_status run(pangu_core *c, const pangu_message *prompts, size_t coun
     if ((!cfg->model && !cfg->request && !cfg->request_events) || ((cfg->transform_context || cfg->convert_to_model) && !cfg->request && !cfg->request_events) || (count && !prompts) || (cfg->tool_count && !cfg->tools)) return PANGU_INVALID;
     if (c->running) return PANGU_BUSY;
     for (size_t i=0;i<cfg->tool_count;++i) {
+        if (!pangu_sampling_valid(cfg->tools[i].sampling)) return PANGU_INVALID;
         const pangu_tool *t=&cfg->tools[i];
         if ((t->name.len && !t->name.data) || (t->description.len && !t->description.data) ||
             (t->schema_json.len && !t->schema_json.data)) return PANGU_INVALID;
@@ -941,8 +953,7 @@ static pangu_status run(pangu_core *c, const pangu_message *prompts, size_t coun
                 }
                 if (!m.error.len) m.error=str(aborted?"Operation aborted":"Model stream failed");
                 r.final=0;
-                r.skip_thinking=1;
-                status=receive(&r,&m,1);r.skip_thinking=0;
+                status=receive(&r,&m,1);
                 if (status!=PANGU_OK) goto done;
             }
         }

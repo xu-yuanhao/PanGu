@@ -2,6 +2,7 @@
 #include <pangu/services/faux.h>
 #include <pangu/core/proxy.h>
 #include "chat-internal.h"
+#include "../core/sampling.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -141,6 +142,21 @@ static const pg_model_entry *find(void *ctx,pangu_slice provider,pangu_slice id)
 }
 
 static int put(buffer *b,pangu_slice s) { return pg_chat_append(b,s.data,s.len); }
+static int sampling_field(buffer *b, const pangu_tool_declaration *t) {
+  if (t->sampling.kind == PANGU_SAMPLING_NONE)
+    return !t->has_constrained_sampling || put(b, t->constrained_sampling ?
+        S(",\"constrainedSampling\":true") : S(",\"constrainedSampling\":false"));
+  yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+  if (!doc) return 0;
+  yyjson_mut_val *root = pangu_sampling_json(doc, t->sampling);
+  if (root) yyjson_mut_doc_set_root(doc, root);
+  size_t len = 0;
+  char *json = root ? yyjson_mut_write(doc, 0, &len) : NULL;
+  int ok = json && put(b, S(",\"constrainedSampling\":")) &&
+           put(b, (pangu_slice){json,len});
+  free(json); yyjson_mut_doc_free(doc);
+  return ok;
+}
 static int blocks(buffer *b,const pangu_message *m) {
   for (size_t i=0;i<m->content_count;i++) {
     const pangu_content *v=&m->content[i];
@@ -187,8 +203,7 @@ static int prompt_text(buffer *b,const pangu_core *input) {
       if ((b->len>start && !put(b,S("\n"))) || !put(b,S("tool+:{\"name\":")) ||
           !json_field(b,t->name) || !put(b,S(",\"description\":")) || !json_field(b,t->description) ||
           !put(b,S(",\"parameters\":")) || !put(b,t->schema_json) ||
-          (t->has_constrained_sampling && !put(b,t->constrained_sampling ?
-            S(",\"constrainedSampling\":true") : S(",\"constrainedSampling\":false"))) ||
+          !sampling_field(b,t) ||
           !put(b,S("}"))) return 0;
     }
   }

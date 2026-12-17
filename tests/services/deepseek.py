@@ -142,6 +142,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         assert payload['reasoning'] == dict(effort='high', summary='auto')
         assert payload['include'] == ['reasoning.encrypted_content']
         assert payload['tools'][0]['name'] == 'echo'
+        spec=payload['tools'][0]
+        grammar='grammar' in self.path and 'disabled' not in self.path
+        if grammar:
+            syntax='regex' if 'regex' in self.path else 'lark'
+            assert spec['type']=='custom' and 'parameters' not in spec
+            assert spec['format']==dict(type='grammar',syntax=syntax,
+                definition='[a-z]+' if syntax=='regex' else 'start: /[a-z]+/')
+        elif 'responses-grammar-disabled' in self.path:
+            assert spec['type']=='function' and 'format' not in spec
+        elif 'responses-prefer' in self.path:
+            assert not spec['strict'] and spec['parameters']['additionalProperties'] is True
+        elif 'responses-require' in self.path:
+            assert spec['strict'] and spec['parameters']['additionalProperties'] is False
         assert payload['input'][0]['content'][1]['image_url'] == 'data:image/png;base64,AQID'
         events = []
         def emit(name, **kw):
@@ -157,10 +170,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif len(payload['input']) > 1:
             items = payload['input'][1:]
             assert items[0]['encrypted_content'] == 'opaque'
-            calls = [(item['id'],item['call_id'],json.loads(item['arguments'])['value'])
-                     for item in items if item['type']=='function_call']
-            assert calls == [('fc_a','a','ping'),('fc_b','b','ping')]
-            outputs = [(item['call_id'],item['output']) for item in items if item['type']=='function_call_output']
+            if grammar:
+                calls=[(t['id'],t['call_id'],t['input']) for t in items if t['type']=='custom_tool_call']
+                assert calls==[('ctc_a','a','ping'),('ctc_b','b','ping')]
+                outputs=[(t['call_id'],t['output']) for t in items if t['type']=='custom_tool_call_output']
+            else:
+                calls = [(item['id'],item['call_id'],json.loads(item['arguments'])['value'])
+                         for item in items if item['type']=='function_call']
+                assert calls == [('fc_a','a','ping'),('fc_b','b','ping')]
+                outputs = [(item['call_id'],item['output']) for item in items if item['type']=='function_call_output']
             assert outputs == [('a','pong'),('b','pong')]
             item = dict(type='message',id='msg_1',phase='final_answer')
             emit('output_item.added',output_index=0,item=item)
@@ -172,12 +190,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             emit('reasoning_summary_text.delta',output_index=0,delta='work')
             emit('output_item.done',output_index=0,item=reasoning)
             result['output'] = [dict(reasoning,encrypted_content='opaque')]
-            calls = [dict(type='function_call',call_id=k,id='fc_'+k,name='echo') for k in 'ab']
-            for i, call in enumerate(calls,1):
-                emit('output_item.added',output_index=i,item=call)
-            for i in (2,1):
-                emit('function_call_arguments.delta',output_index=i,delta='{"incomplete":')
-                emit('output_item.done',output_index=i,item=dict(calls[i-1],arguments='{"value":"ping"}'))
+            if grammar:
+                calls=[dict(type='custom_tool_call',call_id=k,id='ctc_'+k,name='echo',input='p') for k in 'ab']
+                for i, call in enumerate(calls,1):
+                    emit('output_item.added',output_index=i,item=call)
+                for i in (2,1):
+                    emit('custom_tool_call_input.delta',output_index=i,delta='in')
+                    final='wrong' if 'conflict' in self.path else 'ping'
+                    if i==1:
+                        emit('custom_tool_call_input.done',output_index=i,input=final)
+                    emit('output_item.done',output_index=i,item=dict(calls[i-1],input=final))
+            else:
+                calls = [dict(type='function_call',call_id=k,id='fc_'+k,name='echo') for k in 'ab']
+                for i, call in enumerate(calls,1):
+                    emit('output_item.added',output_index=i,item=call)
+                for i in (2,1):
+                    emit('function_call_arguments.delta',output_index=i,delta='{"incomplete":')
+                    emit('output_item.done',output_index=i,item=dict(calls[i-1],arguments='{"value":"ping"}'))
         if codex:
             result.update(end_turn=len(payload['input'])>1,service_tier='default')
         emit('done' if codex and status=='completed' else status, response=dict(result,status=status))
@@ -328,6 +357,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.path=self.path.removeprefix("http://fixture.invalid")
         family=self.path.split('/')[1]
         if family=='matrix': return self.matrix(payload)
+        if family=='responses-grammar-chat':
+            spec=payload['tools'][0]
+            assert spec['type']=='custom'
+            assert spec['custom']['format']==dict(type='grammar',grammar=dict(syntax='lark',definition='start: /[a-z]+/'))
+            msgs=payload['messages']
+            if msgs[-1]['role']=='tool':
+                assert msgs[-1]['content']=='pong' and msgs[-1]['tool_call_id']=='t'
+                assert msgs[-2]['tool_calls']==[dict(type='custom',id='t',custom=dict(name='echo',input='a"b\n文'))]
+                parts=[dict(delta=dict(content='done'),finish_reason='stop')]
+            else:
+                start=dict(index=0,id='t',type='custom',custom=dict(name='echo',input='a"'))
+                end=dict(index=0,custom=dict(input='b\n文'))
+                parts=[dict(delta=dict(tool_calls=[start])),dict(delta=dict(tool_calls=[end]),finish_reason='tool_calls')]
+            self.send_response(200)
+            self.send_header('Content-Type','text/event-stream')
+            self.end_headers()
+            for part in parts:
+                self.wfile.write(('data: '+json.dumps(dict(choices=[part]))+'\n\n').encode())
+            self.wfile.write(b'data: [DONE]\n\n')
+            return
         if family in ('anthropic','responses','gemini'):
             attempts=self.server.replays.setdefault(family,[])
             attempts.append(raw)
@@ -726,9 +775,14 @@ try:
                        check=True,timeout=8)
     assert server.proxied==2
     assert server.codex=={'codex':3,'codex-none':2,'codex-quota':1,'codex-delay':1,'codex-timeout':1,'codex-length':1,'codex-cancel':1}
-    for mode in ('responses','responses-length','responses-filtered'):
+    for mode in ('responses','responses-length','responses-filtered','responses-grammar',
+                 'responses-grammar-chat','responses-grammar-regex','responses-grammar-disabled','responses-grammar-conflict',
+                 'responses-prefer','responses-require','responses-require-disabled'):
         model = dict(id='test',reasoning=True,input=['text','image'])
-        provider = dict(baseUrl=base+mode+'/v1',api='openai-responses',models=[model],apiKey='fixture')
+        model['compat']=dict(supportsOpenAIGrammarTools='disabled' not in mode,
+                             supportsStrictMode=mode!='responses-require-disabled')
+        api='openai-completions' if mode=='responses-grammar-chat' else 'openai-responses'
+        provider = dict(baseUrl=base+mode+'/v1',api=api,models=[model],apiKey='fixture')
         subprocess.run([sys.argv[1],json.dumps(dict(providers=dict(openai=provider))),mode],
                        check=True,timeout=10)
     azure_env = {k:v for k,v in os.environ.items() if not k.startswith('AZURE_OPENAI_')}

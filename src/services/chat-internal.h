@@ -10,7 +10,8 @@ typedef struct {
   pangu_content value;
   buffer data, id, name, signature, tool_namespace, opaque;
   size_t tool_index;
-  int closed;
+  int closed, custom, input_done;
+  size_t sent;
 } block;
 typedef struct {
   pangu_core *owner;
@@ -29,7 +30,7 @@ typedef struct {
   yyjson_val *bedrock_env;
   buffer response_id, response_model, raw_stop_reason;
   double *multiplier;
-  int codex, bedrock, bedrock_bad;
+  int codex, bedrock, bedrock_bad, grammar;
   struct pangu_proxy *pi;
   yyjson_val *pi_event; /* borrowed during synchronous proxy feed */
   int finished, done, after_cr, anthropic, mistral, gemini, responses, started;
@@ -55,7 +56,13 @@ pangu_status pg_chat_emit(stream_state *, pangu_assistant_kind, size_t, pangu_sl
 pangu_status pg_azure_endpoint(buffer *, pangu_slice, pangu_slice, int, pangu_slice *);
 int pg_azure_fields(yyjson_mut_doc *, yyjson_mut_val *, pangu_core *, const pg_model_entry *, int);
 int pg_chat_image(yyjson_mut_doc *, yyjson_mut_val *, const pangu_content *, int);
-int pg_chat_schema(yyjson_mut_doc *, yyjson_mut_val *, yyjson_mut_val *, int);
+const pangu_tool *pg_grammar_custom_tool(pangu_core *,int,pangu_slice);
+int pg_grammar_replay_input(yyjson_mut_doc *,yyjson_mut_val *,const pangu_tool *,pangu_slice);
+int pg_grammar_format(yyjson_mut_doc *,yyjson_mut_val *,const pangu_tool *,yyjson_doc *,int);
+pangu_status pg_grammar_custom_start(stream_state *,block *,pangu_slice,pangu_slice);
+pangu_status pg_grammar_custom_delta(stream_state *,size_t,pangu_slice,int);
+int pg_chat_capability(const pg_model_entry *,const char *,int);
+int pg_sample_schema(yyjson_mut_doc *,yyjson_mut_val **,const pangu_tool *,int,int,int *);
 int pg_mistral_payload(yyjson_mut_doc *, yyjson_mut_val *, pangu_core *,
                        const pangu_core *, const pg_model_entry *);
 int pg_mistral_fallback_id(char [10], size_t);
@@ -98,7 +105,7 @@ void pg_ws_destroy(pg_ws_pool *);
 pg_status pg_ws_close(void *,pangu_slice);
 pangu_status pg_codex_ws(stream_state *,const pg_provider_headers *,const char *,
                          const struct curl_slist *,const char *,size_t,int *);
-int pg_responses_replay(yyjson_mut_doc *,yyjson_mut_val *,const pangu_message *,size_t);
+int pg_responses_replay(stream_state *,yyjson_mut_doc *,yyjson_mut_val *,const pangu_message *,size_t);
 pangu_status pg_proxy_url(const char *,yyjson_val *,buffer *);
 int pg_header_auth(const pg_provider_headers *,pangu_slice);
 pangu_status pg_chat_identity(struct curl_slist **,const pg_provider_headers *,yyjson_val *,

@@ -281,7 +281,7 @@ static void remember(connection *c,stream_state *s,yyjson_doc *body,char **param
   yyjson_mut_doc *d=yyjson_mut_doc_new(NULL);
   if (!d) return;
   yyjson_mut_val *input=yyjson_val_mut_copy(d,yyjson_obj_get(yyjson_doc_get_root(body),"input"));
-  if (!input || !pg_responses_replay(d,input,&s->message,pangu_core_message_count(s->owner)) ||
+  if (!input || !pg_responses_replay(s,d,input,&s->message,pangu_core_message_count(s->owner)) ||
       !(c->response=dupstr(s->response_id.data))) { yyjson_mut_doc_free(d); return; }
   yyjson_mut_doc_set_root(d,input);
   c->baseline=d;

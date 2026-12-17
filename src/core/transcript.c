@@ -186,8 +186,13 @@ static pangu_status declaration_equal(pangu_allocator *a,const pangu_tool_declar
     const pangu_tool_declaration *right,int *same) {
     *same=0;
     if (!equal(left->name,right->name) || !equal(left->description,right->description) ||
-        left->has_constrained_sampling!=right->has_constrained_sampling ||
-        (left->has_constrained_sampling && left->constrained_sampling!=right->constrained_sampling)) return PANGU_OK;
+        left->sampling.kind!=right->sampling.kind) return PANGU_OK;
+    if (left->sampling.kind==PANGU_SAMPLING_NONE) {
+        if (!!left->has_constrained_sampling!=!!right->has_constrained_sampling ||
+            (left->has_constrained_sampling && !!left->constrained_sampling!=!!right->constrained_sampling))
+            return PANGU_OK;
+    } else if (!equal(left->sampling.openai_lark,right->sampling.openai_lark) ||
+               !equal(left->sampling.openai_regex,right->sampling.openai_regex)) return PANGU_OK;
     return schema_equal(a,left->schema_json,right->schema_json,same);
 }
 pangu_status pangu_core_declare_tools(pangu_core *c,pangu_core *pending,const pangu_tool *tools,size_t count) {
@@ -220,7 +225,7 @@ pangu_status pangu_core_declare_tools(pangu_core *c,pangu_core *pending,const pa
     if ((count && !added) || (old_count && !removed)) { status=PANGU_NOMEM; goto done; }
     size_t added_count=0,removed_count=0;
     for (size_t i=0;i<count;++i) {
-        pangu_tool_declaration declaration={.name=tools[i].name,.description=tools[i].description,.schema_json=tools[i].schema_json,.has_constrained_sampling=tools[i].has_constrained_sampling,.constrained_sampling=tools[i].constrained_sampling};
+        pangu_tool_declaration declaration=pangu_declaration(&tools[i]);
         const pangu_tool_declaration *old=NULL;
         for (size_t j=0;j<old_count;++j) if (equal(head->tools_added[j].name,declaration.name)) old=&head->tools_added[j];
         int same=0;
@@ -233,7 +238,7 @@ pangu_status pangu_core_declare_tools(pangu_core *c,pangu_core *pending,const pa
         for (size_t j=0;j<count;++j) if (equal(tools[j].name,old->name)) current=&tools[j];
         int same=0;
         if (current) {
-            pangu_tool_declaration declaration={.name=current->name,.description=current->description,.schema_json=current->schema_json,.has_constrained_sampling=current->has_constrained_sampling,.constrained_sampling=current->constrained_sampling};
+            pangu_tool_declaration declaration=pangu_declaration(current);
             status=declaration_equal(&a,old,&declaration,&same); if (status!=PANGU_OK) goto done;
         }
         if (!same) removed[removed_count++]=old->name;

@@ -1,3 +1,4 @@
+#include <pangu/services/dynamic.h>
 #include <pangu/services/extensions.h>
 #include <pangu/services/tools.h>
 #include <pangu/services/virtual.h>
@@ -116,9 +117,9 @@ static void manifest(const char *dir, const pg_extensions_service *api, const ch
   FILE *f = fopen(path,"wb");
   CHECK(f);
   fprintf(f,"{\"name\":\"example.workflow\",\"version\":\"2\",\"entry\":\"module.bin\","
-            "\"platform\":\"%.*s\",\"arch\":\"%.*s\",\"abi\":4%s}",
+            "\"platform\":\"%.*s\",\"arch\":\"%.*s\",\"abi\":%u%s}",
           (int)api->platform.size,api->platform.data,(int)api->architecture.size,
-          api->architecture.data,config);
+          api->architecture.data,PG_DYNAMIC_ABI,config);
   CHECK(!fclose(f));
 }
 int main(int argc, char **argv) {

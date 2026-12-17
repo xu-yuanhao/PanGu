@@ -1,6 +1,7 @@
 /* Pi proxy.ts buildProxyRequestOptions and public message wire representation. */
 #include <pangu/core/proxy_request.h>
 #include "internal.h"
+#include "sampling.h"
 #include "yyjson.h"
 #include <string.h>
 typedef struct { pangu_allocator memory; yyjson_alc alc; yyjson_mut_doc *doc; pangu_status status; } writer;
@@ -127,7 +128,9 @@ static yyjson_mut_val *message(writer *w,const pangu_message *m) {
                 const pangu_tool_declaration *t=&m->tools_added[i]; yyjson_mut_val *tool=object(w);
                 string(w,tool,"name",t->name); string(w,tool,"description",t->description);
                 put(w,tool,"parameters",json(w,t->schema_json));
-                if (t->has_constrained_sampling) put(w,tool,"constrainedSampling",yyjson_mut_bool(w->doc,t->constrained_sampling!=0));
+                if (t->sampling.kind!=PANGU_SAMPLING_NONE)
+                    put(w,tool,"constrainedSampling",pangu_sampling_json(w->doc,t->sampling));
+                else if (t->has_constrained_sampling) put(w,tool,"constrainedSampling",yyjson_mut_bool(w->doc,t->constrained_sampling!=0));
                 item(w,tools,tool);
             }
             put(w,v,"toolsAdded",tools);
