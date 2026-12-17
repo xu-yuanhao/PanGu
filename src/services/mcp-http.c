@@ -123,9 +123,11 @@ static void accept_message(transfer *t, yyjson_val *v) {
   if (!yyjson_is_str(rpc) || strcmp(yyjson_get_str(rpc), "2.0"))
     return;
   if (yyjson_is_str(yyjson_obj_get(v, "method"))) {
+    if (!id && !pg_mcp_notification(&t->owner->base, v, now()))
+      t->failed = t->oom = 1;
     if (!yyjson_is_str(id) && !yyjson_is_num(id))
       return;
-    yyjson_mut_doc *d = pg_mcp_client_server_response(v);
+    yyjson_mut_doc *d = pg_mcp_client_server_response(&t->owner->base, v);
     size_t n = 0;
     char *body = d ? yyjson_mut_write(d, 0, &n) : NULL;
     yyjson_mut_doc_free(d);
@@ -649,6 +651,8 @@ static pangu_status exchange(http_client *c, const char *method,
       st = PANGU_CANCELLED;
       break;
     }
+    if (id && c->base.progress_id == id && c->base.progress_ms > begin)
+      begin = c->base.progress_ms;
     if (now() - begin >= budget) {
       c->base.last_error = "MCP request timed out";
       st = PANGU_TOOL_ERROR;
@@ -749,7 +753,7 @@ static pangu_status exchange(http_client *c, const char *method,
   drop(t);
   return st;
 }
-static char *encode(const char *method, yyjson_val *params, uint64_t id,
+static char *encode(client *base, const char *method, yyjson_val *params, uint64_t id,
                     size_t *n) {
   yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
   if (!d)
@@ -761,7 +765,8 @@ static char *encode(const char *method, yyjson_val *params, uint64_t id,
     ok = ok && yyjson_mut_obj_add_uint(d, r, "id", id);
   if (params) {
     yyjson_mut_val *p = yyjson_val_mut_copy(d, params);
-    ok = ok && p && yyjson_mut_obj_add_val(d, r, "params", p);
+    ok = ok && p && pg_mcp_progress_start(base, method, id, d, p) &&
+         yyjson_mut_obj_add_val(d, r, "params", p);
   }
   yyjson_mut_doc_set_root(d, r);
   char *s = ok ? yyjson_mut_write(d, 0, n) : NULL;
@@ -772,7 +777,7 @@ static pangu_status send_message(client *base, const char *method,
                                  yyjson_val *params, uint64_t id) {
   http_client *c = (http_client *)base;
   size_t n;
-  char *body = encode(method, params, id, &n);
+  char *body = encode(base, method, params, id, &n);
   if (!body)
     return PANGU_NOMEM;
   yyjson_doc *r = NULL;
@@ -799,9 +804,10 @@ static pangu_status request(client *base, const char *method,
   base->last_error = "MCP HTTP transport failed";
   uint64_t id = ++c->next_id;
   size_t n;
-  char *body = encode(method, params, id, &n);
+  char *body = encode(base, method, params, id, &n);
   pangu_status st =
       body ? exchange(c, "POST", body, n, id, core, out) : PANGU_NOMEM;
+  base->progress_id = 0;
   free(body);
   if ((st == PANGU_CANCELLED ||
        (st == PANGU_TOOL_ERROR &&
@@ -870,9 +876,13 @@ static void initialize_curl(void) {
   curl_init_status = curl_global_init(CURL_GLOBAL_DEFAULT);
 }
 static pg_status apply(pg_scope *scope, const void *config, size_t size) {
-  if (!config || size != sizeof(pg_mcp_http_config))
+  if (!config || (size != sizeof(pg_mcp_http_config) &&
+                  size != offsetof(pg_mcp_http_config, events) &&
+                  size != offsetof(pg_mcp_http_config, progress)))
     return PG_INVALID;
-  const pg_mcp_http_config *cfg = config;
+  pg_mcp_http_config copy = {0};
+  memcpy(&copy, config, size);
+  const pg_mcp_http_config *cfg = &copy;
   if (!cfg->service_name.size || !clean(cfg->service_name) ||
       !clean(cfg->tool_prefix) || !cfg->validate || !cfg->url.size ||
       !clean(cfg->url) || (cfg->header_count && !cfg->headers) ||
@@ -906,6 +916,9 @@ static pg_status apply(pg_scope *scope, const void *config, size_t size) {
       cfg->reconnect_max_ms ? cfg->reconnect_max_ms : 30000;
   c->cfg.reconnect_max_retries =
       cfg->reconnect_max_retries ? cfg->reconnect_max_retries : 5;
+  c->base.cfg.events = cfg->events;
+  c->base.cfg.progress = cfg->progress;
+  c->base.cfg.progress_ctx = cfg->progress_ctx;
   c->base.cfg.validate = cfg->validate;
   c->base.cfg.validator_ctx = cfg->validator_ctx;
   c->base.request = request;

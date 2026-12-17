@@ -2,12 +2,9 @@
 #include <stdlib.h>
 #include <signal.h>
 #include <uv.h>
-#ifndef _WIN32
 #include <unistd.h>
-#endif
 /* POSIX differences are confined to group termination. libuv owns spawn, pipes,
  * timers, cwd and environment; no global cwd/environment mutation. */
-#ifndef _WIN32
 typedef struct {
   uv_loop_t loop;
   uv_process_t child;
@@ -86,7 +83,11 @@ static pangu_status native_run(void *ctx, pangu_core *owner, const pg_process_re
     .stdio_count=3, .stdio=io, .exit_cb=exited};
   p.child.data = &p;
   int rc = uv_spawn(&p.loop, &p.child, &options);
-  if (rc) { close_handle((uv_handle_t *)&p.child); goto fail; }
+  if (rc) {
+    if (rc == UV_ENOENT) *code = PG_PROCESS_NOT_STARTED;
+    close_handle((uv_handle_t *)&p.child);
+    goto fail;
+  }
   p.start = p.activity = uv_now(&p.loop);
   for (int i=0; i<2; ++i) if (uv_read_start((uv_stream_t *)&p.pipes[i], allocate, read_output)) {
     p.status = PANGU_TOOL_ERROR; stop_tree(&p);
@@ -102,13 +103,6 @@ fail:
   uv_run(&p.loop, UV_RUN_DEFAULT); uv_loop_close(&p.loop);
   return PANGU_TOOL_ERROR;
 }
-#else
-static pangu_status native_run(void *ctx, pangu_core *owner, const pg_process_request *r,
-                               pg_process_output emit, void *out, int *code) {
-  (void)ctx; (void)owner; (void)r; (void)emit; (void)out; (void)code;
-  return PANGU_TOOL_ERROR;
-}
-#endif
 pg_execution_environment pg_local_execution_environment(void) {
   return (pg_execution_environment){NULL, native_run};
 }

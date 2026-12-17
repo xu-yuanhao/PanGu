@@ -42,7 +42,8 @@ for line in sys.stdin:
     method, mid = message.get('method'), message.get('id')
     if method == 'initialize':
         assert message['params']['clientInfo']['name'] == 'PanGu'
-        assert message['params']['capabilities'] == {}
+        capabilities = message['params']['capabilities']
+        assert capabilities in ({}, {'roots': {}})
         assert message['params']['protocolVersion'] == '2025-11-25'
         if mode == 'init-timeout':
             continue
@@ -50,12 +51,33 @@ for line in sys.stdin:
             reply(mid, {'protocolVersion': '2025-11-25'})
             continue
         version = '1999-01-01' if mode == 'bad-version' else '2024-11-05'
-        reply(mid, {'protocolVersion': version, 'capabilities': {'tools': {}},
+        reply(mid, {'protocolVersion': version, 'capabilities': {'tools': {}, 'resources': {}},
                     'serverInfo': {'name': 'fixture', 'version': '1'},
                     'instructions': 'fixture only'})
         os.write(2, b'fixture stderr not protocol\n' * 10000)
     elif method == 'notifications/initialized':
         initialized = True
+        if 'roots' in capabilities:
+            send({'jsonrpc': '2.0', 'id': 'roots', 'method': 'roots/list'})
+            send({'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'})
+    elif mid == 'roots':
+        assert message['result'] == {'roots': [{'uri': 'file:///workspace', 'name': 'workspace'}]}
+    elif method == 'resources/list':
+        cursor = message['params'].get('cursor')
+        if cursor == 'bad':
+            reply(mid, {'resources': [{'name': 'missing uri'}]})
+        elif cursor == '2':
+            reply(mid, {'resources': [{'uri': 'file:///b'}], 'nextCursor': None})
+        else:
+            reply(mid, {'resources': [{'uri': 'file:///a', 'name': 'a'}], 'nextCursor': '2'})
+    elif method == 'resources/templates/list':
+        reply(mid, {'resourceTemplates': [{'uriTemplate': 'repo://{owner}/{repo}'}], 'nextCursor': 'repeat'})
+    elif method == 'resources/read':
+        uri = message['params']['uri']
+        item = {'uri': uri}
+        if uri == 'file:///a':
+            item['text'] = 'hello'
+        reply(mid, {'contents': [item]})
     elif method == 'tools/list':
         assert initialized
         if mode == 'list-invalid':
@@ -73,10 +95,21 @@ for line in sys.stdin:
         tools = [{'name': name, 'description': 'MCP 测试 ' + name,
                   'inputSchema': {'type': 'object', 'properties': {'text': {'type': 'string'}},
                                   'additionalProperties': False}} for name in selected]
+        if cursor is not None:
+            tools[0].update(outputSchema={'type': 'object'}, annotations={'readOnlyHint': True},
+                            _meta={'example/id': '元数据'})
         reply(mid, {'tools': tools, 'nextCursor': '第二页' if cursor is None else ''})
     elif method == 'tools/call':
         assert initialized
         name = message['params']['name']
+        if name == 'echo' and message['params']['arguments'].get('text') == 'progress':
+            assert message['params']['_meta']['progressToken'] == mid
+            for token, value in [(mid-1, 1), (mid, 'bad'), (mid, 1), (mid, 2)]:
+                if token == mid and isinstance(value, int):
+                    time.sleep(0.6)
+                send({'jsonrpc': '2.0', 'method': 'notifications/progress',
+                      'params': {'progressToken': token, 'progress': value}})
+            time.sleep(0.6)
         if name == 'wait':
             continue
         if name == 'drop':
@@ -92,7 +125,12 @@ for line in sys.stdin:
             reply(mid, {'content': 'not an array'})
         elif name == 'image':
             reply(mid, {'content': [{'type': 'image', 'mimeType': 'image/png', 'data': 'aGVsbG8='},
-                                   {'type': 'resource', 'resource': {'uri': 'fixture://text', 'text': 'resource text'}}]})
+                                   {'type': 'resource', 'resource': {'uri': 'fixture://text', 'text': 'resource text'}},
+                                   {'type': 'audio', 'mimeType': 'audio/wav', 'data': 'YXVk'},
+                                   {'type': 'resource_link', 'name': 'a.txt', 'uri': 'file:///a.txt'},
+                                   {'type': 'resource', 'resource': {'uri': 'file:///b.png', 'mimeType': 'image/png', 'blob': 'Yw=='}},
+                                   {'type': 'resource', 'resource': {'uri': 'file:///d.bin', 'blob': 'ZA=='}},
+                                   {'type': 'unknown'}]})
         else:
             assert name == 'echo'
             # Ignore malformed lines/unknown responses/notifications; still accept real response.

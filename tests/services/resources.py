@@ -1,4 +1,5 @@
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -18,7 +19,8 @@ with tempfile.TemporaryDirectory(prefix='pangu resources 空格 ') as directory:
     (user / 'prompts/hello.md').write_text('---\ndescription: "Quoted template"\n---\n$1|${2:-fallback}|$3|$@|${@:3}|${@:1:2}')
     (user / 'skills/invalid').mkdir()
     (user / 'skills/invalid/SKILL.md').write_text('---\nname: invalid\n---\ninvalid')
-    (project / '.pangu/prompts/hello.md').write_text('shadowed duplicate')
+    (project / '.pangu/prompts/hello.md').write_text('project template')
+    (user / 'prompts/args.md').write_bytes((user / 'prompts/hello.md').read_bytes())
     (user / 'skills/example/SKILL.md').write_text('---\nname: example\ndescription: |\n  Example skill\ndisable-model-invocation: false\n---\nDo something')
     # All three source ignore files, negation, case folding and nested rules.
     for name in ('blocked', 'ignored', 'FD-hidden', 'keep', 'nested/drop', 'nested/take'):
@@ -29,6 +31,48 @@ with tempfile.TemporaryDirectory(prefix='pangu resources 空格 ') as directory:
     (user / 'skills/.ignore').write_text('ignored/\n')
     (user / 'skills/.fdignore').write_text('fd-HIDDEN/\n')
     (user / 'skills/nested/.ignore').write_text('drop/\n')
+    os.environ['HOME'] = os.environ['USERPROFILE'] = str(root / 'user')
+    for base, paths in (
+            (user, {'prompts': ['extras', '*.md', '!private*', '+./extras/private-ok.md',
+                                '-extras/private-off.md', '+extras/private-off.md'],
+                    'skills': ['!drop-*', '+skills/drop-restore', '-skills/drop-restore2',
+                               '+skills/drop-restore2', '!skills/**/blocked-agent']}),
+            (project / '.pangu', {'prompts': ['extra', 'project-?.md', '!hidden.md']})):
+        file = base / 'settings.json'
+        file.write_text(json.dumps({**json.loads(file.read_text()), **paths}))
+    # Migration must happen per layer, before precedence and discovery.
+    settings_file = user / 'settings.json'
+    old = json.loads(settings_file.read_text())
+    old.update(queueMode='one-at-a-time', websockets=True,
+               retry={'maxDelayMs': 234, 'provider': {'attempts': 3}},
+               skills={'enableSkillCommands': True, 'customDirectories': old['skills']})
+    settings_file.write_text(json.dumps(old))
+    project_file = project / '.pangu/settings.json'
+    project_file.write_text(json.dumps({**json.loads(project_file.read_text()),
+                                        'queueMode': 'all', 'websockets': False,
+                                        'retry': {'provider': {'maxRetryDelayMs': 77},
+                                                  'maxDelayMs': 999}}))
+    (user / 'trust.json').write_text(json.dumps({str(project.parent.resolve()): True}))
+    (user / 'extras').mkdir()
+    (project / '.pangu/extra').mkdir()
+    for leaf in ('private-ok', 'private-off', 'private-hide', 'public'):
+        (user / 'extras' / (leaf + '.md')).write_text('user ' + leaf)
+    for leaf in ('project-中', 'project-no'):
+        (project / '.pangu/extra' / (leaf + '.md')).write_text('local ' + leaf)
+    (project / '.pangu/prompts/hidden.md').write_text('auto-hidden')
+    (project.parent / '.git').mkdir()
+    for path, name in (
+            (user / 'skills/drop-hide/SKILL.md', 'drop-hide'),
+            (user / 'skills/drop-restore/SKILL.md', 'drop-restore'),
+            (user / 'skills/drop-restore2/SKILL.md', 'drop-restore2'),
+            (root / 'user/.agents/skills/group/global.md', 'global-agent'),
+            (root / 'user/.agents/skills/group/blocked-agent/SKILL.md', 'blocked-agent'),
+            (project / '.agents/skills/flat.md', 'root-flat'),
+            (project / '.agents/skills/group/nested.md', 'nested-agent'),
+            (project.parent / '.agents/skills/repo/SKILL.md', 'repo-agent'),
+            (root / '.agents/skills/outside/SKILL.md', 'outside-agent')):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('---\nname: ' + name + '\ndescription: scoped\n---\nbody')
     subprocess.run([sys.argv[1], str(user), str(project)], check=True, timeout=15)
     workers = [subprocess.Popen([sys.argv[1], str(user), str(project), json.dumps({"worker" + str(i): i})]) for i in range(4)]
     for worker in workers:
@@ -36,6 +80,11 @@ with tempfile.TemporaryDirectory(prefix='pangu resources 空格 ') as directory:
     saved = json.loads((user / 'settings.json').read_text())
     assert all(saved["worker" + str(i)] == i for i in range(4))
     assert saved['nested']['keep'] == 1
+    assert saved['steeringMode'] == 'one-at-a-time' and 'queueMode' not in saved
+    assert saved['transport'] == 'websocket' and 'websockets' not in saved
+    assert saved['retry'] == {'provider': {'attempts': 3, 'maxRetryDelayMs': 234}}
+    assert saved['enableSkillCommands'] and isinstance(saved['skills'], list)
+    assert json.loads((user / 'trust.json').read_text()) == {'bad': 'yes'}
     if len(sys.argv) > 2:
         subprocess.run([sys.argv[2], str(user), str(project)], check=True, timeout=15)
 

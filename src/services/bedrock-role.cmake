@@ -1,0 +1,20 @@
+# XML is used only by the STS Query response adapter, not by Core.
+find_package(LibXml2 2.9 QUIET)
+target_sources(pangu_services_deepseek PRIVATE bedrock-role.c)
+target_compile_definitions(pangu_services_deepseek PRIVATE PG_BEDROCK_ROLE)
+set(PG_TEST_BEDROCK_STS 0)
+if(LibXml2_FOUND)
+  target_compile_definitions(pangu_services_deepseek PRIVATE PG_BEDROCK_STS)
+  target_link_libraries(pangu_services_deepseek PRIVATE
+    LibXml2::LibXml2)
+  set(PG_TEST_BEDROCK_STS 1)
+endif()
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_executable(pangu_services_bedrock_role_test "${PANGU_SERVICES_ROOT}/tests/services/bedrock-role.c")
+  target_link_libraries(pangu_services_bedrock_role_test PRIVATE PanGu::services_deepseek)
+  add_dependencies(pangu_check_services pangu_services_bedrock_role_test)
+  add_test(NAME services_bedrock_role COMMAND ${Python3_EXECUTABLE}
+    "${PANGU_SERVICES_ROOT}/tests/services/bedrock-role.py" $<TARGET_FILE:pangu_services_bedrock_role_test> ${PG_TEST_BEDROCK_STS})
+  set_tests_properties(services_bedrock_role PROPERTIES LABELS services TIMEOUT 30)
+endif()

@@ -27,6 +27,11 @@ static pangu_status unauthorized(void *ctx, unsigned status,
   a->refreshed = 1;
   return PANGU_OK;
 }
+static void http_progress(void *ctx, pangu_slice params) {
+  int *updates = ctx;
+  CHECK(params.len);
+  ++*updates;
+}
 static pg_mcp_http_config config_http(const char *url, polling *p) {
   return (pg_mcp_http_config){.service_name =
                                   PG_NAME("pangu.tools.mcp.fixture"),
@@ -80,6 +85,9 @@ int main(int argc, char **argv) {
       {PG_NAME("Authorization"), PG_NAME("Basic Zml4dHVyZTpwYXNz")},
       {PG_NAME("MCP-Protocol-Version"), PG_NAME("must-be-overridden")},
       {PG_NAME("Accept"), PG_NAME("must-be-overridden")}};
+  int updates = 0;
+  cfg.progress = http_progress;
+  cfg.progress_ctx = &updates;
   cfg.headers = headers;
   cfg.header_count = 4;
   const pg_tools_service *tools = install_http(host, &cfg, &scope, &lease);
@@ -111,6 +119,9 @@ int main(int argc, char **argv) {
       invoke(core, tools, "write",
              "{\"path\":\"http.txt\",\"content\":\"HTTP + local\"}");
   CHECK(!pangu_core_message_at(o.result, 0)->is_error);
+  pangu_core_destroy(o.result);
+  o = invoke(core, tools, "mcp_fixture_echo", "{\"text\":\"progress\"}");
+  CHECK(!pangu_core_message_at(o.result, 0)->is_error && updates == 3);
   pangu_core_destroy(o.result);
   o = invoke(core, tools, "mcp_fixture_echo", "{\"text\":17}");
   CHECK(pangu_core_message_at(o.result, 0)->is_error);

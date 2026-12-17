@@ -54,11 +54,40 @@ int main(int argc, char **argv) {
     fprintf(stderr, "MCP connection/initial discovery failed\n");
     goto done;
   }
+  if (!strcmp(argv[1], "--resources") || !strcmp(argv[1], "--templates") ||
+      !strcmp(argv[1], "--read-resource")) {
+    if (pg_mcp_resources_acquire(pg_host_root(host), cfg.service_name, &lease) ||
+        pangu_core_create(NULL, &core) != PANGU_OK)
+      goto done;
+    const pg_mcp_resources_service *api = pg_lease_table(lease);
+    pg_mcp_operation op = !strcmp(argv[1], "--resources") ? PG_MCP_RESOURCES :
+        !strcmp(argv[1], "--templates") ? PG_MCP_TEMPLATES : PG_MCP_READ;
+    pangu_slice arg = {argv[2], strlen(argv[2])}, data;
+    if (!api->query(pg_lease_context(lease), core, op,
+                    op != PG_MCP_READ && !strcmp(argv[2], "*") ? NULL : &arg,
+                    &data)) {
+      status = fwrite(data.data, 1, data.len, stdout) != data.len;
+      putchar('\n');
+      api->release(data);
+    }
+    goto done;
+  }
   if (pg_service_acquire(pg_host_root(host), cfg.service_name, 1, &lease) !=
           PG_OK ||
       pangu_core_create(NULL, &core) != PANGU_OK)
     goto done;
   const pg_tools_service *tools = pg_lease_table(lease);
+  if (!strcmp(argv[1], "--list-tools")) {
+    if (putchar('[') == EOF) goto done;
+    for (size_t i = 0; i < tools->count; ++i) {
+      pangu_slice item = pg_mcp_tool_definition(&tools->tools[i]);
+      if (!item.len || (i && putchar(',') == EOF) ||
+          fwrite(item.data, 1, item.len, stdout) != item.len)
+        goto done;
+    }
+    status = puts("]") == EOF;
+    goto done;
+  }
   pangu_loop_config loop = {.tools = tools->tools, .tool_count = tools->count};
   pangu_content call = {.kind = PANGU_TOOL_CALL,
                         .id = {"example", 7},

@@ -57,8 +57,8 @@ static pangu_status model(void *ctx, pangu_core *owner, pangu_model_sink sink,
       msg.stop_reason = PANGU_TOOL_USE;
       return sink(sink_ctx, &msg, 1);
     }
-    CHECK(last->content[0].kind == PANGU_IMAGE);
-    CHECK(last->content[0].data.len > 8);
+    CHECK(last->content_count == 2 && last->content[0].kind == PANGU_TEXT);
+    CHECK(last->content[1].kind == PANGU_IMAGE && last->content[1].data.len > 8);
 #endif
     block = (pangu_content){.kind = PANGU_TEXT, .data = SL("done")};
     msg.stop_reason = PANGU_STOP;
@@ -75,6 +75,8 @@ static pangu_status capture(void *ctx, const pangu_message *m, int final) {
     CHECK(yyjson_is_obj(yyjson_obj_get(yyjson_doc_get_root(d), "truncation")));
     yyjson_doc_free(d);
   }
+  if (m->content[0].data.len != strlen(expected))
+    fprintf(stderr,"expected %.40s (%zu), got %zu bytes\n",expected,strlen(expected),m->content[0].data.len);
   CHECK(m->content[0].data.len == strlen(expected));
   CHECK(!memcmp(m->content[0].data.data, expected, strlen(expected)));
   return PANGU_OK;
@@ -82,10 +84,13 @@ static pangu_status capture(void *ctx, const pangu_message *m, int final) {
 #ifdef PANGU_TEST_IMAGES
 static pangu_status image_capture(void *ctx, const pangu_message *m, int final) {
   (void)ctx; (void)final;
-  CHECK(m->content_count == 1 && m->content[0].kind == PANGU_IMAGE);
-  CHECK(m->content[0].mime_type.len == 9);
-  CHECK(!memcmp(m->content[0].mime_type.data, "image/png", 9));
-  CHECK(m->content[0].data.len > 8 && !memcmp(m->content[0].data.data, "iVBORw0K", 8));
+  CHECK(m->content_count == 2 && m->content[0].kind == PANGU_TEXT);
+  CHECK(m->content[1].kind == PANGU_IMAGE && m->content[1].mime_type.len == 9);
+  CHECK(!memcmp(m->content[1].mime_type.data, "image/png", 9));
+  CHECK(m->content[1].data.len > 8 && !memcmp(m->content[1].data.data, "iVBORw0K", 8));
+  const char *expected = ctx;
+  CHECK(m->content[0].data.len == strlen(expected));
+  CHECK(!memcmp(m->content[0].data.data, expected, strlen(expected)));
   return PANGU_OK;
 }
 #endif
@@ -98,7 +103,10 @@ static pangu_status invoke(const pg_tools_service *tools, pangu_core *core,
     pangu_status st = t->validate(t->ctx, t->schema_json, call.data);
     if (st) return st;
 #ifdef PANGU_TEST_IMAGES
-    if (!expected) return t->execute(t->ctx, core, &call, image_capture, NULL);
+    if (!expected) return t->execute(t->ctx, core, &call, image_capture,
+        strstr(json, "wide.png") ? "Read image file [image/png]\n[Image: original 4000x2, displayed at 2000x1. Multiply coordinates by 2.00 to map to original image.]" :
+        strstr(json, "pixel.bmp") ? "Read image file [image/png]\n[Image converted from image/bmp to image/png.]" :
+        "Read image file [image/png]");
 #endif
     return t->execute(t->ctx, core, &call, capture, (void *)expected);
   }
@@ -117,8 +125,69 @@ static void parallel_edit(void *ctx) {
   CHECK(invoke(work->tools, c, "edit", work->json, "Successfully replaced blocks") == PANGU_OK);
   pangu_core_destroy(c);
 }
+typedef struct {
+  uv_sem_t entered, release, second, other;
+  const pg_tools_service *tools;
+} queue_probe;
+
+static pangu_status probe_write(void *ctx, pangu_core *core, pangu_slice path,
+                                pangu_slice data) {
+  queue_probe *probe = ctx;
+  CHECK(path.len == 1 && data.len == 1);
+  if (data.data[0] == '1') {
+    (void)core;
+    uv_sem_post(&probe->entered);
+    uv_sem_wait(&probe->release);
+    return PANGU_CANCELLED;
+  } else if (path.data[0] == 'a') {
+    uv_sem_post(&probe->second);
+  } else {
+    uv_sem_post(&probe->other);
+  }
+  return PANGU_OK;
+}
+typedef struct { queue_probe *probe; const char *args; pangu_status expected; } job;
+static void run_write(void *ctx) {
+  job *j = ctx;
+  pangu_core *core = NULL;
+  CHECK(pangu_core_create(NULL, &core) == PANGU_OK);
+  CHECK(invoke(j->probe->tools, core, "write", j->args,
+               "Successfully wrote file") == j->expected);
+  pangu_core_destroy(core);
+}
+static void test_queue(pg_host *host, pg_file_tools_config cfg) {
+  queue_probe q = {0};
+  uv_sem_t *sems[] = {&q.entered, &q.release, &q.second, &q.other};
+  for (size_t i = 0; i < 4; ++i) CHECK(!uv_sem_init(sems[i], 0));
+  cfg.environment.ctx = &q;
+  cfg.environment.write = probe_write;
+  pg_scope *scope = NULL;
+  pg_lease *lease = NULL;
+  CHECK(pg_plugin_install(pg_host_root(host), &pg_file_tools_plugin, &cfg,
+                          sizeof(cfg), &scope) == PG_OK);
+  CHECK(pg_service_acquire(scope, PG_NAME(PG_TOOLS_SERVICE), 1, &lease) == PG_OK);
+  q.tools = pg_lease_table(lease);
+  job jobs[] = {
+    {&q, "{\"path\":\"a\",\"content\":\"1\"}", PANGU_CANCELLED},
+    {&q, "{\"path\":\"a\",\"content\":\"2\"}", PANGU_OK},
+    {&q, "{\"path\":\"b\",\"content\":\"3\"}", PANGU_OK}
+  };
+  uv_thread_t workers[3];
+  CHECK(!uv_thread_create(&workers[0], run_write, jobs));
+  uv_sem_wait(&q.entered);
+  CHECK(!uv_thread_create(&workers[1], run_write, jobs + 1));
+  CHECK(!uv_thread_create(&workers[2], run_write, jobs + 2));
+  uv_sem_wait(&q.other);
+  CHECK(uv_sem_trywait(&q.second) == UV_EAGAIN);
+  uv_sem_post(&q.release);
+  for (size_t i = 0; i < 3; ++i) CHECK(!uv_thread_join(workers + i));
+  CHECK(!uv_sem_trywait(&q.second));
+  pg_lease_release(lease);
+  CHECK(pg_scope_dispose(scope) == PG_OK);
+  for (size_t i = 0; i < 4; ++i) uv_sem_destroy(sems[i]);
+}
 int main(int argc, char **argv) {
-  CHECK(argc == 2);
+  CHECK(argc == 4);
   pg_host *h = NULL;
   pg_scope *s = NULL;
   pg_lease *l = NULL;
@@ -206,7 +275,10 @@ int main(int argc, char **argv) {
   CHECK(invoke(tools, c, "read", "{\"path\":\"crlf.txt\"}", "\xef\xbb\xbf" "ALPHA\r\nBETA\r\n") == PANGU_OK);
 #ifdef PANGU_TEST_IMAGES
   CHECK(invoke(tools, c, "read", "{\"path\":\"image.png\"}", NULL) == PANGU_OK);
-  CHECK(invoke(tools, c, "read", "{\"path\":\"broken.png\"}", NULL) == PANGU_TOOL_ERROR);
+  CHECK(invoke(tools, c, "read", "{\"path\":\"wide.png\"}", NULL) == PANGU_OK);
+  CHECK(invoke(tools, c, "read", "{\"path\":\"pixel.bmp\"}", NULL) == PANGU_OK);
+  CHECK(invoke(tools, c, "read", "{\"path\":\"broken.png\"}",
+      "Read image file [image/png]\n[Image omitted: could not be resized below the inline image size limit.]") == PANGU_OK);
 #endif
   thread_edit work[2] = {
     {tools, "{\"path\":\"parallel.txt\",\"edits\":[{\"oldText\":\"alpha\",\"newText\":\"ALPHA\"}]}"},
@@ -218,6 +290,20 @@ int main(int argc, char **argv) {
   CHECK(uv_thread_join(&threads[0]) == 0);
   CHECK(uv_thread_join(&threads[1]) == 0);
   CHECK(invoke(tools, c, "read", "{\"path\":\"parallel.txt\"}", "ALPHA\nBETA\n") == PANGU_OK);
+  CHECK(invoke(tools, c, "write",
+      "{\"path\":\"@missing/../space\\u202fname\",\"content\":\"test\"}",
+      "Successfully wrote file") == PANGU_OK);
+  CHECK(invoke(tools, c, "read", "{\"path\":\"./space name\"}", "test") == PANGU_OK);
+  CHECK(invoke(tools, c, "read", "{\"path\":\"@~/space\\u3000name\"}", "test") == PANGU_OK);
+  CHECK(invoke(tools, c, "read", argv[2], "test") == PANGU_OK);
+  CHECK(invoke(tools, c, "read", argv[3], "") == PANGU_TOOL_ERROR);
+  CHECK(invoke(tools, c, "read", "{\"path\":\"shot 9.30 PM.png\"}", "screenshot") == PANGU_OK);
+  CHECK(invoke(tools, c, "read", "{\"path\":\"Capture d'écran\"}", "combined") == PANGU_OK);
+  CHECK(invoke(tools, c, "read", "{\"path\":\"café\"}", "decomposed") == PANGU_OK);
+  CHECK(invoke(tools, c, "read", "{\"path\":\"it's here\"}", "quote") == PANGU_OK);
+  CHECK(invoke(tools, c, "edit", "{\"path\":\"it's here\",\"edits\":[{\"oldText\":\"quote\",\"newText\":\"wrong\"}]}", "") == PANGU_TOOL_ERROR);
+  CHECK(invoke(tools, c, "read", "{\"path\":\"it's here\"}", "quote") == PANGU_OK);
+  test_queue(h, cfg);
   /* Pure injected normalizing config has no callable legacy validator. */
   pg_scope *custom=NULL; pg_lease *custom_lease=NULL;
   pg_file_tools_config injected=cfg; injected.validate=NULL;

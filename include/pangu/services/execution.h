@@ -5,6 +5,9 @@
 extern "C" {
 #endif
 #define PG_EXECUTION_TOOLS_SERVICE "pangu.tools.execution"
+/* On PANGU_TOOL_ERROR only, an adapter may set this exit_code to indicate
+ * that the executable was not found and no command side effects occurred. */
+#define PG_PROCESS_NOT_STARTED (-32768)
 /* All callbacks run synchronously on the Core run thread. argv/env are borrowed
  * NUL-terminated UTF-8 arrays through return; env=NULL inherits, otherwise it is
  * the complete environment. emit borrows bytes only during the callback and
@@ -32,7 +35,7 @@ typedef struct {
   pg_execution_environment environment;
   const char *cwd;
   const char *const *env;
-  const char *shell; /* NULL = bash; injected Windows backend may select pwsh. */
+  const char *shell; /* NULL selects PowerShell on Windows, bash elsewhere. */
   const char *temp_directory; /* NULL = libuv system temp dir. Spill files persist
                               * for read; host owns eventual deletion. */
   pangu_validate_fn validate;
@@ -43,13 +46,16 @@ typedef struct {
    * pg_schema_normalize path. Borrowed ctx and synchronous sink as tools.h. */
   pangu_validate_arguments_fn validate_arguments;
 } pg_execution_tools_config;
-/* Registers bash/grep/find/ls as a single optional tools capability, alongside
+/* Registers a shell plus grep/find/ls as a single optional tools capability, alongside
  * the file tools service (not replacing it). Consumer joins the two arrays.
+ * A shell basename of pwsh or powershell (also .exe) publishes powershell.
+ * Automatic Windows selection tries pwsh then powershell only on missing exe.
+ * Explicit shell paths are used verbatim. Config strings live through disposal.
  * rg/fd are executed as argv without shell interpolation. Their absence is a
  * tool error. Output callbacks and result slices never escape run return. */
 extern const pg_plugin pg_execution_tools_plugin;
-/* libuv native adapter: POSIX detached process group kill; Windows explicitly
- * unavailable until a Job Object/PowerShell adapter is supplied. */
+/* POSIX libuv detached process group or Windows Job Object. Both drain
+ * child output until EOF or 100 ms of inactivity after the parent exits. */
 pg_execution_environment pg_local_execution_environment(void);
 #ifdef __cplusplus
 }
