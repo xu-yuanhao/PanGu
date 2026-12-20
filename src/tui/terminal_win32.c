@@ -17,7 +17,7 @@ struct pangu_tui_terminal {
   atomic_int running;
   atomic_int result;
   atomic_uint columns, rows;
-  int saved, reader_started;
+  int saved, reader_started, alt_active;
   pangu_tui_input_fn on_input;
   void *input_ctx;
   pangu_tui_resize_fn on_resize;
@@ -222,6 +222,20 @@ pangu_tui_status pangu_tui_terminal_start(pangu_tui_terminal *t,
   t->reader_started = 1;
   return PANGU_TUI_OK;
 }
+#define ALT_ON "\x1b[?1049h\x1b[?7l"
+#define ALT_OFF "\x1b[?7h\x1b[?1049l"
+#define MOUSE_ON "\x1b[?1000h\x1b[?1002h\x1b[?1004h\x1b[?1006h"
+#define MOUSE_OFF "\x1b[?1006l\x1b[?1004l\x1b[?1003l\x1b[?1002l\x1b[?1000l"
+void pangu_tui_terminal_set_alt_screen(pangu_tui_terminal *t, int on) {
+  if (!t || !t->saved || t->alt_active == !!on)
+    return;
+  const char *sequence = on ? ALT_ON MOUSE_ON : MOUSE_OFF ALT_OFF;
+  pangu_tui_terminal_write(t, (const uint8_t *)sequence, strlen(sequence));
+  t->alt_active = !!on;
+}
+int pangu_tui_terminal_alt_screen_active(const pangu_tui_terminal *t) {
+  return t && t->alt_active;
+}
 void pangu_tui_terminal_stop(pangu_tui_terminal *t) {
   if (!t)
     return;
@@ -231,6 +245,7 @@ void pangu_tui_terminal_stop(pangu_tui_terminal *t) {
     t->reader_started = 0;
   }
   if (t->saved) {
+    pangu_tui_terminal_set_alt_screen(t, 0);
     SetConsoleMode(t->input, t->input_mode);
     SetConsoleMode(t->output, t->output_mode);
     SetConsoleCP(t->input_cp);

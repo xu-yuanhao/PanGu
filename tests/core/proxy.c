@@ -22,7 +22,12 @@ static pangu_status capture(void *ctx,const pangu_message *m,int final) {
     return PANGU_OK;
 }
 static int64_t utc_ms(void) {
-    struct timespec value;CHECK(timespec_get(&value,TIME_UTC)==TIME_UTC);
+    struct timespec value;
+#ifdef __ANDROID__
+    CHECK(clock_gettime(CLOCK_REALTIME,&value)==0);
+#else
+    CHECK(timespec_get(&value,TIME_UTC)==TIME_UTC);
+#endif
     return (int64_t)value.tv_sec*INT64_C(1000)+value.tv_nsec/1000000;
 }
 static void timestamp_metadata(int trace) {

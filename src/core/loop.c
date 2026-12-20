@@ -16,7 +16,7 @@ union snapshot_block {
 #else
     max_align_t alignment;
 #endif
-    struct { size_t capacity; } allocation;
+    struct { size_t capacity; pangu_slice cached; } allocation;
 };
 typedef struct {
     pangu_allocator upstream;
@@ -25,7 +25,9 @@ typedef struct {
 static void *snapshot_allocate(void *ctx,size_t n) {
     snapshot_pool *pool=ctx;
     if (n>=1024 && pool->spare && pool->spare->allocation.capacity>=n) {
-        snapshot_block *block=pool->spare; pool->spare=NULL; return block+1;
+        snapshot_block *block=pool->spare; pool->spare=NULL;
+        block->allocation.cached=(pangu_slice){0};
+        return block+1;
     }
     size_t capacity=n;
     if (n>=1024) {
@@ -36,7 +38,9 @@ static void *snapshot_allocate(void *ctx,size_t n) {
     if (capacity>SIZE_MAX-sizeof(snapshot_block)) return NULL;
     snapshot_block *block=pool->upstream.alloc(pool->upstream.ctx,sizeof(*block)+capacity);
     if (!block) return NULL;
-    block->allocation.capacity=capacity; return block+1;
+    block->allocation.capacity=capacity;
+    block->allocation.cached=(pangu_slice){0};
+    return block+1;
 }
 static void snapshot_release(void *ctx,void *p) {
     if (!p) return;
@@ -104,9 +108,15 @@ static pangu_status receive(void *ctx, const pangu_message *m, int final) {
         copy.presence|=PANGU_MESSAGE_HAS_THINKING_LEVEL;
     }
     if (r->call) { copy.tool_call_id=r->call->id; copy.tool_name=r->call->name; }
-    pangu_status s = pangu_core_append(r->scratch, &copy);
+    snapshot_block *spare=r->snapshot_memory ? r->snapshot_memory->spare : NULL;
+    pangu_status s = pangu_core_append_snapshot(r->scratch, &copy,
+        spare ? spare->allocation.cached : (pangu_slice){0});
     if (s != PANGU_OK) return r->failure=s;
     const pangu_message *saved = pangu_core_message_at(r->scratch, pangu_core_message_count(r->scratch)-1);
+    if (r->snapshot_memory && saved->content_count) {
+        snapshot_block *block=(snapshot_block *)saved-1;
+        block->allocation.cached=saved->content[0].data;
+    }
     if (r->call) {
         if (!final) {
             if (r->silent && r->updates) {

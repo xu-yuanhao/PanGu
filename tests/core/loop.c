@@ -192,13 +192,21 @@ static pangu_status pooled_model(void *ctx,pangu_core *owner,const pangu_core *r
     pangu_message message={.role=PANGU_ASSISTANT,.content=&text,.content_count=1,.stop_reason=PANGU_PENDING};
     pangu_status status=sink(target,&message,0);
     for(size_t i=1;status==PANGU_OK && i<=128;++i){
-        char mark=(char)('a'+i%26);f->bytes[0]=mark;text.data.len=i*(f->size/128);
+        /* Exercise both stable prefixes and rewrites near the middle of a
+         * previously cached prefix, including a layout shift and shrink. */
+        char mark=i<80?'a':(char)('a'+i%26);
+        f->bytes[0]=mark;
+        text.data.len=(i==64?32:i)*(f->size/128);
+        if(i==48) f->bytes[200000]='y';
+        if(i==72) message.response_id=S("new-id");
         if(i==128)message.stop_reason=PANGU_STOP;
         status=sink(target,&message,i==128);
         f->bytes[0]='!'; /* Provider buffers cannot alias the owned snapshot. */
         if(status==PANGU_OK && i<128){
             const pangu_message *saved=pangu_core_streaming_message(owner);
             CHECK(saved && saved->content[0].data.len==text.data.len && saved->content[0].data.data[0]==mark);
+            CHECK(!memcmp(saved->content[0].data.data+1,f->bytes+1,text.data.len-1));
+            CHECK(saved->response_id.len==message.response_id.len);
         }
     }
     return status;

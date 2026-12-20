@@ -34,6 +34,9 @@ struct pangu_core {
     size_t active_tool_count;
 };
 pangu_status pangu_core_append_internal(pangu_core *, const pangu_message *);
+/* Private receiver scratch only. cached is the initialized first content
+ * payload in the pool's still-owned spare allocation, or an empty slice. */
+pangu_status pangu_core_append_snapshot(pangu_core *, const pangu_message *, pangu_slice cached);
 pangu_status pangu_core_move_prefix(pangu_core *, pangu_core *, size_t);
 void pangu_core_dispatch(pangu_core *, const pangu_event *);
 void pangu_core_state_destroy(pangu_core *);

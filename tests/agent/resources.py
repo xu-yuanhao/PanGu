@@ -390,9 +390,10 @@ with tempfile.TemporaryDirectory(prefix='pangu-agent-resources 空格 ') as dire
                 assert names == ['read', 'write', 'edit'], names
                 assert '- read:' in sys_prompt and '- write:' in sys_prompt and '- edit:' in sys_prompt
                 assert '- grep:' not in sys_prompt and '- find:' not in sys_prompt and '- ls:' not in sys_prompt
-                assert '- bash:' not in sys_prompt and '<available_skills>' in sys_prompt
+                shell = 'powershell' if sys.platform == 'win32' else 'bash'
+                assert f'- {shell}:' not in sys_prompt and '<available_skills>' in sys_prompt
 
-                # 2. --exec-tools adds bash into default [read, bash, edit, write] set & prompt rules
+                # 2. --exec-tools adds the platform shell and its prompt rules
                 server.requests = []
                 subprocess.run([cli, 'create', str(broot / 'exec.db'), *bflags, '--exec-tools',
                                 '--deepseek', 'exec tools'],
@@ -400,8 +401,9 @@ with tempfile.TemporaryDirectory(prefix='pangu-agent-resources 空格 ') as dire
                 req = server.requests[0]
                 names = [t['function']['name'] for t in req.get('tools', [])]
                 sys_prompt = req['messages'][0]['content']
-                assert set(names) == {'read', 'write', 'edit', 'bash'}, names
-                assert '- bash:' in sys_prompt and 'Use bash for file operations' in sys_prompt
+                assert set(names) == {'read', 'write', 'edit', shell}, names
+                label = 'PowerShell' if shell == 'powershell' else 'bash'
+                assert f'- {shell}:' in sys_prompt and f'Use {label} for file operations' in sys_prompt
                 assert '- grep:' not in sys_prompt
 
                 # 3. --no-tools omits tools declaration and binds empty prompt without skills
