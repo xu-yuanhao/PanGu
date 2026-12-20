@@ -182,6 +182,57 @@ presentation: TUI owner tracks them in U05. Durable document fork policies,
 named branches, overflow retries, per-branch model properties
 and full file-operation compaction metadata remain unimplemented; R05 stays open.
 
+## Embedded session check
+
+With `BUILD_TESTING=ON`, link the native host test to
+`pangu_agent_embedded_check` and include `embedded.h`. For an installed SDK,
+compile `examples/agent/embedded.c` with the host test and link `PanGu::agent`.
+Call the check once per backend on a worker thread with separate unused
+paths in the application's private writable directory.
+
+```c
+int check_host_storage(pangu_slice jsonl_path, pangu_slice sqlite_path) {
+  int rc = pg_example_embedded_check(PG_STORE_JSONL, jsonl_path);
+  if (rc) return rc;
+  return pg_example_embedded_check(PG_STORE_SQLITE, sqlite_path);
+}
+```
+
+Each path is a UTF-8 byte slice. The host owns the directory and cleans up
+its fixtures after inspection. The check refuses to replace an existing file.
+It runs a local model callback, cancels from the injected tool, reopens the
+same session for a fresh turn and checks the persisted reply in read-only
+mode. The return value is zero on success or the failing source line.
+No working-directory change, child process, network or credentials are needed.
+
+### Standalone iOS host
+
+Use a Mac with Xcode, an installed iPhone simulator runtime, and local libuv
+and utf8proc source directories. Set `LIBUV_SRC` and `UTF8PROC_SRC` to their
+absolute paths. The embedded build compiles those sources with the target
+SDK, uses SDK SQLite, and omits the CLI and service plugins. The Linux and
+Android standalone checks used libuv 1.48.0 and utf8proc 2.9.0.
+
+```sh
+cmake -S src/agent -B build/session-sim -G Xcode \
+  -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DBUILD_TESTING=OFF \
+  -DPANGU_AGENT_EMBEDDED_ONLY=ON \
+  -DPANGU_LIBUV_SOURCE="$LIBUV_SRC" -DPANGU_UTF8PROC_SOURCE="$UTF8PROC_SRC"
+cmake --build build/session-sim --config Release --target PanGuSessionCheck
+python3 tests/agent/ios_host.py build/session-sim/Release-iphonesimulator/PanGuSessionCheck.app
+```
+
+The runner creates a disposable iPhone simulator and deletes it on exit.
+The app runs the two checks in a fresh sandbox subdirectory and writes an
+atomic result for the current launch. The runner requires a successful
+receipt for both backends. An app crash or missing receipt fails the run.
+For an iPhoneOS library build, configure a separate directory with
+`-DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/ios-arm64.cmake` in place of the
+simulator system and SDK flags and build target `pangu_agent_embedded_check`.
+
+
 ## Executed evidence
 
 Linux x86-64: agent deterministic suite 10/10 (including real PTY lifecycle,
@@ -197,8 +248,9 @@ continuation, /quit, true TUI reopen replay, terminal restoration and exclusion
 of the API key from persisted bytes. These are distinct from parent-reported
 whole-product ASan results, which predate this R05 tree change. Agent-only
 queue ASan/UBSan/leak checks pass; the reused Core archive is not instrumented.
-No other target
-platform was executed here.
+The embedded check also passed on Windows x64 and an Android ARM64 device
+(API 37) with the native test executable. See the current platform matrix
+in [Agent runtime TODO](../../docs/Agent运行-TODO.md).
 
 ## Sources and actual dependencies
 

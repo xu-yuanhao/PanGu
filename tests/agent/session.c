@@ -1,3 +1,4 @@
+#include "../../examples/agent/embedded.h"
 #include "slices.h"
 #include <assert.h>
 #include <pangu/agent/session.h>
@@ -105,10 +106,121 @@ static void storage(pg_session_backend backend) {
   }
   remove(path);
 }
+static void embedded(pg_session_backend backend) {
+  const char *file = backend == PG_STORE_JSONL ? "host.jsonl" : "host.sqlite";
+  pangu_slice path = {file, strlen(file)};
+  int failure = pg_example_embedded_check(backend, path);
+  if (failure) fprintf(stderr, "embedded.c line %d failed\n", failure);
+  assert(!failure);
+  assert(pg_example_embedded_check(backend, path) != 0);
+  pg_session_options o = {path, backend, 0, 1};
+  pangu_session *saved = NULL;
+  assert(!pg_session_open(&o, &saved, NULL));
+  assert(pangu_core_message_count(pg_session_messages(saved)) >= 4);
+  pg_session_destroy(saved);
+  assert(!remove(file));
+}
+typedef struct {
+  pangu_session *session;
+  pg_document_watch *watch;
+  int calls;
+} watch_fixture;
+
+static void write_docs(pangu_session *s, pangu_slice value) {
+  assert(pg_session_begin(s) == PG_SESSION_OK);
+  assert(pg_session_set_documents(s, value) == PG_SESSION_OK);
+  assert(pg_session_commit(s) == PG_SESSION_OK);
+}
+
+static pg_session_status on_document(void *ctx, uint64_t seq, pangu_slice value) {
+  watch_fixture *f = ctx;
+  assert(pg_document_watch_poll(f->watch, NULL) == PG_SESSION_BUSY);
+  if (++f->calls == 1) {
+    assert(seq == 3 && value.len == 1 && value.data[0] == '2');
+    write_docs(f->session, S("{\"x\":3}"));
+    write_docs(f->session, S("{\"x\":null}"));
+    assert(value.data[0] == '2');
+  } else if (f->calls == 2) {
+    assert(seq == 5 && value.len == 4 && !memcmp(value.data, "null", 4));
+    write_docs(f->session, S("{}"));
+    write_docs(f->session, S("{\"x\":4}"));
+  } else {
+    assert(f->calls == 3 && seq == 6 && !value.data && !value.len);
+  }
+  return PG_SESSION_OK;
+}
+
+static pg_session_status failed_watch(void *ctx, uint64_t seq, pangu_slice value) {
+  (void)ctx;
+  (void)seq;
+  assert(value.len);
+  return PG_SESSION_IO;
+}
+
+static pg_session_status release_watch(void *ctx, uint64_t seq, pangu_slice value) {
+  (void)seq;
+  pg_document_watch_destroy(ctx);
+  assert(value.len == 1 && value.data[0] == '4');
+  return PG_SESSION_OK;
+}
+
+static void watch_documents(pg_session_backend backend) {
+  const char *path = backend == PG_STORE_JSONL ? "watch.jsonl" : "watch.db";
+  if (backend != PG_STORE_MEMORY) remove(path);
+  pg_session_options o = {.backend = backend, .create = 1};
+  if (backend != PG_STORE_MEMORY) o.path = (pangu_slice){path, strlen(path)};
+  pangu_session *s = NULL;
+  assert(!pg_session_open(&o, &s, NULL));
+  watch_fixture f = {.session = s};
+  assert(pg_session_watch_document(s, S("x"), &f.watch) == PG_SESSION_NOT_FOUND);
+  assert(!f.watch && !pg_session_sequence(s));
+  write_docs(s, S("{\"x\":0}"));
+  assert(!pg_session_watch_document(s, S("x"), &f.watch));
+  pg_document_watch *broken = NULL;
+  assert(!pg_session_watch_document(s, S("x"), &broken));
+  assert(!pg_document_watch_start(broken, failed_watch, NULL));
+  write_docs(s, S("{\"x\":1}"));
+  write_docs(s, S("{\"x\":2}"));
+  uint64_t seq;
+  pangu_slice initial = pg_document_watch_value(f.watch, &seq);
+  assert(seq == 1 && initial.len == 1 && initial.data[0] == '0');
+  assert(!pg_document_watch_start(f.watch, on_document, &f));
+  assert(pg_document_watch_start(f.watch, on_document, &f) == PG_SESSION_INVALID);
+  assert(!f.calls && pg_document_watch_poll(broken, NULL) == PG_SESSION_IO);
+  pg_document_watch_destroy(broken);
+  int delivered = 0;
+  for (int i = 1; i <= 3; i++) {
+    assert(!pg_document_watch_poll(f.watch, &delivered));
+    assert(delivered && f.calls == i);
+  }
+  assert(pg_document_watch_poll(f.watch, &delivered) == PG_SESSION_NOT_FOUND && !delivered);
+  pg_document_watch_destroy(f.watch);
+  assert(!pg_session_watch_document(s, S("x"), &f.watch));
+  assert(!pg_document_watch_start(f.watch, release_watch, f.watch));
+  assert(!pg_session_begin(s));
+  assert(!pg_session_set_documents(s, S("{}")));
+  assert(!pg_session_rollback(s));
+  assert(!pg_document_watch_poll(f.watch, &delivered) && !delivered);
+  write_docs(s, S("{\"x\":4}"));
+  assert(!pg_document_watch_poll(f.watch, &delivered) && delivered);
+  assert(!pg_session_watch_document(s, S("x"), &f.watch));
+  write_docs(s, S("{}"));
+  pg_session_destroy(s);
+  assert(pg_document_watch_poll(f.watch, NULL) == PG_SESSION_CANCELLED);
+  pg_document_watch_stop(f.watch);
+  pg_document_watch_destroy(f.watch);
+  if (backend != PG_STORE_MEMORY) assert(!remove(path));
+}
+
 int main(void) {
+  watch_documents(PG_STORE_MEMORY);
+  watch_documents(PG_STORE_JSONL);
+  watch_documents(PG_STORE_SQLITE);
+  embedded(PG_STORE_JSONL);
+  embedded(PG_STORE_SQLITE);
   storage(PG_STORE_JSONL);
   storage(PG_STORE_SQLITE);
   puts("agent storage/core: 2 backends; "
-       "save/reopen/readonly/rollback/corruption/live passed");
+       "save/reopen/readonly/rollback/corruption/live/tool cancellation/recovery passed");
   return 0;
 }

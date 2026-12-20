@@ -132,6 +132,7 @@ pg_durable_status pg_d_store_encode(const pg_durable *d, char **out,
         !yyjson_mut_obj_add_uint(doc, so, "when_busy", s->when_busy) ||
         !yyjson_mut_obj_add_bool(doc, so, "display_only", s->display_only) ||
         !yyjson_mut_obj_add_uint(doc, so, "entry_id", s->entry_id) ||
+        (s->trace_parent && !yyjson_mut_obj_add_uint(doc, so, "traceParent", s->trace_parent)) ||
         !yyjson_mut_obj_add_uint(doc, so, "generation_task_id",
                                  s->generation_task_id))
       goto nomem;
@@ -162,6 +163,7 @@ pg_durable_status pg_d_store_encode(const pg_durable *d, char **out,
                                     t->kind_len) ||
         !yyjson_mut_obj_add_uint(doc, to, "version", t->version) ||
         !yyjson_mut_obj_add_uint(doc, to, "conversation_id", t->conversation_id) ||
+        (t->trace_parent && !yyjson_mut_obj_add_uint(doc, to, "traceParent", t->trace_parent)) ||
         !yyjson_mut_obj_add_uint(doc, to, "owner_task_id", t->owner_task_id) ||
         !yyjson_mut_obj_add_bool(doc, to, "background", t->background) ||
         !yyjson_mut_obj_add_bool(doc, to, "abort_requested", t->abort_requested) ||
@@ -180,6 +182,13 @@ pg_durable_status pg_d_store_encode(const pg_durable *d, char **out,
                                 t->checkpoint_json ? t->checkpoint_json : "{}") ||
         !yyjson_mut_obj_add_val(doc, to, "usage", usage))
       goto nomem;
+    if (t->partial) {
+      yyjson_mut_val *partial = pg_encode_message(doc, pangu_core_message_at(t->partial, 0));
+      const char *field = pangu_core_message_at(t->partial, 0)->role == PANGU_ASSISTANT
+                              ? "model_partial" : "tool_partial";
+      if (!partial || !yyjson_mut_obj_add_val(doc, to, field, partial))
+        goto nomem;
+    }
     if (t->tool_replay_json &&
         !yyjson_mut_obj_add_str(doc, to, "tool_replay_json", t->tool_replay_json))
       goto nomem;
@@ -379,6 +388,7 @@ static pg_durable_status decode_snapshot(pg_durable *d, const char *data,
         .when_busy = (pg_durable_when_busy)yyjson_get_uint(wb),
         .display_only = yyjson_get_bool(disp),
         .entry_id = yyjson_get_uint(eid),
+        .trace_parent = yyjson_get_uint(yyjson_obj_get(item, "traceParent")),
         .generation_task_id = yyjson_get_uint(gid)};
     if (rid) {
       if (!yyjson_is_str(rid))
@@ -445,6 +455,8 @@ static pg_durable_status decode_snapshot(pg_durable *d, const char *data,
         .id = yyjson_get_uint(id),
         .version = (uint32_t)yyjson_get_uint(ver_t),
         .conversation_id = yyjson_get_uint(cid),
+        .resumed = 1,
+        .trace_parent = yyjson_get_uint(yyjson_obj_get(item, "traceParent")),
         .owner_task_id = yyjson_get_uint(own),
         .background = yyjson_get_bool(bg),
         .abort_requested = yyjson_get_bool(ab),
@@ -471,6 +483,23 @@ static pg_durable_status decode_snapshot(pg_durable *d, const char *data,
     t->phase = pg_d_strdup(yyjson_get_str(ph), yyjson_get_len(ph));
     t->phase_len = yyjson_get_len(ph);
     t->input_json = pg_d_strdup(yyjson_get_str(ij), yyjson_get_len(ij));
+    yyjson_val *partial = yyjson_obj_get(item, "tool_partial");
+    yyjson_val *model_partial = yyjson_obj_get(item, "model_partial");
+    if (model_partial && partial) goto corrupt;
+    if (model_partial) partial = model_partial;
+    if (partial) {
+      if (pg_d_task_is_terminal(t->status) ||
+          !yyjson_equals_str(kind, model_partial ? "pi.generation" : "pi.tool") ||
+          (model_partial ? !yyjson_equals_str(ph, "request") && !yyjson_equals_str(ph, "poll")
+                         : !yyjson_equals_str(ph, "execute"))) goto corrupt;
+      if (pangu_core_create(NULL, &t->partial) != PANGU_OK) goto nomem;
+      pg_session_status mz = pg_decode_message(partial, t->partial);
+      if (mz == PG_SESSION_NOMEM) goto nomem;
+      if (mz != PG_SESSION_OK ||
+          pangu_core_message_at(t->partial, 0)->role !=
+              (model_partial ? PANGU_ASSISTANT : PANGU_TOOL_RESULT))
+        goto corrupt;
+    }
     yyjson_val *journal = yyjson_obj_get(item, "tool_replay_json");
     if (journal) {
       if (!yyjson_is_str(journal) || !yyjson_get_len(journal) ||
@@ -593,7 +622,7 @@ static int write_all_fsync(int fd, const char *p, size_t n) {
   return z;
 }
 
-pg_durable_status pg_d_store_persist(pg_durable *d) {
+static pg_durable_status persist_snapshot(pg_durable *d) {
   if (d->readonly)
     return PG_DURABLE_READ_ONLY;
   d->seq++;
@@ -814,5 +843,24 @@ pg_durable_status pg_d_store_open(pg_durable *d, int create,
   const void *sp = sqlite3_column_blob(q, 0);
   pg_durable_status z = decode_snapshot(d, (const char *)sp, (size_t)slen);
   sqlite3_finalize(q);
+  return z;
+}
+
+pg_durable_status pg_d_store_persist(pg_durable *d) {
+  if (d->failure) return d->failure;
+  pg_durable_status z = persist_snapshot(d);
+  if (!z) {
+    d->dirty_progress = 0;
+    pg_d_entries(d);
+  } else if (z != PG_DURABLE_READ_ONLY) {
+    /* The effect of a failed backend operation may be unknown. Never
+     * serialize staged state again or allow new work on this instance. */
+    d->failure = z;
+    if (d->active_model) pangu_core_cancel(d->active_model->running);
+    if (d->active_tool) pangu_core_cancel(d->active_tool->running);
+    d->dispatching++;
+    pg_d_report(d, PG_REPORT_HOST, 0, "storage", "durable commit failed");
+    d->dispatching--;
+  }
   return z;
 }

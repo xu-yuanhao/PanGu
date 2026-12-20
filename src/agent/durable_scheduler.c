@@ -38,8 +38,13 @@ uint64_t pg_d_now(const pg_durable *d) {
 }
 
 void pg_d_emit(pg_durable *d, pg_durable_event ev) {
-  if (!d)
+  if (!d || (d->failure && ev.kind != PG_DURABLE_EVENT_CLOSED))
     return;
+  if (ev.kind == PG_DURABLE_EVENT_SUBMISSION &&
+      (ev.submission_status == PG_SUBMISSION_DONE || ev.submission_status == PG_SUBMISSION_UNANSWERED))
+    pg_d_trace(d, (pg_durable_record){.kind = PG_TRACE_SETTLEMENT,
+        .submission_id = ev.id, .conversation_id = ev.conversation_id,
+        .submission_status = ev.submission_status});
   ev.sequence = d->seq;
   d->dispatching++;
   size_t n = d->listener_count;
@@ -53,6 +58,8 @@ void pg_d_emit(pg_durable *d, pg_durable_event ev) {
 
 void pg_d_report(pg_durable *d, pg_durable_report_kind kind, uint64_t task_id,
                  const char *source, const char *msg) {
+  if (d) pg_d_trace(d, (pg_durable_record){.kind = PG_TRACE_REPORT,
+      .task_id = task_id, .report = kind});
   if (!d || !d->report)
     return;
   pangu_slice src = source ? (pangu_slice){source, strlen(source)}
@@ -126,6 +133,7 @@ void pg_d_free_task(pg_d_task *t) {
   free(t->phase);
   free(t->waiting_on);
   free(t->input_json);
+  pg_d_clear_progress(t);
   free(t->tool_replay_json);
   free(t->checkpoint_json);
   free(t->result_json);
@@ -267,6 +275,7 @@ pg_durable_status pg_durable_open(const pg_durable_options *o,
   pg_durable *d = calloc(1, sizeof(*d));
   if (!d)
     return PG_DURABLE_NOMEM;
+  pg_durable_set_progress_policy(d, NULL);
   d->backend = o->backend;
   d->readonly = o->read_only;
   d->restart_limit = o->restart_limit ? o->restart_limit : 3;
@@ -300,20 +309,24 @@ pg_durable_status pg_durable_close(pg_durable *d) {
   if (!d)
     return PG_DURABLE_INVALID;
   if (d->closed)
-    return PG_DURABLE_OK;
-  if (d->dispatching || d->stepping)
+    return d->failure;
+  if (d->dispatching || d->stepping || d->span)
     return PG_DURABLE_BUSY;
+  if (d->dirty_progress && !d->failure)
+    pg_durable_poll_progress(d, 1);
+  pg_d_active_metrics(d, 1);
   d->closed = 1;
   pg_d_emit(d, (pg_durable_event){.kind = PG_DURABLE_EVENT_CLOSED});
   if (d->db) {
-    sqlite3_close(d->db);
+    if (sqlite3_close_v2(d->db) != SQLITE_OK && !d->failure)
+      d->failure = PG_DURABLE_IO;
     d->db = NULL;
   }
-  return PG_DURABLE_OK;
+  return d->failure;
 }
 
 void pg_durable_destroy(pg_durable *d) {
-  if (!d || d->dispatching || d->stepping)
+  if (!d || d->dispatching || d->stepping || d->span)
     return;
   pg_durable_close(d);
   for (size_t i = 0; i < d->conv_count; i++)
@@ -345,6 +358,9 @@ uint64_t pg_durable_sequence(const pg_durable *d) {
 
 pg_durable_status pg_durable_export_snapshot(const pg_durable *d, char **out,
                                              size_t *len) {
+  if (out) *out = NULL;
+  if (len) *len = 0;
+  if (d && d->failure) return d->failure;
   if (!d || d->closed || !out)
     return PG_DURABLE_INVALID;
   return pg_d_store_encode(d, out, len);
@@ -355,8 +371,24 @@ pg_durable_status pg_durable_set_execution(pg_durable *d,
                                            const pg_durable_tool *tools,
                                            size_t tool_count,
                                            const pg_durable_tool_hooks *hooks) {
+  if (d && d->failure) return d->failure;
   if (!d || d->closed || (tool_count && !tools))
     return PG_DURABLE_INVALID;
+  if (d->stepping || d->dispatching) return PG_DURABLE_BUSY;
+  if (loop_cfg && loop_cfg->tool_count && !loop_cfg->tools) return PG_DURABLE_INVALID;
+  for (size_t i = 0; i < tool_count; i++) {
+    if (!tools[i].tool.name.data || !tools[i].tool.name.len) return PG_DURABLE_INVALID;
+  }
+  for (size_t i = 0; loop_cfg && i < loop_cfg->tool_count; i++) {
+    pangu_slice name = loop_cfg->tools[i].name;
+    if (!name.data || !name.len) return PG_DURABLE_INVALID;
+    size_t j = 0;
+    while (j < tool_count && (tools[j].tool.name.len != name.len ||
+           memcmp(tools[j].tool.name.data, name.data, name.len))) ++j;
+    if (j == tool_count) return PG_DURABLE_INVALID;
+  }
+  d->output_schemas = NULL;
+  d->check_output = NULL;
   d->has_loop_cfg = loop_cfg != NULL;
   if (loop_cfg)
     d->loop_cfg = *loop_cfg;
@@ -374,6 +406,7 @@ pg_durable_status pg_durable_set_execution(pg_durable *d,
 
 pg_durable_status pg_durable_register_task(pg_durable *d,
                                            const pg_durable_task_def *def) {
+  if (d && d->failure) return d->failure;
   if (!d || d->closed || !def || !def->name.data || !def->name.len ||
       !def->version || !def->run_phase ||
       (def->initial_checkpoint_json.len && !def->initial_checkpoint_json.data))
@@ -420,6 +453,7 @@ pg_durable_status pg_durable_register_task(pg_durable *d,
 }
 
 pg_durable_status pg_durable_unregister_task(pg_durable *d, pangu_slice name) {
+  if (d && d->failure) return d->failure;
   if (!d || d->closed || !name.data || !name.len)
     return PG_DURABLE_INVALID;
   for (size_t i = 0; i < d->def_count; i++) {
@@ -438,6 +472,7 @@ pg_durable_status pg_durable_unregister_task(pg_durable *d, pangu_slice name) {
 pg_durable_status pg_durable_create_conversation(pg_durable *d,
                                                  uint64_t owner_task_id,
                                                  uint64_t *conv_id) {
+  if (d && d->failure) return d->failure;
   if (conv_id)
     *conv_id = 0;
   if (!d || d->closed || !conv_id)
@@ -464,17 +499,17 @@ pg_durable_status pg_durable_create_conversation(pg_durable *d,
 
 const pangu_core *pg_durable_messages(const pg_durable *d, uint64_t conv_id) {
   pg_d_conv *c = pg_d_find_conv(d, conv_id);
-  return c ? c->messages : NULL;
+  return c && !d->failure && !d->closed ? c->messages : NULL;
 }
 
 pangu_usage pg_durable_usage(const pg_durable *d, uint64_t conv_id) {
   pg_d_conv *c = pg_d_find_conv(d, conv_id);
-  return c ? c->usage : (pangu_usage){0};
+  return c && !d->failure && !d->closed ? c->usage : (pangu_usage){0};
 }
 
 pangu_usage pg_durable_total_usage(const pg_durable *d) {
   pangu_usage sum = {0};
-  if (!d || d->closed)
+  if (!d || d->closed || d->failure)
     return sum;
   for (size_t i = 0; i < d->conv_count; i++)
     pg_d_add_usage(&sum, &d->convs[i].usage);
@@ -496,6 +531,7 @@ static pg_durable_status task_create_internal(
   d->tasks = arr;
   pg_d_task *t = &d->tasks[d->task_count];
   *t = (pg_d_task){.id = ++d->next_task_id,
+                   .trace_parent = d->span ? d->span->record.span_id : 0,
                    .version = version,
                    .conversation_id = o->conversation_id ? o->conversation_id : 1,
                    .owner_task_id = o->owner_task_id,
@@ -522,6 +558,7 @@ static pg_durable_status task_create_internal(
 pg_durable_status pg_durable_task_create(pg_durable *d,
                                          const pg_durable_task_create_options *o,
                                          uint64_t *task_id) {
+  if (d && d->failure) return d->failure;
   return pg_d_create_indexed_task(d, o, (pangu_slice){0}, task_id);
 }
 
@@ -617,20 +654,17 @@ pg_durable_status pg_d_settle_conv_submissions(pg_durable *d, uint64_t conv_id,
       free(s->reason);
       s->reason = reason ? pg_d_strdup(reason, strlen(reason)) : NULL;
       s->reason_len = s->reason ? strlen(s->reason) : 0;
-      pg_d_emit(d, (pg_durable_event){.kind = PG_DURABLE_EVENT_SUBMISSION,
-                                      .id = s->id,
-                                      .conversation_id = conv_id,
-                                      .submission_status = st});
+      if (reason && !s->reason) return PG_DURABLE_NOMEM;
     }
   }
   return PG_DURABLE_OK;
 }
 
-pg_durable_status pg_durable_submit(pg_durable *d, uint64_t conv_id,
+static pg_durable_status admit(pg_durable *d, uint64_t conv_id,
                                     const pg_durable_submission_draft *draft,
                                     uint64_t *submission_id) {
-  if (submission_id)
-    *submission_id = 0;
+  if (submission_id) *submission_id = 0;
+  if (d && d->failure) return d->failure;
   if (!d || d->closed || !draft || !draft->message ||
       (draft->request_id.len && !draft->request_id.data))
     return PG_DURABLE_INVALID;
@@ -648,6 +682,10 @@ pg_durable_status pg_durable_submit(pg_durable *d, uint64_t conv_id,
       if (s->conversation_id == cid &&
           slice_eq((pangu_slice){s->request_id, s->request_id_len},
                    draft->request_id)) {
+        if (d->span) {
+          d->span->record.duplicate = 1;
+          d->span->record.submission_status = s->status;
+        }
         if (submission_id)
           *submission_id = s->id;
         return PG_DURABLE_OK;
@@ -667,62 +705,75 @@ pg_durable_status pg_durable_submit(pg_durable *d, uint64_t conv_id,
   pg_d_sub *s = &d->subs[d->sub_count];
   *s = (pg_d_sub){.id = ++d->next_sub_id,
                   .conversation_id = cid,
+                  .trace_parent = d->span ? d->span->record.span_id : 0,
                   .when_busy = draft->when_busy,
                   .display_only = draft->display_only ? 1 : 0};
   if (draft->request_id.len) {
     s->request_id = pg_d_strdup(draft->request_id.data, draft->request_id.len);
     s->request_id_len = draft->request_id.len;
-    if (!s->request_id)
+    if (!s->request_id) {
+      d->next_sub_id--;
       return PG_DURABLE_NOMEM;
+    }
   }
   d->sub_count++;
 
   uint64_t sid = s->id;
-  if (draft->display_only) {
-    if (pangu_core_append(conv->messages, draft->message) != PANGU_OK)
-      return PG_DURABLE_NOMEM;
-    s->entry_id = pangu_core_message_count(conv->messages);
-    s->status = PG_SUBMISSION_DONE;
-  } else if (conv->active_generation_id) {
-    if (pangu_core_create(NULL, &s->message) != PANGU_OK ||
-        pangu_core_append(s->message, draft->message) != PANGU_OK)
-      return PG_DURABLE_NOMEM;
+  size_t old_tasks = d->task_count;
+  uint64_t old_id = d->next_task_id;
+  int queued = !draft->display_only && conv->active_generation_id;
+  pg_durable_status z = PG_DURABLE_NOMEM;
+  if (queued) {
+    if (pangu_core_create(NULL, &s->message) != PANGU_OK) goto reject;
     uint64_t *ib =
         realloc(conv->inbox_ids, (conv->inbox_count + 1) * sizeof(uint64_t));
-    if (!ib)
-      return PG_DURABLE_NOMEM;
+    if (!ib) goto reject;
     conv->inbox_ids = ib;
+  } else if (!draft->display_only) {
+    z = pg_d_start_generation_for_conv(d, conv);
+    if (z) goto reject;
+    s->generation_task_id = conv->active_generation_id;
+  }
+  /* All fallible setup precedes the append. Before storage is touched,
+   * allocation/validation errors can still reject just this submission. */
+  pangu_status rc = pangu_core_append(queued ? s->message : conv->messages, draft->message);
+  if (rc != PANGU_OK) {
+    z = rc == PANGU_NOMEM ? PG_DURABLE_NOMEM : PG_DURABLE_INVALID;
+    goto reject;
+  }
+  if (queued) {
     conv->inbox_ids[conv->inbox_count++] = sid;
     s->status = PG_SUBMISSION_QUEUED;
   } else {
-    if (pangu_core_append(conv->messages, draft->message) != PANGU_OK)
-      return PG_DURABLE_NOMEM;
     s->entry_id = pangu_core_message_count(conv->messages);
-    pg_durable_status gz = pg_d_start_generation_for_conv(d, conv);
-    if (gz != PG_DURABLE_OK)
-      return gz;
-    conv = pg_d_find_conv(d, cid);
-    s = pg_d_find_sub(d, sid);
-    s->status = PG_SUBMISSION_PLACED;
-    s->generation_task_id = conv->active_generation_id;
+    s->status = draft->display_only ? PG_SUBMISSION_DONE : PG_SUBMISSION_PLACED;
   }
-
-  pg_durable_status z = pg_d_store_persist(d);
-  if (z != PG_DURABLE_OK)
-    return z;
+  z = pg_d_store_persist(d);
+  if (z) return z;
   if (submission_id)
     *submission_id = sid;
   s = pg_d_find_sub(d, sid);
+  if (d->span) d->span->record.submission_status = s->status;
   pg_d_emit(d, (pg_durable_event){.kind = PG_DURABLE_EVENT_SUBMISSION,
                                   .id = sid,
                                   .conversation_id = cid,
                                   .submission_status = s->status});
   pg_d_boundary(d, PG_BOUNDARY_ADMISSION, sid);
   return PG_DURABLE_OK;
+reject:
+  if (d->task_count > old_tasks) {
+    pg_d_free_task(&d->tasks[--d->task_count]);
+    conv->active_generation_id = 0;
+  }
+  d->next_task_id = old_id;
+  d->next_sub_id--;
+  pg_d_free_sub(&d->subs[--d->sub_count]);
+  return z;
 }
 
 pg_durable_status pg_durable_submission_get(const pg_durable *d, uint64_t id,
                                             pg_durable_submission_record *out) {
+  if (d && d->failure) return d->failure;
   if (!d || d->closed || !out)
     return PG_DURABLE_INVALID;
   pg_d_sub *s = pg_d_find_sub(d, id);
@@ -739,8 +790,23 @@ pg_durable_status pg_durable_submission_get(const pg_durable *d, uint64_t id,
   return PG_DURABLE_OK;
 }
 
+pg_durable_status pg_durable_submit(pg_durable *d, uint64_t cid,
+                                    const pg_durable_submission_draft *draft,
+                                    uint64_t *out) {
+  if (!d || d->closed || d->failure || !draft) return admit(d, cid, draft, out);
+  pg_d_span span = {0};
+  pg_d_begin(d, &span, NULL, cid ? cid : 1, !!draft->display_only);
+  uint64_t id = 0;
+  pg_durable_status z = admit(d, cid, draft, &id);
+  if (out) *out = id;
+  span.record.submission_id = id;
+  pg_d_end(d, &span, z);
+  return z;
+}
+
 pg_durable_status pg_durable_submission_abort(pg_durable *d, uint64_t id,
                                               pg_durable_abort_result *out) {
+  if (d && d->failure) return d->failure;
   if (!d || d->closed || !out)
     return PG_DURABLE_INVALID;
   if (d->readonly)
@@ -805,6 +871,7 @@ static pg_durable_status pump_inbox(pg_durable *d, uint64_t conv_id) {
   s = pg_d_find_sub(d, sid);
   s->status = PG_SUBMISSION_PLACED;
   s->generation_task_id = c->active_generation_id;
+  pg_d_find_task(d, s->generation_task_id)->trace_parent = s->trace_parent;
   return PG_DURABLE_OK;
 }
 
@@ -820,8 +887,9 @@ static pg_durable_status finalize_terminal_task(pg_durable *d, uint64_t task_id,
     if (outcome == PG_TASK_CANCELLED || outcome == PG_TASK_FAILED ||
         outcome == PG_TASK_FAULTED)
       propagate_abort(d, task_id, "owner_ended", 11);
-    return PG_DURABLE_OK;
+    return pg_d_store_persist(d);
   }
+  pg_d_clear_progress(t);
   t->status = outcome;
   t->in_flight_persisted = 0;
   free(t->waiting_on);
@@ -830,7 +898,8 @@ static pg_durable_status finalize_terminal_task(pg_durable *d, uint64_t task_id,
   t->sleep_until_ms = 0;
   uint64_t cid = t->conversation_id;
   pg_d_conv *conv = pg_d_find_conv(d, cid);
-  if (conv && conv->active_generation_id == task_id) {
+  int generation = conv && conv->active_generation_id == task_id;
+  if (generation) {
     conv->active_generation_id = 0;
     pg_durable_submission_status ss =
         outcome == PG_TASK_COMPLETED ? PG_SUBMISSION_DONE
@@ -839,10 +908,19 @@ static pg_durable_status finalize_terminal_task(pg_durable *d, uint64_t task_id,
                       : outcome == PG_TASK_CANCELLED ? "cancelled"
                       : outcome == PG_TASK_FAULTED   ? "faulted"
                                                      : "failed";
-    pg_d_settle_conv_submissions(d, cid, task_id, ss, rsn);
-    pg_durable_status pz = pump_inbox(d, cid);
+    pg_durable_status pz = pg_d_settle_conv_submissions(d, cid, task_id, ss, rsn);
+    if (!pz) pz = pump_inbox(d, cid);
     if (pz != PG_DURABLE_OK)
       return pz;
+  }
+  pg_durable_status stored = pg_d_store_persist(d);
+  if (stored) return stored;
+  for (size_t i = 0, end = generation ? d->sub_count : 0; i < end; ++i) {
+    const pg_d_sub *s = &d->subs[i];
+    if (s->generation_task_id == task_id && s->conversation_id == cid)
+      pg_d_emit(d, (pg_durable_event){.kind = PG_DURABLE_EVENT_SUBMISSION,
+                                      .id = s->id, .conversation_id = cid,
+                                      .submission_status = s->status});
   }
   pg_d_emit(d, (pg_durable_event){.kind = PG_DURABLE_EVENT_TASK,
                                   .id = task_id,
@@ -865,6 +943,7 @@ uint64_t pg_durable_runtime_now_ms(const pg_durable_runtime *rt) {
 pg_durable_status pg_durable_runtime_checkpoint(pg_durable_runtime *rt,
                                                 pangu_slice phase,
                                                 pangu_slice checkpoint_json) {
+  if (rt && rt->d->failure) return rt->d->failure;
   if (!rt || !phase.data || !phase.len || !checkpoint_json.data ||
       !checkpoint_json.len)
     return PG_DURABLE_INVALID;
@@ -878,6 +957,7 @@ pg_durable_status pg_durable_runtime_checkpoint(pg_durable_runtime *rt,
     free(nc);
     return PG_DURABLE_NOMEM;
   }
+  int changed = !slice_eq((pangu_slice){t->phase, t->phase_len}, phase);
   free(t->phase);
   t->phase = np;
   t->phase_len = phase.len;
@@ -886,7 +966,11 @@ pg_durable_status pg_durable_runtime_checkpoint(pg_durable_runtime *rt,
   t->status = PG_TASK_RUNNING;
   t->restarts = 0;
   rt->transitioned = 1;
-  return pg_d_store_persist(rt->d);
+  pg_durable_status z = pg_d_store_persist(rt->d);
+  if (!z && changed)
+    pg_d_trace(rt->d, (pg_durable_record){.kind = PG_TRACE_CHECKPOINT,
+        .task_id = rt->task_id, .phase = {np, t->phase_len}});
+  return z;
 }
 
 pg_durable_status pg_durable_runtime_wait(pg_durable_runtime *rt,
@@ -895,6 +979,7 @@ pg_durable_status pg_durable_runtime_wait(pg_durable_runtime *rt,
                                           const uint64_t *on_task_ids,
                                           size_t on_count,
                                           pg_task_join_policy policy) {
+  if (rt && rt->d->failure) return rt->d->failure;
   if (!rt || !phase.data || !phase.len || !checkpoint_json.data ||
       !checkpoint_json.len || (on_count && !on_task_ids))
     return PG_DURABLE_INVALID;
@@ -931,6 +1016,7 @@ pg_durable_status pg_durable_runtime_sleep(pg_durable_runtime *rt,
                                            pangu_slice phase,
                                            pangu_slice checkpoint_json,
                                            uint64_t until_ms) {
+  if (rt && rt->d->failure) return rt->d->failure;
   if (!rt || !phase.data || !phase.len || !checkpoint_json.data ||
       !checkpoint_json.len)
     return PG_DURABLE_INVALID;
@@ -972,6 +1058,7 @@ pg_durable_status pg_d_commit_tool_store(pg_durable_runtime *rt,
   char *result = pg_d_strdup(receipt.data, receipt.len);
   if (!result) return PG_DURABLE_NOMEM;
   pg_d_task previous = *t;
+  t->partial = t->pending = NULL;
   char *old_store = c->codemode_store;
   c->codemode_store = rt->store_draft;
   t->result_json = result;
@@ -986,6 +1073,7 @@ pg_durable_status pg_d_commit_tool_store(pg_durable_runtime *rt,
     return z;
   }
   free(old_store);
+  pg_d_clear_progress(&previous);
   free(previous.result_json);
   rt->store_draft = NULL;
   rt->transitioned = 1;
@@ -997,6 +1085,7 @@ pg_durable_status pg_d_commit_tool_store(pg_durable_runtime *rt,
 
 pg_durable_status pg_durable_runtime_complete(pg_durable_runtime *rt,
                                               pangu_slice result_json) {
+  if (rt && rt->d->failure) return rt->d->failure;
   if (!rt)
     return PG_DURABLE_INVALID;
   pg_d_task *t = pg_d_find_task(rt->d, rt->task_id);
@@ -1010,12 +1099,12 @@ pg_durable_status pg_durable_runtime_complete(pg_durable_runtime *rt,
   t->result_json = rj;
   t->restarts = 0;
   rt->transitioned = 1;
-  pg_durable_status z = finalize_terminal_task(rt->d, rt->task_id, PG_TASK_COMPLETED);
-  return z == PG_DURABLE_OK ? pg_d_store_persist(rt->d) : z;
+  return finalize_terminal_task(rt->d, rt->task_id, PG_TASK_COMPLETED);
 }
 
 pg_durable_status pg_durable_runtime_fail(pg_durable_runtime *rt,
                                           pangu_slice error_message) {
+  if (rt && rt->d->failure) return rt->d->failure;
   if (!rt)
     return PG_DURABLE_INVALID;
   pg_d_task *t = pg_d_find_task(rt->d, rt->task_id);
@@ -1030,12 +1119,12 @@ pg_durable_status pg_durable_runtime_fail(pg_durable_runtime *rt,
   t->error_message = em;
   t->restarts = 0;
   rt->transitioned = 1;
-  pg_durable_status z = finalize_terminal_task(rt->d, rt->task_id, PG_TASK_FAILED);
-  return z == PG_DURABLE_OK ? pg_d_store_persist(rt->d) : z;
+  return finalize_terminal_task(rt->d, rt->task_id, PG_TASK_FAILED);
 }
 
 pg_durable_status pg_durable_runtime_cancel(pg_durable_runtime *rt,
                                             pangu_slice reason) {
+  if (rt && rt->d->failure) return rt->d->failure;
   if (!rt)
     return PG_DURABLE_INVALID;
   pg_d_task *t = pg_d_find_task(rt->d, rt->task_id);
@@ -1051,12 +1140,12 @@ pg_durable_status pg_durable_runtime_cancel(pg_durable_runtime *rt,
   }
   t->restarts = 0;
   rt->transitioned = 1;
-  pg_durable_status z = finalize_terminal_task(rt->d, rt->task_id, PG_TASK_CANCELLED);
-  return z == PG_DURABLE_OK ? pg_d_store_persist(rt->d) : z;
+  return finalize_terminal_task(rt->d, rt->task_id, PG_TASK_CANCELLED);
 }
 
 pg_durable_status pg_durable_runtime_add_usage(pg_durable_runtime *rt,
                                                const pangu_usage *usage) {
+  if (rt && rt->d->failure) return rt->d->failure;
   if (!rt || !usage)
     return PG_DURABLE_INVALID;
   pg_d_task *t = pg_d_find_task(rt->d, rt->task_id);
@@ -1088,6 +1177,7 @@ static int wait_satisfied(const pg_durable *d, const pg_d_task *t) {
 }
 
 pg_durable_status pg_durable_wake_timers(pg_durable *d, size_t *woken) {
+  if (d && d->failure) return d->failure;
   if (woken)
     *woken = 0;
   if (!d || d->closed)
@@ -1115,7 +1205,7 @@ pg_durable_status pg_durable_wake_timers(pg_durable *d, size_t *woken) {
 }
 
 uint64_t pg_durable_next_wake_ms(const pg_durable *d) {
-  if (!d || d->closed)
+  if (!d || d->closed || d->failure)
     return 0;
   uint64_t best = 0;
   for (size_t i = 0; i < d->task_count; i++) {
@@ -1127,6 +1217,7 @@ uint64_t pg_durable_next_wake_ms(const pg_durable *d) {
 }
 
 pg_durable_status pg_durable_step(pg_durable *d, int *progressed) {
+  if (d && d->failure) return d->failure;
   if (progressed)
     *progressed = 0;
   if (!d || d->closed)
@@ -1135,6 +1226,7 @@ pg_durable_status pg_durable_step(pg_durable *d, int *progressed) {
     return PG_DURABLE_READ_ONLY;
   if (d->stepping)
     return PG_DURABLE_BUSY;
+  pg_d_span span = {0};
   d->stepping = 1;
   pg_durable_status z = PG_DURABLE_OK;
 
@@ -1150,8 +1242,6 @@ pg_durable_status pg_durable_step(pg_durable *d, int *progressed) {
     if (t->status == PG_TASK_COMPLETING &&
         !task_owns_live_ordinary_work(d, t->id)) {
       z = finalize_terminal_task(d, t->id, t->pending_outcome);
-      if (z == PG_DURABLE_OK)
-        z = pg_d_store_persist(d);
       if (progressed)
         *progressed = 1;
       goto out;
@@ -1234,6 +1324,11 @@ pg_durable_status pg_durable_step(pg_durable *d, int *progressed) {
     if (z != PG_DURABLE_OK)
       goto out;
 
+    pg_d_begin(d, &span, t, t->conversation_id, 0);
+    /* A recovered request keeps its original cutoff. Never send the
+     * interrupted fragment back to the provider on this attempt. */
+    z = pg_d_convert_partial(d, t);
+    if (z) goto out;
     pg_durable_task_info info = {0};
     z = fill_task_info(d, t, &info);
     if (z != PG_DURABLE_OK)
@@ -1252,6 +1347,10 @@ pg_durable_status pg_durable_step(pg_durable *d, int *progressed) {
       hz = def.run_phase(def.ctx, &info, &rt);
     }
 
+    if (d->failure) {
+      z = d->failure;
+      goto out;
+    }
     t = pg_d_find_task(d, tid);
     if (t) {
       t->in_flight_persisted = 0;
@@ -1260,9 +1359,9 @@ pg_durable_status pg_durable_step(pg_durable *d, int *progressed) {
         t->error_message = pg_d_strdup("task handler faulted", 20);
         pg_d_report(d, PG_REPORT_TASK, tid, t->kind, "task handler faulted");
         z = finalize_terminal_task(d, tid, PG_TASK_FAULTED);
-      }
-      if (z == PG_DURABLE_OK)
+      } else if (!pg_d_task_is_terminal(t->status)) {
         z = pg_d_store_persist(d);
+      }
     }
     if (progressed)
       *progressed = 1;
@@ -1272,11 +1371,13 @@ pg_durable_status pg_durable_step(pg_durable *d, int *progressed) {
   if (woken && progressed)
     *progressed = 1;
 out:
+  pg_d_end(d, &span, z);
   d->stepping = 0;
   return z;
 }
 
 pg_durable_status pg_durable_drain(pg_durable *d) {
+  if (d && d->failure) return d->failure;
   if (!d || d->closed)
     return PG_DURABLE_INVALID;
   int progressed = 1;
@@ -1290,6 +1391,7 @@ pg_durable_status pg_durable_drain(pg_durable *d) {
 
 pg_durable_status pg_durable_cancel_task(pg_durable *d, uint64_t task_id,
                                          pangu_slice reason) {
+  if (d && d->failure) return d->failure;
   if (!d || d->closed || (reason.len && !reason.data))
     return PG_DURABLE_INVALID;
   if (d->readonly)
@@ -1299,10 +1401,12 @@ pg_durable_status pg_durable_cancel_task(pg_durable *d, uint64_t task_id,
     return PG_DURABLE_NOT_FOUND;
   if (pg_d_task_is_terminal(t->status))
     return PG_DURABLE_OK;
+  char *copy = reason.len ? pg_d_strdup(reason.data, reason.len) : NULL;
+  if (reason.len && !copy) return PG_DURABLE_NOMEM;
   t->abort_requested = 1;
   free(t->abort_reason);
-  t->abort_reason = reason.len ? pg_d_strdup(reason.data, reason.len) : NULL;
-  t->abort_reason_len = t->abort_reason ? reason.len : 0;
+  t->abort_reason = copy;
+  t->abort_reason_len = reason.len;
   if (t->status == PG_TASK_WAITING || t->status == PG_TASK_SLEEPING) {
     free(t->waiting_on);
     t->waiting_on = NULL;
@@ -1310,12 +1414,21 @@ pg_durable_status pg_durable_cancel_task(pg_durable *d, uint64_t task_id,
     t->sleep_until_ms = 0;
     t->status = PG_TASK_RUNNING;
   }
-  propagate_abort(d, task_id, reason.data, reason.len);
+  propagate_abort(d, task_id, copy, reason.len);
+  if (d->active_model && d->active_model->running) {
+    pg_d_task *model = pg_d_find_task(d, d->active_model->task_id);
+    if (model && model->abort_requested) pangu_core_cancel(d->active_model->running);
+  }
+  if (d->active_tool && d->active_tool->running) {
+    pg_d_task *active = pg_d_find_task(d, d->active_tool->task_id);
+    if (active && active->abort_requested) pangu_core_cancel(d->active_tool->running);
+  }
   return pg_d_store_persist(d);
 }
 
 pg_durable_status pg_durable_cancel_wait(pg_durable *d,
                                          uint64_t waiter_task_id) {
+  if (d && d->failure) return d->failure;
   if (!d || d->closed)
     return PG_DURABLE_INVALID;
   if (d->readonly)
@@ -1335,6 +1448,7 @@ pg_durable_status pg_durable_cancel_wait(pg_durable *d,
 }
 
 pg_durable_status pg_durable_task_retry(pg_durable *d, uint64_t task_id) {
+  if (d && d->failure) return d->failure;
   if (!d || d->closed)
     return PG_DURABLE_INVALID;
   if (d->readonly)
@@ -1349,11 +1463,12 @@ pg_durable_status pg_durable_task_retry(pg_durable *d, uint64_t task_id) {
 }
 
 size_t pg_durable_task_count(const pg_durable *d) {
-  return d && !d->closed ? d->task_count : 0;
+  return d && !d->closed && !d->failure ? d->task_count : 0;
 }
 
 pg_durable_status pg_durable_task_at(const pg_durable *d, size_t index,
                                      pg_durable_task_info *out) {
+  if (d && d->failure) return d->failure;
   if (!d || d->closed || !out)
     return PG_DURABLE_INVALID;
   if (index >= d->task_count)
@@ -1363,6 +1478,7 @@ pg_durable_status pg_durable_task_at(const pg_durable *d, size_t index,
 
 pg_durable_status pg_durable_task_get(const pg_durable *d, uint64_t task_id,
                                       pg_durable_task_info *out) {
+  if (d && d->failure) return d->failure;
   if (!d || d->closed || !out)
     return PG_DURABLE_INVALID;
   pg_d_task *t = pg_d_find_task(d, task_id);
@@ -1373,6 +1489,7 @@ pg_durable_status pg_durable_task_get(const pg_durable *d, uint64_t task_id,
 
 pg_durable_status pg_durable_subscribe(pg_durable *d, pg_durable_listener fn,
                                        void *ctx, uint64_t *sub_id) {
+  if (d && d->failure) return d->failure;
   if (!d || d->closed || !fn || !sub_id)
     return PG_DURABLE_INVALID;
   pg_d_listener *arr =

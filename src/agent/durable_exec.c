@@ -52,10 +52,20 @@ typedef struct {
   uint64_t conv_id;
   uint64_t task_id;
   pangu_core *captured;
+  pg_durable_status error;
 } model_bridge;
 
 static void model_live_cb(void *ctx, pangu_core *core, const pangu_event *e) {
   model_bridge *b = ctx;
+  if (b->error || pangu_core_message_count(b->captured)) return;
+  if ((e->kind == PANGU_MESSAGE_START || e->kind == PANGU_MESSAGE_UPDATE) &&
+      e->message && e->message->role == PANGU_ASSISTANT && e->message->content_count) {
+    b->error = pg_d_progress(b->d, b->task_id, e->message);
+    if (b->error) {
+      pangu_core_cancel(core);
+      return;
+    }
+  }
   pg_d_emit(b->d, (pg_durable_event){.kind = PG_DURABLE_EVENT_LIVE,
                                      .id = b->task_id,
                                      .conversation_id = b->conv_id,
@@ -63,7 +73,11 @@ static void model_live_cb(void *ctx, pangu_core *core, const pangu_event *e) {
   if (e->kind == PANGU_MESSAGE_END && e->message &&
       e->message->role == PANGU_ASSISTANT &&
       !pangu_core_message_count(b->captured)) {
-    pangu_core_append(b->captured, e->message);
+    if (pangu_core_append(b->captured, e->message) != PANGU_OK) {
+      b->error = PG_DURABLE_NOMEM;
+      pangu_core_cancel(core);
+      return;
+    }
     /* Durable executes tool calls via durable pi.tool tasks, never inside Core. */
     for (size_t i = 0; i < e->message->content_count; i++) {
       if (e->message->content[i].kind == PANGU_TOOL_CALL) {
@@ -84,7 +98,7 @@ static pangu_turn_decision finish_one_turn(void *ctx, pangu_core *core,
 
 static pg_durable_status invoke_model_once(pg_durable *d, uint64_t conv_id,
                                            uint64_t task_id, size_t cutoff,
-                                           pangu_core **out_assistant) {
+                                           pangu_slice fetch, pangu_core **out_assistant) {
   *out_assistant = NULL;
   if (!d->has_loop_cfg ||
       (!d->loop_cfg.request_events && !d->loop_cfg.request &&
@@ -112,15 +126,43 @@ static pg_durable_status invoke_model_once(pg_durable *d, uint64_t conv_id,
     }
   }
   pangu_loop_config cfg = d->loop_cfg;
-  cfg.tools = NULL;
-  cfg.tool_count = 0;
+  if (fetch.len) cfg.request_options_json = fetch;
+  /* Advertise the selected declarations, never their executors. Only the
+   * durable task below may cross the side-effect boundary. */
+  pangu_tool *visible = cfg.tool_count ? calloc(cfg.tool_count, sizeof(*visible)) : NULL;
+  if (cfg.tool_count && !visible) {
+    pangu_core_destroy(core);
+    pangu_core_destroy(res);
+    return PG_DURABLE_NOMEM;
+  }
+  for (size_t i = 0; i < cfg.tool_count; ++i) {
+    const pangu_tool *t = &find_tool(d, cfg.tools[i].name)->tool;
+    visible[i] = (pangu_tool){.name = t->name, .description = t->description,
+        .schema_json = t->schema_json, .sampling = t->sampling,
+        .has_constrained_sampling = t->has_constrained_sampling,
+        .constrained_sampling = t->constrained_sampling};
+  }
+  cfg.tools = visible;
+  cfg.finish_turn_context = NULL;
   cfg.finish_turn = finish_one_turn;
-  model_bridge mb = {d, conv_id, task_id, res};
+  model_bridge mb = {d, conv_id, task_id, res, PG_DURABLE_OK};
   uint64_t sub_id = 0;
-  pangu_core_subscribe(core, model_live_cb, &mb, &sub_id);
+  if (pangu_core_subscribe(core, model_live_cb, &mb, &sub_id) != PANGU_OK) {
+    free(visible);
+    pangu_core_destroy(core);
+    pangu_core_destroy(res);
+    return PG_DURABLE_NOMEM;
+  }
+  d->active_model->running = core;
   pangu_status z = pangu_core_run(core, NULL, 0, &cfg);
+  d->active_model->running = NULL;
   pangu_core_unsubscribe(core, sub_id);
+  free(visible);
   pangu_core_destroy(core);
+  if (mb.error) {
+    pangu_core_destroy(res);
+    return mb.error;
+  }
   if (!pangu_core_message_count(res)) {
     pangu_core_destroy(res);
     return z == PANGU_NOMEM ? PG_DURABLE_NOMEM : PG_DURABLE_FAILED;
@@ -161,6 +203,68 @@ static pg_durable_status spawn_tool_task(pg_durable *d, uint64_t conv_id,
   pg_durable_status z = pg_durable_task_create(d, &to, out_tid);
   free(in_json);
   return z;
+}
+
+/* Keep the full provider handle, never the request options (which may
+ * contain credentials). Reopening a poll must not submit the prompt again. */
+static pg_durable_status defer_response(pg_durable_runtime *rt, pangu_slice json,
+                                        uint64_t attempt, size_t cutoff,
+                                        uint64_t previous) {
+  yyjson_doc *doc = yyjson_read(json.data, json.len, 0);
+  yyjson_val *handle = yyjson_doc_get_root(doc);
+  yyjson_val *delay = yyjson_obj_get(handle, "pollAfterMs");
+  yyjson_val *id = yyjson_obj_get(handle, "id");
+  if (!yyjson_is_str(id) || !yyjson_get_len(id) || (delay && !yyjson_is_uint(delay))) {
+    yyjson_doc_free(doc);
+    return pg_durable_runtime_fail(rt, SL("invalid deferred response handle"));
+  }
+  uint64_t ms = delay ? yyjson_get_uint(delay) : 5000;
+  uint64_t now = pg_d_now(rt->d);
+  if (ms > UINT64_MAX - now || previous == UINT64_MAX) {
+    yyjson_doc_free(doc);
+    return pg_durable_runtime_fail(rt, SL("invalid deferred poll deadline"));
+  }
+  uint64_t at = now + ms;
+  if (previous && at <= previous) at = previous + 1;
+  yyjson_mut_doc *cp = yyjson_mut_doc_new(NULL);
+  yyjson_mut_val *root = cp ? yyjson_mut_obj(cp) : NULL;
+  size_t len = 0;
+  char *text = NULL;
+  if (root && yyjson_mut_obj_add_str(cp, root, "phase", "poll") &&
+      yyjson_mut_obj_add_uint(cp, root, "attempt", attempt) &&
+      yyjson_mut_obj_add_uint(cp, root, "cutoff", cutoff) &&
+      yyjson_mut_obj_add_uint(cp, root, "pollAt", at) &&
+      yyjson_mut_obj_add_val(cp, root, "handle", yyjson_val_mut_copy(cp, handle)))
+    text = yyjson_mut_val_write(root, 0, &len);
+  yyjson_mut_doc_free(cp);
+  yyjson_doc_free(doc);
+  if (!text) return PG_DURABLE_NOMEM;
+  pg_durable_status z = pg_durable_runtime_sleep(rt, SL("poll"), (pangu_slice){text, len}, at);
+  free(text);
+  return z;
+}
+
+static pg_durable_status fetch_options(const pg_durable *d, yyjson_val *handle,
+                                        char **out, size_t *len) {
+  yyjson_val *id = yyjson_obj_get(handle, "id");
+  if (!yyjson_is_str(id) || !yyjson_get_len(id)) return PG_DURABLE_CORRUPT;
+  const pangu_model_config *model = &d->loop_cfg.model_config;
+  const char *keys[] = {"modelId", "api", "provider"};
+  pangu_slice fields[] = {model->id, model->api, model->provider};
+  for (size_t i = 0; i < 3; i++) {
+    yyjson_val *v = yyjson_obj_get(handle, keys[i]);
+    if (v && (!yyjson_is_str(v) ||
+              !slice_eq(fields[i], (pangu_slice){yyjson_get_str(v), yyjson_get_len(v)})))
+      return PG_DURABLE_INVALID;
+  }
+  yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+  yyjson_mut_val *root = doc ? yyjson_mut_obj(doc) : NULL;
+  if (root && yyjson_mut_obj_add_strn(doc, root, "fetchDeferred",
+                                     yyjson_get_str(id), yyjson_get_len(id)) &&
+      yyjson_mut_obj_add_val(doc, root, "deferredHandle", yyjson_val_mut_copy(doc, handle)))
+    *out = yyjson_mut_val_write(root, 0, len);
+  yyjson_mut_doc_free(doc);
+  return *out ? PG_DURABLE_OK : PG_DURABLE_NOMEM;
 }
 
 static pg_durable_status gen_run_phase(void *ctx,
@@ -207,16 +311,51 @@ static pg_durable_status gen_run_phase(void *ctx,
                                          (pangu_slice){buf, (size_t)n});
   }
 
-  if (slice_eq(task->phase, SL("request"))) {
+  int polling = slice_eq(task->phase, SL("poll"));
+  if (polling || slice_eq(task->phase, SL("request"))) {
     yyjson_val *cv = yyjson_obj_get(root, "cutoff");
     size_t cutoff = yyjson_is_uint(cv) ? (size_t)yyjson_get_uint(cv) : 0;
+    uint64_t previous = yyjson_get_uint(yyjson_obj_get(root, "pollAt"));
+    char *fetch = NULL;
+    size_t len = 0;
+    if (polling) {
+      if (previous > pg_d_now(d)) {
+        yyjson_doc_free(cp);
+        return pg_durable_runtime_sleep(rt, SL("poll"), task->checkpoint_json, previous);
+      }
+      pg_durable_status z = fetch_options(d, yyjson_obj_get(root, "handle"), &fetch, &len);
+      if (z) {
+        yyjson_doc_free(cp);
+        return z == PG_DURABLE_NOMEM ? z
+            : pg_durable_runtime_fail(rt, SL("invalid deferred model or handle"));
+      }
+    }
     yyjson_doc_free(cp);
     pangu_core *asst_box = NULL;
-    pg_durable_status mz =
-        invoke_model_once(d, cid, task->id, cutoff, &asst_box);
-    if (mz != PG_DURABLE_OK)
+    d->active_model = rt;
+    pg_durable_status mz = invoke_model_once(
+        d, cid, task->id, cutoff, (pangu_slice){fetch, len}, &asst_box);
+    d->active_model = NULL;
+    free(fetch);
+    pg_d_task *current = pg_d_find_task(d, task->id);
+    if (current && current->abort_requested) {
+      pangu_core_destroy(asst_box);
+      pg_durable_status converted = pg_d_convert_partial(d, current);
+      if (converted) return converted;
+      return pg_durable_runtime_cancel(rt, SL("aborted"));
+    }
+    if (mz != PG_DURABLE_OK) {
+      pg_durable_status converted = pg_d_convert_partial(d, current);
+      if (converted) return converted;
       return pg_durable_runtime_fail(rt, SL("model request failed"));
+    }
+    pg_d_clear_progress(current);
     const pangu_message *asst = pangu_core_message_at(asst_box, 0);
+    if (asst->stop_reason == PANGU_DEFERRED && asst->deferred_json.len) {
+      pg_durable_status z = defer_response(rt, asst->deferred_json, attempt, cutoff, previous);
+      pangu_core_destroy(asst_box);
+      return z;
+    }
     pg_durable_runtime_add_usage(rt, &asst->usage);
     pg_d_conv *conv = pg_d_find_conv(d, cid);
     pg_d_add_usage(&conv->usage, &asst->usage);
@@ -246,11 +385,12 @@ static pg_durable_status gen_run_phase(void *ctx,
     /* Collect tool calls from assistant message */
     size_t tc_count = 0;
     for (size_t i = 0; i < asst->content_count; i++)
-      if (asst->content[i].kind == PANGU_TOOL_CALL)
+      if (asst->stop_reason == PANGU_TOOL_USE && asst->content[i].kind == PANGU_TOOL_CALL)
         tc_count++;
 
     if (!tc_count) {
-      int is_err = asst->stop_reason == PANGU_ERROR;
+      int is_err = asst->stop_reason != PANGU_STOP && asst->stop_reason != PANGU_LENGTH &&
+                   asst->stop_reason != PANGU_TOOL_USE;
       pangu_slice err_msg = asst->error;
       char res_buf[64];
       int rn = snprintf(res_buf, sizeof(res_buf), "{\"entryId\":%llu}",
@@ -262,7 +402,7 @@ static pg_durable_status gen_run_phase(void *ctx,
                        rt, (pangu_slice){res_buf, (size_t)rn});
       pangu_core_destroy(asst_box);
       if (z == PG_DURABLE_OK)
-        pg_d_boundary(d, PG_BOUNDARY_OUTPUT_COMMIT, task->id);
+        pg_d_boundary(d, PG_BOUNDARY_OUTPUT_COMMIT, pg_durable_runtime_task_id(rt));
       return z;
     }
 
@@ -512,22 +652,51 @@ static pg_durable_status parse_tool_input(const pg_durable *d, uint64_t conv_id,
 typedef struct {
   pangu_core *result;
   pangu_status status;
+  pg_durable *owner;
+  uint64_t task_id;
+  const pangu_content *call;
+  uint64_t conversation_id;
+  pg_durable_status storage_error;
 } tool_capture;
+
+/* No callbacks during persistence. Keep the old snapshot on failure. */
+static pg_durable_status replace_partial(pg_durable *d, pg_d_task *task,
+                                          pangu_core *next) {
+  pangu_core *old = task->partial;
+  task->partial = next;
+  pg_durable_status z = pg_d_store_persist(d);
+  if (z != PG_DURABLE_OK) task->partial = old;
+  else pangu_core_destroy(old);
+  return z;
+}
 
 /* Tool-owned slices expire when the sink returns, including image data and
  * JSON. Use the same deep copy as the transcript for every content kind. */
 static pangu_status capture_tool_sink(void *ctx, const pangu_message *m,
                                       int final) {
   tool_capture *cap = ctx;
-  if (!final || cap->status != PANGU_OK)
+  if (cap->status != PANGU_OK)
     return cap->status;
   if (!m || cap->result)
     return cap->status = PANGU_INVALID;
-  cap->status = pangu_core_create(NULL, &cap->result);
-  if (cap->status == PANGU_OK) {
-    pangu_message result = *m;
-    result.role = PANGU_TOOL_RESULT;
-    cap->status = pangu_core_append(cap->result, &result);
+  pangu_message result = *m;
+  result.role = PANGU_TOOL_RESULT;
+  if (!final) {
+    result.tool_call_id = cap->call->id;
+    result.tool_name = cap->call->name;
+    cap->storage_error = pg_d_progress(cap->owner, cap->task_id, &result);
+    if (!cap->storage_error) {
+      pangu_event update = {.kind = PANGU_TOOL_UPDATE, .tool_call = cap->call,
+                            .message = &result};
+      pg_d_emit(cap->owner, (pg_durable_event){.kind = PG_DURABLE_EVENT_LIVE,
+                .id = cap->task_id, .conversation_id = cap->conversation_id,
+                .live = &update});
+    } else
+      cap->status = cap->storage_error == PG_DURABLE_NOMEM
+                        ? PANGU_NOMEM : PANGU_TOOL_ERROR;
+  } else {
+    cap->status = pangu_core_create(NULL, &cap->result);
+    if (!cap->status) cap->status = pangu_core_append(cap->result, &result);
   }
   return cap->status;
 }
@@ -543,6 +712,7 @@ static pg_d_nested *find_nested(pg_durable *d, uint64_t caller_id,
 
 pg_durable_status pg_durable_codemode_store(const pg_durable *d, uint64_t id,
                                             pangu_slice *out) {
+  if (d && d->failure) return d->failure;
   if (!out) return PG_DURABLE_INVALID;
   *out = (pangu_slice){0};
   if (!d || d->closed || !id) return PG_DURABLE_INVALID;
@@ -584,6 +754,7 @@ static pg_durable_status copy_object(pangu_slice json, char **out) {
 
 pg_durable_status pg_durable_read_tool_replay(pg_durable *d, uint64_t tid,
                                              pangu_slice *out) {
+  if (d && d->failure) return d->failure;
   if (!out) return PG_DURABLE_INVALID;
   pg_d_task *t;
   pg_durable_status z = active_task(d, tid, &t);
@@ -595,6 +766,7 @@ pg_durable_status pg_durable_read_tool_replay(pg_durable *d, uint64_t tid,
 
 pg_durable_status pg_durable_write_tool_replay(pg_durable *d, uint64_t tid,
                                               pangu_slice json) {
+  if (d && d->failure) return d->failure;
   pg_d_task *t;
   pg_durable_status z = active_task(d, tid, &t);
   if (z != PG_DURABLE_OK) return z;
@@ -611,6 +783,7 @@ pg_durable_status pg_durable_write_tool_replay(pg_durable *d, uint64_t tid,
 
 pg_durable_status pg_durable_stage_codemode_store(pg_durable *d, uint64_t tid,
                                                   pangu_slice json) {
+  if (d && d->failure) return d->failure;
   pg_d_task *task;
   pg_durable_status status = active_task(d, tid, &task);
   if (status != PG_DURABLE_OK) return status;
@@ -671,6 +844,8 @@ static pg_durable_status settle_tool_result(pg_durable *d,
     }
     return z;
   }
+  /* Model transcripts must never store the program-only return value. */
+  tr.structured_json = (pangu_slice){0};
   pg_d_conv *conv = pg_d_find_conv(d, conv_id);
   if (!conv)
     return PG_DURABLE_NOT_FOUND;
@@ -723,6 +898,7 @@ static pg_durable_status settle_tool_error(pg_durable *d, pg_durable_runtime *rt
 }
 
 typedef struct nested_op {
+  pg_d_span span;
   struct nested_op *next;
   pg_durable_runtime *parent;
   pg_durable_runtime child;
@@ -745,6 +921,126 @@ static pangu_status nested_sink(void *ctx, const pangu_message *m, int final) {
   return st;
 }
 
+pg_durable_status pg_durable_set_output_schemas(
+    pg_durable *d, const pangu_slice *schemas, size_t count,
+    pg_durable_schema_check_fn check) {
+  if (d && d->failure) return d->failure;
+  if (!d || d->closed || (!schemas && count) || (schemas && count != d->tool_count))
+    return PG_DURABLE_INVALID;
+  if (d->stepping || d->dispatching) return PG_DURABLE_BUSY;
+  for (size_t i = 0; i < count; i++)
+    if (schemas[i].len && (!schemas[i].data || !check)) return PG_DURABLE_INVALID;
+  d->output_schemas = schemas;
+  d->check_output = check;
+  return PG_DURABLE_OK;
+}
+
+/* Pi outputValue: a lone text is a string, an image an object, otherwise
+ * preserve ordered typed blocks. A diagnostic appended by the harness is
+ * outside the tool's output. */
+static char *output_value(const pangu_message *m, size_t count, size_t *len) {
+  yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+  if (!doc) return NULL;
+  yyjson_mut_val *root = count > 1 ? yyjson_mut_arr(doc) : NULL;
+  if (!count) root = yyjson_mut_str(doc, "");
+  for (size_t i = 0; i < count; ++i) {
+    const pangu_content *c = &m->content[i];
+    const char *data = c->data.data ? c->data.data : "";
+    yyjson_mut_val *item = NULL;
+    if (count == 1 && c->kind == PANGU_TEXT) {
+      item = yyjson_mut_strn(doc, data, c->data.len);
+    } else {
+      item = yyjson_mut_obj(doc);
+      int image = c->kind == PANGU_IMAGE;
+      if (!item || !yyjson_mut_obj_add_str(doc, item, "type", image ? "image" : "text") ||
+          !yyjson_mut_obj_add_strn(doc, item, image ? "data" : "text", data, c->data.len) ||
+          (image && !yyjson_mut_obj_add_strn(doc, item, "mimeType",
+              c->mime_type.data ? c->mime_type.data : "", c->mime_type.len))) {
+        root = NULL;
+        break;
+      }
+    }
+    if (count == 1) root = item;
+    else if (!root || !yyjson_mut_arr_append(root, item)) {
+      root = NULL;
+      break;
+    }
+  }
+  yyjson_mut_doc_set_root(doc, root);
+  char *json = root ? yyjson_mut_write(doc, 0, len) : NULL;
+  yyjson_mut_doc_free(doc);
+  return json;
+}
+
+typedef struct {
+  char *data;
+  size_t len;
+} schema_error;
+
+static pangu_status remember_error(void *ctx, pangu_slice message) {
+  schema_error *e = ctx;
+  if (e->data) return PANGU_OK;
+  e->data = pg_d_strdup(message.data, message.len);
+  e->len = message.len;
+  return e->data ? PANGU_OK : PANGU_NOMEM;
+}
+
+static pg_durable_status settle_checked(pg_durable *d, pg_durable_runtime *rt,
+                                        uint64_t cid, const parsed_tool_input *in,
+                                        const pangu_message *result, size_t count) {
+  pangu_message m = *result;
+  const pg_durable_tool *dt = find_tool(d, m.tool_name);
+  pangu_slice schema = d->output_schemas && dt
+                           ? d->output_schemas[dt - d->tools] : (pangu_slice){0};
+  const char *why = NULL;
+  schema_error detail = {0};
+  if (schema.len && m.structured_json.len) {
+    pangu_status st = d->check_output(schema, m.structured_json, remember_error, &detail);
+    if (st == PANGU_NOMEM) {
+      free(detail.data);
+      return PG_DURABLE_NOMEM;
+    }
+    if (st) why = "returned structuredOutput that does not match its schema";
+  } else if (schema.len && !m.is_error) {
+    why = "returned no structuredOutput";
+  } else if (!schema.len && d->output_schemas && m.structured_json.len) {
+    why = "returned structuredOutput but declares no structuredOutputSchema";
+  }
+  char *diagnostic = NULL, *value = NULL;
+  if (why) {
+    size_t size = strlen(in->tool_name) + strlen(why) + 16;
+    if (detail.len > SIZE_MAX - size || !(diagnostic = malloc(size + detail.len))) {
+      free(detail.data);
+      return PG_DURABLE_NOMEM;
+    }
+    snprintf(diagnostic, size + detail.len, "Tool %s %s%s%s", in->tool_name, why,
+             detail.data ? ": " : "", detail.data ? detail.data : "");
+    m.structured_json = (pangu_slice){0};
+    if (in->is_nested) {
+      m.is_error = 1;
+      m.error = (pangu_slice){diagnostic, strlen(diagnostic)};
+      free(rt->store_draft);
+      rt->store_draft = NULL;
+    } else {
+      pg_d_report(d, PG_REPORT_HOOK, rt->task_id, in->tool_name, diagnostic);
+    }
+  }
+  free(detail.data);
+  if (in->is_nested && !schema.len && !m.structured_json.len) {
+    size_t len = 0;
+    value = output_value(&m, count, &len);
+    if (!value) {
+      free(diagnostic);
+      return PG_DURABLE_NOMEM;
+    }
+    m.structured_json = (pangu_slice){value, len};
+  }
+  pg_durable_status z = settle_tool_result(d, rt, cid, in, &m, NULL);
+  free(value);
+  free(diagnostic);
+  return z;
+}
+
 static pg_durable_status finish_capture(pg_durable *d, pg_durable_runtime *rt,
                                         uint64_t task_id, uint64_t conv_id,
                                         const parsed_tool_input *in,
@@ -754,6 +1050,10 @@ static pg_durable_status finish_capture(pg_durable *d, pg_durable_runtime *rt,
   char *repl = NULL;
   pangu_content *blocks = NULL;
   pg_durable_status z = PG_DURABLE_NOMEM;
+  if (cap.storage_error) {
+    z = cap.storage_error;
+    goto done;
+  }
   if (tz == PANGU_CANCELLED || (task && task->abort_requested)) goto cancelled;
   if (cap.status != PANGU_OK || tz == PANGU_NOMEM) {
     if (cap.status != PANGU_NOMEM && tz != PANGU_NOMEM)
@@ -766,7 +1066,19 @@ static pg_durable_status finish_capture(pg_durable *d, pg_durable_runtime *rt,
                       .content_count = 1, .is_error = tz != PANGU_OK};
   if (cap.result)
     rm = *pangu_core_message_at(cap.result, 0);
-  int successful = tz == PANGU_OK && cap.result && !rm.is_error;
+  const pangu_core *progress = task ? (task->pending ? task->pending : task->partial) : NULL;
+  int retained = 0, truncated = 0;
+  if (progress) {
+    const pangu_message *latest = pangu_core_message_at(progress, 0);
+    if (!rm.details_json.data) rm.details_json = latest->details_json;
+    if (!cap.result || !rm.content) {
+      retained = 1;
+      truncated = task->pending ? task->pending_truncated : task->partial_truncated;
+      rm.content = latest->content;
+      rm.content_count = latest->content_count;
+    }
+  }
+  int successful = tz == PANGU_OK && (cap.result || progress) && !rm.is_error;
   if (tz != PANGU_OK) rm.is_error = 1;
   rm.tool_call_id = call.id;
   rm.tool_name = call.name;
@@ -804,7 +1116,20 @@ static pg_durable_status finish_capture(pg_durable *d, pg_durable_runtime *rt,
     free(rt->store_draft);
     rt->store_draft = NULL;
   }
-  z = settle_tool_result(d, rt, conv_id, in, &rm, NULL);
+  if (retained && !repl) {
+    z = settle_checked(d, rt, conv_id, in, &rm, rm.content_count - truncated);
+    goto done;
+  }
+  pangu_core *bounded = NULL;
+  if (pangu_core_create(NULL, &bounded) != PANGU_OK) goto done;
+  pangu_status copied = pg_d_copy_bounded(bounded, &rm, &truncated);
+  if (!copied) {
+    const pangu_message *result = pangu_core_message_at(bounded, 0);
+    z = settle_checked(d, rt, conv_id, in, result, result->content_count - truncated);
+  }
+  else if (copied != PANGU_NOMEM)
+    z = PG_DURABLE_INVALID;
+  pangu_core_destroy(bounded);
   goto done;
 cancelled:
   /* Pair the model's call with an error result, never a staged success. */
@@ -821,6 +1146,90 @@ done:
   return z;
 }
 
+/* Capture Core's normalized input before committing intent. The blocking
+ * hook is the boundary: neither validation nor replay can run the original
+ * executor in this pass. */
+typedef struct {
+  char *json;
+  int called;
+} prepared_input;
+
+static pangu_before_result prepared(void *ctx, pangu_core *owner,
+                                    const pangu_tool_context *input) {
+  (void)owner;
+  prepared_input *p = ctx;
+  p->called = 1;
+  p->json = pg_d_strdup(input->args_json.data, input->args_json.len);
+  return (pangu_before_result){.block = 1};
+}
+
+static pg_durable_status normalize_input(const pangu_tool *tool,
+                                          const parsed_tool_input *in,
+                                          char **out) {
+  *out = NULL;
+  if (!tool->validate && !tool->validate_call && !tool->validate_arguments) {
+    if (tool->schema_json.len || tool->prepare_arguments) return PG_DURABLE_INVALID;
+    *out = pg_d_strdup(in->args_json, strlen(in->args_json));
+    return *out ? PG_DURABLE_OK : PG_DURABLE_NOMEM;
+  }
+  prepared_input p = {0};
+  pangu_core *core = NULL;
+  if (pangu_core_create(NULL, &core)) return PG_DURABLE_NOMEM;
+  pangu_content call = {.kind = PANGU_TOOL_CALL,
+                        .id = {in->call_id, strlen(in->call_id)},
+                        .name = {in->tool_name, strlen(in->tool_name)},
+                        .data = {in->args_json, strlen(in->args_json)}};
+  pangu_message m = {.role = PANGU_ASSISTANT, .stop_reason = PANGU_TOOL_USE,
+                     .content = &call, .content_count = 1};
+  pangu_loop_config cfg = {.tools = tool, .tool_count = 1, .ctx = &p,
+                           .before_tool_context = prepared};
+  pangu_tool_outcome result = {0};
+  pangu_status rc = pangu_core_call_tool(core, &m, &call, &cfg, NULL, NULL, &result);
+  pangu_core_destroy(result.result);
+  pangu_core_destroy(core);
+  if (rc || !p.json) {
+    free(p.json);
+    return rc == PANGU_NOMEM || (p.called && !p.json) ? PG_DURABLE_NOMEM
+                                                       : PG_DURABLE_INVALID;
+  }
+  *out = p.json;
+  return PG_DURABLE_OK;
+}
+
+/* Already validated and possibly rewritten by beforeTool. Recovery must
+ * use these exact bytes, including when the host changed its validator. */
+static pangu_status recorded_input(void *ctx, pangu_slice schema, pangu_slice args) {
+  (void)ctx;
+  (void)schema;
+  (void)args;
+  return PANGU_OK;
+}
+
+static pangu_status run_recorded(pg_durable *d, pg_durable_runtime *rt,
+                                  const pangu_tool *tool, pangu_content *call,
+                                  tool_capture *cap) {
+  pangu_core *core = NULL;
+  if (pangu_core_create(NULL, &core)) return PANGU_NOMEM;
+  pangu_tool executable = *tool;
+  executable.validate = recorded_input;
+  executable.validate_call = NULL;
+  executable.validate_arguments = NULL;
+  executable.prepare_arguments = NULL;
+  pangu_message m = {.role = PANGU_ASSISTANT, .stop_reason = PANGU_TOOL_USE,
+                     .content = call, .content_count = 1};
+  pangu_loop_config cfg = {.tools = &executable, .tool_count = 1,
+                           .ctx = d->loop_cfg.ctx, .pump = d->loop_cfg.pump};
+  pangu_tool_outcome result = {0};
+  rt->running = core;
+  pangu_status rc = pangu_core_call_tool(core, &m, call, &cfg,
+                                         capture_tool_sink, cap, &result);
+  rt->running = NULL;
+  if (pangu_core_is_cancelled(core)) rc = PANGU_CANCELLED;
+  pangu_core_destroy(core);
+  cap->result = result.result;
+  return rc;
+}
+
 static pg_durable_status execute_tool_now(pg_durable *d, pg_durable_runtime *rt,
                                           uint64_t task_id, uint64_t conv_id,
                                           parsed_tool_input *in,
@@ -830,7 +1239,8 @@ static pg_durable_status execute_tool_now(pg_durable *d, pg_durable_runtime *rt,
                         .id = {in->call_id, strlen(in->call_id)},
                         .name = {in->tool_name, strlen(in->tool_name)},
                         .data = {args_json, strlen(args_json)}};
-  tool_capture cap = {0};
+  tool_capture cap = {.owner = d, .task_id = task_id, .call = &call,
+                      .conversation_id = conv_id};
   pg_durable_runtime *prev_active = d->active_tool;
   d->active_tool = rt;
   nested_op *op = rt->starting;
@@ -846,6 +1256,8 @@ static pg_durable_status execute_tool_now(pg_durable *d, pg_durable_runtime *rt,
     op->input.args_json = args;
     op->call = call;
     op->call.data.data = args;
+    op->capture = cap;
+    op->capture.call = &op->call;
     op->conv_id = conv_id;
     op->tool = &dt->tool;
     /* start owns one operation, not a second nested event loop. */
@@ -862,9 +1274,14 @@ static pg_durable_status execute_tool_now(pg_durable *d, pg_durable_runtime *rt,
     return finish_capture(d, rt, task_id, conv_id, &op->input, op->call, cap,
                           st == PANGU_OK ? PANGU_INVALID : st);
   }
-  pangu_status tz = dt->tool.execute
-      ? dt->tool.execute(dt->tool.ctx, NULL, &call, capture_tool_sink, &cap)
-      : PANGU_INVALID;
+  pangu_status tz;
+  if (dt->tool.validate || dt->tool.validate_arguments || dt->tool.validate_call ||
+      (!dt->tool.execute && dt->tool.start))
+    tz = run_recorded(d, rt, &dt->tool, &call, &cap);
+  else
+    tz = dt->tool.execute
+        ? dt->tool.execute(dt->tool.ctx, NULL, &call, capture_tool_sink, &cap)
+        : PANGU_INVALID;
   pg_durable_status cleanup = pg_durable_nested_release(d, task_id);
   d->active_tool = prev_active;
   pg_durable_status z = finish_capture(d, rt, task_id, conv_id, in, call, cap,
@@ -909,6 +1326,13 @@ static pg_durable_status tool_run_phase(void *ctx,
   const pg_durable_tool *dt =
       find_tool(d, (pangu_slice){in.tool_name, strlen(in.tool_name)});
 
+  if (dt && !in.is_nested && d->loop_cfg.tools) {
+    size_t i = 0;
+    while (i < d->loop_cfg.tool_count &&
+           !slice_eq(d->loop_cfg.tools[i].name, dt->tool.name)) ++i;
+    if (i == d->loop_cfg.tool_count) dt = NULL;
+  }
+
   if (slice_eq(task->phase, SL("call"))) {
     if (!dt) {
       char msg[128];
@@ -918,22 +1342,14 @@ static pg_durable_status tool_run_phase(void *ctx,
       free_tool_input(&in);
       return z;
     }
-    char *final_args = pg_d_strdup(in.args_json, strlen(in.args_json));
-    if (!final_args) {
-      free_tool_input(&in);
-      return PG_DURABLE_NOMEM;
-    }
-    /* Schema validation before hook */
-    if (dt->tool.validate && dt->tool.schema_json.len) {
-      if (dt->tool.validate(dt->tool.ctx, dt->tool.schema_json,
-                            (pangu_slice){final_args, strlen(final_args)}) !=
-          PANGU_OK) {
-        free(final_args);
+    char *final_args = NULL;
+    z = normalize_input(&dt->tool, &in, &final_args);
+    if (z) {
+      if (z == PG_DURABLE_INVALID)
         z = settle_tool_error(d, rt, task->conversation_id, &in,
-                               "Invalid tool arguments", 0);
-        free_tool_input(&in);
-        return z;
-      }
+                              "Invalid tool arguments", 0);
+      free_tool_input(&in);
+      return z;
     }
     /* beforeTool hook (may rewrite args or block) */
     if (d->has_hooks && d->hooks.before_tool) {
@@ -1032,15 +1448,42 @@ static pg_durable_status tool_run_phase(void *ctx,
       free_tool_input(&in);
       return PG_DURABLE_NOMEM;
     }
-    if (stored_safe && dt && dt->replay == PG_TOOL_REPLAY_SAFE) {
-      z = execute_tool_now(d, rt, task->id, task->conversation_id, &in, dt,
-                           args);
+    pg_d_task *current = pg_d_find_task(d, task->id);
+    if (!current) {
+      z = PG_DURABLE_NOT_FOUND;
+    } else if (stored_safe && dt && dt->replay == PG_TOOL_REPLAY_SAFE) {
+      z = current->partial ? replace_partial(d, current, NULL) : PG_DURABLE_OK;
+      if (!z)
+        z = execute_tool_now(d, rt, task->id, task->conversation_id, &in, dt,
+                             args);
     } else {
       char msg[192];
       snprintf(msg, sizeof(msg),
                        "Tool %s was interrupted and may have partially run",
                        in.tool_name);
-      z = settle_tool_error(d, rt, task->conversation_id, &in, msg, 1);
+      if (!current->partial) {
+        z = settle_tool_error(d, rt, task->conversation_id, &in, msg, 1);
+      } else {
+        pangu_message result = *pangu_core_message_at(current->partial, 0);
+        size_t n = result.content_count;
+        pangu_content *blocks = n < SIZE_MAX / sizeof(*blocks)
+                                    ? calloc(n + 1, sizeof(*blocks)) : NULL;
+        if (!blocks) {
+          z = PG_DURABLE_NOMEM;
+        } else {
+          if (n) memcpy(blocks, result.content, n * sizeof(*blocks));
+          char diagnostic[256];
+          snprintf(diagnostic, sizeof(diagnostic),
+                   "\n|<harness>\n[error] %s\n</harness>", msg);
+          blocks[n] = (pangu_content){.kind = PANGU_TEXT,
+                                      .data = {diagnostic, strlen(diagnostic)}};
+          result.content = blocks;
+          result.content_count = n + 1;
+          result.is_error = 1;
+          z = settle_tool_result(d, rt, task->conversation_id, &in, &result, msg);
+          free(blocks);
+        }
+      }
     }
     free(args);
     free_tool_input(&in);
@@ -1143,6 +1586,7 @@ static pg_durable_status run_nested(nested_op *op,
     z = check_nested_call(child, call);
     if (z != PG_DURABLE_OK) return z;
     if (existing->settled) {
+      pg_d_trace(d, (pg_durable_record){.kind = PG_TRACE_REPLAY, .task_id = child_tid});
       *out_result = pangu_core_message_at(existing->result, 0);
       return PG_DURABLE_OK;
     }
@@ -1166,8 +1610,15 @@ static pg_durable_status run_nested(nested_op *op,
     op->child = rt;
     child = &op->child;
   }
+  pg_d_span local = {0};
+  pg_d_span *span = op ? &op->span : &local;
+  pg_d_begin(d, span, pg_d_find_task(d, child_tid), info.conversation_id, 0);
   z = tool_run_phase(NULL, &info, child);
-  if (op && op->handle) return z;
+  if (op && op->handle) {
+    if (span->record.span_id) d->span = span->previous;
+    return z;
+  }
+  pg_d_end(d, span, z);
   if (z != PG_DURABLE_OK) return z;
 
   existing = find_nested(d, caller_task_id, key);
@@ -1180,18 +1631,24 @@ static pg_durable_status run_nested(nested_op *op,
 pg_durable_status pg_durable_execute_nested_tool_result(
     pg_durable *d, uint64_t id, pangu_slice key, const pangu_content *call,
     const pangu_message **out) {
+  if (d && d->failure) return d->failure;
   return run_nested(NULL, d, id, key, call, out);
 }
 
 static pg_durable_status settle_op(nested_op *op) {
   if (!op->handle) return PG_DURABLE_OK;
   pg_durable *d = op->parent->d;
+  if (op->span.record.span_id) {
+    op->span.previous = d->span;
+    d->span = &op->span;
+  }
   op->tool->release(op->tool->ctx, op->handle);
   op->handle = NULL;
   pg_durable_status z = finish_capture(d, &op->child, op->child.task_id, op->conv_id,
                                         &op->input, op->call, op->capture,
                                         op->order ? PANGU_OK : PANGU_CANCELLED);
   op->capture = (tool_capture){0};
+  pg_d_end(d, &op->span, z);
   if (z) return z;
   pg_d_nested *n = find_nested(d, op->parent->task_id, op->key);
   if (!n || !n->settled) return PG_DURABLE_FAILED;
@@ -1244,6 +1701,7 @@ pg_durable_status pg_durable_nested_cancel(pg_durable *d, uint64_t id,
 
 pg_durable_status pg_durable_nested_start(pg_durable *d, uint64_t id,
                                            pangu_slice key, const pangu_content *call) {
+  if (d && d->failure) return d->failure;
   if (!call || !call->name.data || !call->name.len) return PG_DURABLE_INVALID;
   pg_durable_runtime *rt = nested_owner(d, id);
   if (!rt) return PG_DURABLE_BUSY;
@@ -1284,6 +1742,7 @@ static nested_op **first_ready(pg_durable_runtime *rt, int uncommitted) {
 
 pg_durable_status pg_durable_nested_next(pg_durable *d, uint64_t id,
                                           pangu_slice *key, const pangu_message **out) {
+  if (d && d->failure) return d->failure;
   if (!key || !out) return PG_DURABLE_INVALID;
   *key = (pangu_slice){0};
   *out = NULL;
@@ -1329,6 +1788,7 @@ pg_durable_status pg_durable_nested_next(pg_durable *d, uint64_t id,
 pg_durable_status pg_durable_execute_nested_tool(
     pg_durable *d, uint64_t caller_task_id, pangu_slice key,
     const pangu_content *call, char **out_result_text, int *out_is_error) {
+  if (d && d->failure) return d->failure;
   if (out_is_error) *out_is_error = 0;
   if (!out_result_text) return PG_DURABLE_INVALID;
   *out_result_text = NULL;
@@ -1400,7 +1860,11 @@ static const pg_durable_service durable_service_table = {
     .nested_start = pg_durable_nested_start,
     .nested_next = pg_durable_nested_next,
     .nested_cancel = pg_durable_nested_cancel,
-    .nested_release = pg_durable_nested_release};
+    .nested_release = pg_durable_nested_release,
+    .set_progress_policy = pg_durable_set_progress_policy,
+    .poll_progress = pg_durable_poll_progress,
+    .set_output_schemas = pg_durable_set_output_schemas,
+    .set_telemetry = pg_durable_set_telemetry};
 
 static pg_status durable_plugin_apply(pg_scope *scope, const void *config,
                                       size_t size) {

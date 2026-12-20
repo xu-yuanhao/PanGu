@@ -65,7 +65,8 @@ struct pangu_session {
   uint64_t seq, next_listener;
   pg_tree tree, draft_tree;
   pg_compaction_policy policy, draft_policy;
-  int context_changed;
+  int context_changed, documents_set;
+  pg_document_watch *watches;
   pg_listener *listeners;
   size_t listener_count;
   int readonly, closed, dispatch, running_flag;
@@ -75,6 +76,8 @@ struct pangu_session {
   /* Internal declaration-only refresh cannot inject messages or own queues. */
   pangu_prepare_update_fn refresh_declarations;
 };
+void pg_document_watches_adopt(pangu_session *, yyjson_val *, int replay);
+void pg_document_watches_close(pangu_session *);
 pg_session_status pg_approval_decode(yyjson_val *, char **);
 pg_session_status pg_approval_recover(pangu_session *);
 pg_session_status pg_input_copy(const pangu_message *, pangu_core **);

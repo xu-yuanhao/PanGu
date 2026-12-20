@@ -140,6 +140,41 @@ typedef void (*pg_durable_report_fn)(void *ctx, pg_durable_report_kind kind,
                                      uint64_t task_id, pangu_slice source,
                                      pangu_slice message);
 
+/* Optional owner-thread telemetry. Record and phase bytes are borrowed only
+ * during callbacks. Task and phase names are public labels supplied by task definitions,
+ * never put payloads in them. No message, request key, arguments or errors are
+ * forwarded. Callbacks must not mutate or reenter the instance. The adapter is
+ * copied, ctx stays borrowed until replacement or close. Install while idle,
+ * NULL removes it. Both callbacks are optional. A metric callback receives
+ * phase ends (duration), active task deltas and reports (count), without IDs.
+ * Span IDs are opaque, nonzero. Input roots link to caller(), writes inherit
+ * it. Only numeric parent IDs persist across reopen. Cancellation is reflected
+ * in task_status, independently of scheduler errors in status. */
+typedef enum {
+  PG_TRACE_SUBMIT_BEGIN, PG_TRACE_SUBMIT_END, PG_TRACE_PHASE_BEGIN,
+  PG_TRACE_PHASE_END, PG_TRACE_ENTRY, PG_TRACE_SETTLEMENT, PG_TRACE_CHECKPOINT,
+  PG_TRACE_REPORT, PG_TRACE_REPLAY, PG_TRACE_ACTIVE
+} pg_trace_kind;
+typedef struct {
+  pg_trace_kind kind;
+  uint64_t span_id, parent_id, link_id, conversation_id, task_id, submission_id;
+  uint64_t sequence, entry_id, duration_ns;
+  pangu_slice phase, task_name;
+  int active_delta;
+  pg_task_status task_status;
+  pg_durable_submission_status submission_status;
+  pg_durable_report_kind report;
+  pg_durable_status status;
+  int resumed, aborting, duplicate, display_only;
+} pg_durable_record;
+typedef void (*pg_durable_record_fn)(void *, const pg_durable_record *);
+typedef struct {
+  void *ctx;
+  pg_durable_record_fn record, metric;
+  uint64_t (*caller)(void *);
+} pg_durable_telemetry;
+pg_durable_status pg_durable_set_telemetry(pg_durable *, const pg_durable_telemetry *);
+
 /* Clock hook for deterministic sleep/retry/backoff testing. NULL uses uv_now. */
 typedef uint64_t (*pg_durable_clock_fn)(void *ctx);
 
@@ -262,7 +297,12 @@ typedef struct {
   pangu_slice memory_snapshot;
 } pg_durable_options;
 
-/* Lifecycle */
+/* Lifecycle. A failed storage commit ends the runtime. Later operations and
+ * close return that first failure, borrowed views are no longer available,
+ * and destroy still releases all resources. Reopen to recover committed state.
+ * An invalid request rejected before a commit does not end the runtime.
+ * Terminal task and submission events are emitted after successful storage.
+ */
 pg_durable_status pg_durable_open(const pg_durable_options *opts,
                                   pg_durable **out);
 pg_durable_status pg_durable_close(pg_durable *d);
@@ -273,13 +313,56 @@ uint64_t pg_durable_sequence(const pg_durable *d);
 pg_durable_status pg_durable_export_snapshot(const pg_durable *d, char **out,
                                              size_t *len);
 
+/* Instance clock, milliseconds. Defaults {100,100,1000}. Zero is immediate.
+ * Copied on the owner thread while idle. NULL resets to defaults. */
+typedef struct {
+  uint64_t partial_interval_ms, output_interval_ms, persist_within_ms;
+} pg_durable_progress_policy;
+pg_durable_status pg_durable_set_progress_policy(
+    pg_durable *, const pg_durable_progress_policy *);
+/* Model and tool sinks advance timers automatically. During quiet periods
+ * call from the owner-thread pump. Nonzero force persists all pending updates
+ * synchronously. Storage errors end the runtime. No background thread. */
+pg_durable_status pg_durable_poll_progress(pg_durable *, int force);
+
 /* Execution configuration (reuses Core/services public model & tool contracts).
- * Caller keeps loop_config/tools alive through pg_durable_step/drain calls. */
+ * Caller keeps loop_config/tools alive through pg_durable_step/drain calls.
+ * loop_config.tools, when supplied, names the ordered model-visible subset
+ * of the durable registry. Other entries remain available to nested calls.
+ * NULL retains the legacy host-supplied model prompt and tool selection.
+ * Tools declaring input schemas require a Core validator. Preparation and
+ * normalization run before before_tool; the rewritten input is checkpointed
+ * and is not normalized again on replay. Rebind only while idle.
+ * PANGU_DEFERRED stores deferred_json (object with id and optional unsigned
+ * pollAfterMs). Keep the same model bound on reopen. After the wake deadline
+ * the provider receives fetchDeferred (id) and deferredHandle (object) in
+ * active options. The handle must be safe to persist and contain no secrets.
+ * On the scheduler thread each non-final tool sink call replaces the task's
+ * partial result with a deep copy before return. Snapshots are cumulative,
+ * coalesced by the progress policy. Only persisted updates survive process
+ * loss. Stop on sink error. Text is bounded to the first 2000 lines/50 KiB.
+ * After restart, an interrupted unsafe call retains that content and details
+ * with an error diagnostic. Safe replay uses the newly bound tool context
+ * and clears the prior attempt before invoking the tool. */
 pg_durable_status pg_durable_set_execution(pg_durable *d,
                                            const pangu_loop_config *loop_cfg,
                                            const pg_durable_tool *tools,
                                            size_t tool_count,
                                            const pg_durable_tool_hooks *hooks);
+
+/* Optional strict output declarations, one schema per registered tool in
+ * registration order. Empty slice = no schema. Pass pg_schema_check or an
+ * equivalent synchronous validator (diagnostic bytes borrowed until sink
+ * returns). Host owns slices and check until set_execution, replacement or
+ * close. Owner thread, idle only. NULL/0 restores native adapters that
+ * already validate structured_json. A model receives only rendered output.
+ * Nested calls return validated JSON, or bounded content as JSON when no
+ * schema is declared. A violation reports a model call to the host, or sets
+ * is_error and error for a nested caller. */
+typedef pangu_status (*pg_durable_schema_check_fn)(
+    pangu_slice, pangu_slice, pangu_arguments_sink, void *);
+pg_durable_status pg_durable_set_output_schemas(
+    pg_durable *, const pangu_slice *, size_t, pg_durable_schema_check_fn);
 
 /* Task definition registry (R04/R06). Re-registering same name replaces def. */
 pg_durable_status pg_durable_register_task(pg_durable *d,
@@ -493,6 +576,11 @@ typedef struct {
                                    const pangu_message **);
   pg_durable_status (*nested_cancel)(pg_durable *, uint64_t, pangu_slice);
   pg_durable_status (*nested_release)(pg_durable *, uint64_t);
+  pg_durable_status (*set_progress_policy)(pg_durable *, const pg_durable_progress_policy *);
+  pg_durable_status (*poll_progress)(pg_durable *, int force);
+  pg_durable_status (*set_output_schemas)(pg_durable *, const pangu_slice *,
+                                          size_t, pg_durable_schema_check_fn);
+  pg_durable_status (*set_telemetry)(pg_durable *, const pg_durable_telemetry *);
 } pg_durable_service;
 
 const pg_plugin *pg_agent_durable_plugin(void);

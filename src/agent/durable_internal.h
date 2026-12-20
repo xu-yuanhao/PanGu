@@ -8,6 +8,7 @@
 typedef struct {
   uint64_t id;
   uint64_t owner_task_id;
+  size_t traced_entries;
   pangu_core *messages;
   char *codemode_store; /* committed private JSON, NULL means {} */
   uint64_t active_generation_id; /* 0 = idle */
@@ -19,6 +20,7 @@ typedef struct {
 typedef struct {
   uint64_t id;
   uint64_t conversation_id;
+  uint64_t trace_parent;
   char *request_id;
   size_t request_id_len;
   pg_durable_submission_status status;
@@ -55,6 +57,8 @@ typedef struct {
   int in_flight_persisted; /* 1 when persisted while actively running -> crash increments restarts on reopen */
   pg_task_status status;
   pg_task_status pending_outcome; /* For PG_TASK_COMPLETING */
+  int resumed, traced_active;
+  uint64_t trace_parent;
   char *phase;
   size_t phase_len;
   uint64_t sleep_until_ms;
@@ -63,6 +67,10 @@ typedef struct {
   size_t waiting_on_count;
   char *input_json;
   char *checkpoint_json;
+  pangu_core *partial; /* published model or tool progress */
+  pangu_core *pending; /* owned until publication or settlement */
+  uint64_t publish_at;
+  int paced, partial_truncated, pending_truncated;
   char *tool_replay_json; /* private VM snapshot and ordered observations */
   char *result_json;
   char *error_message;
@@ -87,6 +95,7 @@ typedef struct {
 struct pg_durable_runtime {
   pg_durable *d;
   uint64_t task_id;
+  pangu_core *running;
   int transitioned;
   int tool_cancelled;
   struct nested_op *pending, *starting;
@@ -95,12 +104,30 @@ struct pg_durable_runtime {
   char *store_draft; /* execute stack only, never checkpointed */
 };
 
+typedef struct pg_d_span {
+  struct pg_d_span *previous;
+  uint64_t started;
+  pg_durable_record record;
+  char *label;
+} pg_d_span;
+void pg_d_trace(pg_durable *, pg_durable_record);
+void pg_d_begin(pg_durable *, pg_d_span *, pg_d_task *, uint64_t, int);
+void pg_d_end(pg_durable *, pg_d_span *, pg_durable_status);
+void pg_d_entries(pg_durable *);
+void pg_d_active_metrics(pg_durable *, int closing);
 struct pg_durable {
+  pg_durable_telemetry telemetry;
+  pg_d_span *span;
+
   char *path;
   pg_durable_backend backend;
   int readonly, closed, dispatching, stepping;
+  pg_durable_status failure;
   sqlite3 *db;
   uint64_t seq;
+  pg_durable_progress_policy progress;
+  uint64_t persist_at;
+  int dirty_progress;
   uint64_t next_conv_id, next_sub_id, next_task_id, next_listener_id;
   uint32_t restart_limit;
   uint32_t max_model_retries;
@@ -134,9 +161,12 @@ struct pg_durable {
   pangu_loop_config loop_cfg;
   const pg_durable_tool *tools;
   size_t tool_count;
+  const pangu_slice *output_schemas;
+  pg_durable_schema_check_fn check_output;
   int has_hooks;
   pg_durable_tool_hooks hooks;
   pg_durable_runtime *active_tool;
+  pg_durable_runtime *active_model;
 };
 
 char *pg_d_strdup(const char *s, size_t n);
@@ -167,6 +197,10 @@ pg_durable_status pg_d_commit_tool_store(pg_durable_runtime *, pangu_slice recei
 pg_durable_status pg_d_store_open(pg_durable *d, int create,
                                   pangu_slice memory_snapshot);
 pg_durable_status pg_d_store_persist(pg_durable *d);
+void pg_d_clear_progress(pg_d_task *t);
+pg_durable_status pg_d_progress(pg_durable *, uint64_t, const pangu_message *);
+pg_durable_status pg_d_convert_partial(pg_durable *, pg_d_task *);
+pangu_status pg_d_copy_bounded(pangu_core *, const pangu_message *, int *);
 pg_durable_status pg_d_store_encode(const pg_durable *d, char **out,
                                     size_t *len);
 

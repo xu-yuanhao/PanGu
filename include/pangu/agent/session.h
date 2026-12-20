@@ -62,6 +62,31 @@ uint64_t pg_session_sequence(const pangu_session *);
  */
 const pangu_core *pg_session_messages(const pangu_session *);
 pangu_slice pg_session_documents(const pangu_session *);
+/* Pi session document watches. Acquire a committed top-level JSON member
+ * without creating it (NOT_FOUND for absent key). Key bytes are copied.
+ * Owner thread only. Caller owns the handle even after session close.
+ * value returns a borrowed JSON encoding valid until the next delivery or
+ * destroy. With seq != NULL it also returns that revision. JSON null is
+ * "null"; deletion is {NULL,0}. A deleted key is never followed on reuse.
+ * start installs once, does not call inline. ctx lives through stop or the
+ * active callback. poll delivers at most one coalesced root replacement,
+ * sets optional delivered to 0/1, and returns BUSY on recursive delivery or
+ * during a session run/dispatch. The listener may commit, stop or destroy;
+ * updates during delivery wait for the next poll. A non-OK listener result
+ * ends this watch alone. Subsequent polls return that status, NOT_FOUND
+ * after deletion, CANCELLED on stop/session close. Stop is idempotent.
+ * Destroy in a callback defers reclamation through callback return. */
+typedef struct pg_document_watch pg_document_watch;
+typedef pg_session_status (*pg_document_listener)(void *, uint64_t, pangu_slice);
+pg_session_status pg_session_watch_document(pangu_session *, pangu_slice key,
+                                            pg_document_watch **out);
+pangu_slice pg_document_watch_value(const pg_document_watch *, uint64_t *seq);
+pg_session_status pg_document_watch_start(pg_document_watch *, pg_document_listener,
+                                          void *ctx);
+pg_session_status pg_document_watch_poll(pg_document_watch *, int *delivered);
+void pg_document_watch_stop(pg_document_watch *);
+void pg_document_watch_destroy(pg_document_watch *);
+
 /* Atomic explicit transaction: begin clones committed state, append/document
  * modify draft, commit persists then adopts and notifies, rollback drops draft.
  * Failed commit leaves draft available for retry/rollback; no committed event.

@@ -494,6 +494,7 @@ pg_session_status pg_session_set_documents(pangu_session *s, pangu_slice json) {
     return PG_SESSION_NOMEM;
   free(s->draft_documents);
   s->draft_documents = p;
+  s->documents_set = 1;
   return pg_doc_history_record(&s->draft_doc_history,
                                &s->draft_doc_history_count, s->draft_tree.leaf,
                                p);
@@ -516,6 +517,7 @@ void pg_session_rollback_internal(pangu_session *s) {
   s->placed_queue = 0;
   s->placed_input = NULL;
   s->context_changed = 0;
+  s->documents_set = 0;
 }
 pg_session_status pg_session_rollback(pangu_session *s) {
   pg_session_status z = check(s);
@@ -631,6 +633,7 @@ pg_session_status pg_session_commit_internal(pangu_session *s) {
   pangu_core_destroy(s->committed);
   s->committed = s->draft;
   s->draft = NULL;
+  int same_docs = s->watches && !strcmp(s->documents, s->draft_documents);
   free(s->documents);
   s->documents = s->draft_documents;
   s->draft_documents = NULL;
@@ -664,6 +667,9 @@ pg_session_status pg_session_commit_internal(pangu_session *s) {
   int changed = s->context_changed;
   s->context_changed = 0;
   s->seq++;
+  if (s->watches && (!same_docs || s->documents_set))
+    pg_document_watches_adopt(s, yyjson_doc_get_root(docs), same_docs);
+  s->documents_set = 0;
   commit_event->event =
       (pg_session_event){PG_SESSION_COMMITTED, s->seq, changed ? 0 : first,
                          changed ? count : count - first, NULL};
@@ -1091,6 +1097,7 @@ pg_session_status pg_session_close(pangu_session *s) {
     return PG_SESSION_BUSY;
   pg_session_rollback_internal(s);
   s->closed = 1;
+  pg_document_watches_close(s);
   emit(s, (pg_session_event){PG_SESSION_CLOSED, s->seq, 0, 0, NULL});
   if (s->db) {
     sqlite3_close(s->db);
