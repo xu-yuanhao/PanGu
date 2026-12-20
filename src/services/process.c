@@ -3,6 +3,10 @@
 #include <signal.h>
 #include <uv.h>
 #include <unistd.h>
+#include <stdio.h>
+static uint64_t activity_ms(void) {
+  return uv_hrtime() / 1000000;
+}
 /* POSIX differences are confined to group termination. libuv owns spawn, pipes,
  * timers, cwd and environment; no global cwd/environment mutation. */
 typedef struct {
@@ -30,8 +34,9 @@ static void allocate(uv_handle_t *h, size_t suggested, uv_buf_t *b) {
 }
 static void read_output(uv_stream_t *s, ssize_t n, const uv_buf_t *b) {
   process *p = s->data;
+  if (p->exited) fprintf(stderr,"post-exit read n=%zd idle=%llu ms\n",n,(unsigned long long)(activity_ms()-p->activity));
   if (n > 0) {
-    p->activity = uv_now(&p->loop);
+    p->activity = activity_ms();
     if (!p->status) p->status = p->emit(p->ctx, (pangu_slice){b->base, (size_t)n});
     if (p->status) stop_tree(p);
   } else if (n < 0) {
@@ -43,7 +48,7 @@ static void read_output(uv_stream_t *s, ssize_t n, const uv_buf_t *b) {
 static void exited(uv_process_t *child, int64_t code, int sig) {
   process *p = child->data;
   p->exited = 1; p->code = sig ? 128 + sig : (int)code;
-  p->activity = uv_now(&p->loop);
+  p->activity = activity_ms();
   close_handle((uv_handle_t *)child);
 }
 static void tick(uv_timer_t *timer) {
@@ -54,8 +59,9 @@ static void tick(uv_timer_t *timer) {
       uv_now(&p->loop)-p->start >= p->request->timeout_ms) p->status = PANGU_TOOL_ERROR;
   if (p->status) stop_tree(p);
   /* Pi #5303: idle grace resets on every chunk after parent exit. */
-  if (p->exited && (p->status || uv_now(&p->loop)-p->activity >= 100 ||
+  if (p->exited && (p->status || activity_ms()-p->activity >= 100 ||
       (uv_is_closing((uv_handle_t *)&p->pipes[0]) && uv_is_closing((uv_handle_t *)&p->pipes[1])))) {
+    fprintf(stderr,"idle close after %llu ms status=%d\n",(unsigned long long)(activity_ms()-p->activity),p->status);
     close_handle((uv_handle_t *)&p->pipes[0]);
     close_handle((uv_handle_t *)&p->pipes[1]);
     close_handle((uv_handle_t *)&p->timer);
@@ -88,7 +94,8 @@ static pangu_status native_run(void *ctx, pangu_core *owner, const pg_process_re
     close_handle((uv_handle_t *)&p.child);
     goto fail;
   }
-  p.start = p.activity = uv_now(&p.loop);
+  p.start = uv_now(&p.loop);
+  p.activity = activity_ms();
   for (int i=0; i<2; ++i) if (uv_read_start((uv_stream_t *)&p.pipes[i], allocate, read_output)) {
     p.status = PANGU_TOOL_ERROR; stop_tree(&p);
   }
