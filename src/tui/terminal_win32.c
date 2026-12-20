@@ -97,7 +97,7 @@ static void mouse(pangu_tui_terminal *t, MOUSE_EVENT_RECORD m, int *left) {
   char bytes[64];
   int n = snprintf(bytes, sizeof bytes, "\x1b[<%u;%d;%d%c", button, x, y, final);
   if (n > 0 && (size_t)n < sizeof bytes)
-    pangu_tui_buffer_process(t->buffer, (const uint8_t *)bytes, (size_t)n);
+    pangu_tui_buffer_receive(t->buffer, (const uint8_t *)bytes, (size_t)n, uv_hrtime() / 1000000);
 }
 static void reader(void *ctx) {
   pangu_tui_terminal *t = ctx;
@@ -105,7 +105,8 @@ static void reader(void *ctx) {
   int left = 0;
   while (t->running && !InterlockedCompareExchange(&interrupted, 0, 0)) {
     DWORD ready = WaitForSingleObject(t->input, 10);
-    pangu_tui_buffer_tick(t->buffer, GetTickCount64());
+    if (ready == WAIT_TIMEOUT)
+      pangu_tui_buffer_tick(t->buffer, uv_hrtime() / 1000000);
     if (pangu_tui_buffer_failed(t->buffer)) { t->result = PANGU_TUI_NOMEM; break; }
     if (ready == WAIT_TIMEOUT)
       continue;
@@ -183,7 +184,12 @@ static void reader(void *ctx) {
     }
     char bytes[64];
     int n = 0;
-    if (!mods && (cp == 13 || cp == 9 || cp == 27)) {
+    /* The console may encode a VT prefix as Ctrl+[. Its Unicode ESC
+     * must reach the framer before applying physical key modifiers. */
+    if (k.uChar.UnicodeChar == 27) {
+      bytes[0] = 27;
+      n = 1;
+    } else if (!mods && (cp == 13 || cp == 9 || cp == 27)) {
       bytes[0] = (char)cp;
       n = 1;
     } else if (final)
@@ -222,8 +228,8 @@ static void reader(void *ctx) {
                                 bytes, (int)sizeof bytes, NULL, NULL);
     }
     if (n > 0 && (size_t)n < sizeof bytes)
-      for (WORD i = 0; i < k.wRepeatCount; i++)
-        pangu_tui_buffer_process(t->buffer, (const uint8_t *)bytes, (size_t)n);
+      for (unsigned i = 0; i < (k.wRepeatCount ? k.wRepeatCount : 1u); i++)
+        pangu_tui_buffer_receive(t->buffer, (const uint8_t *)bytes, (size_t)n, uv_hrtime() / 1000000);
   }
   t->running = 0;
   emit(t, NULL, 0);
@@ -233,6 +239,7 @@ pangu_tui_terminal *pangu_tui_terminal_create(void) {
   if (t) {
     t->buffer = pangu_tui_buffer_create();
     if (!t->buffer) { free(t); return NULL; }
+    pangu_tui_buffer_configure(t->buffer, 250, pangu_tui_terminal_escape_timeout_ms());
     pangu_tui_buffer_set_callbacks(t->buffer, sequence, paste, NULL, t);
     t->columns = 80;
     t->rows = 24;
@@ -351,7 +358,7 @@ size_t pangu_tui_terminal_exit_sequence(const pangu_tui_terminal *t, char *out,
   if (out && n >= len) memcpy(out, reset, len);
   return len;
 }
-uint32_t pangu_tui_terminal_escape_timeout_ms(void) { return 10; }
+uint32_t pangu_tui_terminal_escape_timeout_ms(void) { return 100; }
 int pangu_tui_terminal_kitty_active(const pangu_tui_terminal *t) {
   (void)t;
   return 0;

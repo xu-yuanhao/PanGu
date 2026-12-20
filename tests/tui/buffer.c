@@ -462,6 +462,18 @@ static void test_clock_and_large_paste(void) {
   pangu_tui_buffer_tick(b, 110);
   CHECK(r.sequence_count == 1 && r.sequences[0][0] == 27);
   pangu_tui_buffer_clear(b);
+  /* If the reader was descheduled, queued continuation bytes win over
+   * an expired lone-ESC deadline. A real idle tick still emits Escape. */
+  reset(&r);
+  pangu_tui_buffer_receive(b, (const uint8_t *)"\x1b", 1, 120);
+  static const char rest[] = "[200~one\r\ntwo\x1b[201~";
+  pangu_tui_buffer_receive(b, (const uint8_t *)rest, sizeof rest - 1, 700);
+  CHECK(!r.sequence_count && r.paste_count == 1 &&
+        !strcmp(r.pastes[0], "one\r\ntwo"));
+  pangu_tui_buffer_receive(b, (const uint8_t *)"\x1b[<0;", 5, 800);
+  pangu_tui_buffer_receive(b, (const uint8_t *)"12;11M", 6, 1100);
+  CHECK(r.sequence_count == 1 && !strcmp(r.sequences[0], "\x1b[<0;12;11M"));
+  pangu_tui_buffer_clear(b);
   large_paste big = {0};
   pangu_tui_buffer_set_callbacks(b, NULL, big_paste, NULL, &big);
   const size_t size = 200000;

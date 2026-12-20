@@ -119,9 +119,7 @@ uint32_t pangu_tui_terminal_escape_timeout_ms(void) {
     if (end && *end == 0 && value > 0 && value <= 10000)
       return (uint32_t)value;
   }
-  if (getenv("SSH_CONNECTION") || getenv("SSH_TTY"))
-    return 100;
-  return 10;
+  return 100;
 }
 
 /* ------------------------------------------------------------------ */
@@ -343,10 +341,9 @@ static void *reader_main(void *arg) {
       }
       if (got == 0)
         break;
-      pangu_tui_buffer_tick(t->buffer, now_ms());
-      pangu_tui_buffer_process(t->buffer, chunk, (size_t)got);
+      pangu_tui_buffer_receive(t->buffer, chunk, (size_t)got, now_ms());
     }
-    pangu_tui_buffer_tick(t->buffer, now_ms());
+    if (ready == 0) pangu_tui_buffer_tick(t->buffer, now_ms());
     if (pangu_tui_buffer_failed(t->buffer)) {
       t->result = PANGU_TUI_NOMEM;
       break;
@@ -386,7 +383,7 @@ pangu_tui_terminal *pangu_tui_terminal_create(void) {
     free(t);
     return NULL;
   }
-  pangu_tui_buffer_configure(t->buffer, 0,
+  pangu_tui_buffer_configure(t->buffer, 250,
                              pangu_tui_terminal_escape_timeout_ms());
   pangu_tui_buffer_set_callbacks(t->buffer, forward_sequence, forward_paste,
                                  try_preflush, t);

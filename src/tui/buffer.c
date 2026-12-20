@@ -464,6 +464,15 @@ void pangu_tui_buffer_process(pangu_tui_buffer *buffer, const uint8_t *data,
   buffer->emitting = 0;
 }
 
+/* An input-ready wakeup wins over the timer. A stalled reader may already
+ * have the rest of a CSI in its queue when the previous deadline passes. */
+void pangu_tui_buffer_receive(pangu_tui_buffer *buffer, const uint8_t *data,
+                              size_t len, uint64_t now_ms) {
+  if (!buffer || !data || !len) return;
+  buffer->last_ms = now_ms;
+  pangu_tui_buffer_process(buffer, data, len);
+}
+
 void pangu_tui_buffer_tick(pangu_tui_buffer *buffer, uint64_t now_ms) {
   if (!buffer)
     return;

@@ -47,7 +47,7 @@ void pangu_tui_terminal_stop(pangu_tui_terminal *terminal);
  * wrote it. */
 size_t pangu_tui_terminal_exit_sequence(const pangu_tui_terminal *terminal, char *out, size_t capacity);
 
-/* Esc timeout in ms: PANGU_TUI_ESC_TIMEOUT, then 100 over SSH, else 10. */
+/* Esc timeout in ms: 100 ms by default. POSIX honors PANGU_TUI_ESC_TIMEOUT. */
 uint32_t pangu_tui_terminal_escape_timeout_ms(void);
 
 int pangu_tui_terminal_kitty_active(const pangu_tui_terminal *terminal);

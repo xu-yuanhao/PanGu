@@ -60,7 +60,12 @@ int main(void) {
       for (size_t j = 0; paste[j]; j++) {
         r.EventType = KEY_EVENT;
         r.Event.KeyEvent = (KEY_EVENT_RECORD){TRUE,1,0,0,{paste[j]},0};
+        if (paste[j] == 27) {
+          r.Event.KeyEvent.wVirtualKeyCode = VK_OEM_4;
+          r.Event.KeyEvent.dwControlKeyState = LEFT_CTRL_PRESSED;
+        }
         CHECK(WriteConsoleInputW(in,&r,1,&count));
+        if (paste[j] == 27) Sleep(45);
       }
       CHECK(WaitForSingleObject(pasted,2500)==WAIT_OBJECT_0);
       CONSOLE_SCREEN_BUFFER_INFO info;

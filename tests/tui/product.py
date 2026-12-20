@@ -72,7 +72,9 @@ def exercise(root, url, storage):
             assert saved['other']['retain']
             assert saved['tui'] == dict(tools=['read', 'write'], followUpKey='ctrl', theme='dark')
             before = len(requests)
-            t.send(b'\x1b[200~' + '检查中文 é'.encode() + b'\r')
+            t.send(b'\x1b')
+            time.sleep(.045)
+            t.send(b'[200~' + '检查中文 é'.encode() + b'\r')
             time.sleep(.1)
             t.send(b'\nsecond\x1b[20')
             t.send(b'1~')

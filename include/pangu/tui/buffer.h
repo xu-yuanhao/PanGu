@@ -44,8 +44,13 @@ void pangu_tui_buffer_set_callbacks(pangu_tui_buffer *buffer, pangu_tui_sequence
  * through the callbacks. */
 void pangu_tui_buffer_process(pangu_tui_buffer *buffer, const uint8_t *data, size_t len);
 
+/* Like process, with a monotonic timestamp in ms. When input and a timer
+ * are both ready, call receive first so queued bytes can finish a sequence.
+ * Same ownership and synchronous callbacks as process. Empty input is ignored. */
+void pangu_tui_buffer_receive(pangu_tui_buffer *, const uint8_t *, size_t, uint64_t now_ms);
+
 /* Advance time. Emits timeout flushes due at or before now_ms. now_ms must
- * be non-decreasing across calls. Call once before each process batch to
+ * be non-decreasing across calls. When using process without receive, call before each batch to
  * establish the arrival time, then periodically while waiting for input. */
 void pangu_tui_buffer_tick(pangu_tui_buffer *buffer, uint64_t now_ms);
 
