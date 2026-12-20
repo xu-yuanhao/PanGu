@@ -3,7 +3,8 @@
 #include <signal.h>
 #include <uv.h>
 #include <unistd.h>
-#include <stdio.h>
+/* Sample at the actual read/exit callback. uv_now is the cached time of
+ * the event loop iteration, which can predate delivery of a pipe chunk. */
 static uint64_t activity_ms(void) {
   return uv_hrtime() / 1000000;
 }
@@ -34,7 +35,6 @@ static void allocate(uv_handle_t *h, size_t suggested, uv_buf_t *b) {
 }
 static void read_output(uv_stream_t *s, ssize_t n, const uv_buf_t *b) {
   process *p = s->data;
-  if (p->exited) fprintf(stderr,"post-exit read n=%zd idle=%llu ms\n",n,(unsigned long long)(activity_ms()-p->activity));
   if (n > 0) {
     p->activity = activity_ms();
     if (!p->status) p->status = p->emit(p->ctx, (pangu_slice){b->base, (size_t)n});
@@ -61,7 +61,6 @@ static void tick(uv_timer_t *timer) {
   /* Pi #5303: idle grace resets on every chunk after parent exit. */
   if (p->exited && (p->status || activity_ms()-p->activity >= 100 ||
       (uv_is_closing((uv_handle_t *)&p->pipes[0]) && uv_is_closing((uv_handle_t *)&p->pipes[1])))) {
-    fprintf(stderr,"idle close after %llu ms status=%d\n",(unsigned long long)(activity_ms()-p->activity),p->status);
     close_handle((uv_handle_t *)&p->pipes[0]);
     close_handle((uv_handle_t *)&p->pipes[1]);
     close_handle((uv_handle_t *)&p->timer);

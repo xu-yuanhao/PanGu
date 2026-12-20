@@ -3,15 +3,12 @@
 #include <uv.h>
 #include <yyjson.h>
 #include <stdio.h>
-#if !defined(_WIN32) && !defined(__ANDROID__) && !defined(__APPLE__)
-#include <unistd.h>
-#define PG_TEST_FORK 1
-#elif defined(__APPLE__)
+#ifdef __APPLE__
 #include <TargetConditionals.h>
-#if TARGET_OS_OSX
+#endif
+#if !defined(__ANDROID__) && (!defined(__APPLE__) || TARGET_OS_OSX)
 #include <unistd.h>
 #define PG_TEST_FORK 1
-#endif
 #endif
 #include <stdlib.h>
 #include <string.h>
