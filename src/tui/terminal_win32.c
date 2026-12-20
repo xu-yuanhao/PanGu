@@ -2,6 +2,9 @@
  * Uses console records (no POSIX signals/termios), UTF-16→UTF-8 via Windows,
  * VT output, bounded waits for stop and window-size notifications. */
 #include <pangu/tui/keys.h>
+#include <pangu/tui/buffer.h>
+#define PASTE_ON "\x1b[?2004h"
+#define PASTE_OFF "\x1b[?2004l"
 #include <pangu/tui/terminal.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -11,6 +14,7 @@
 #include <windows.h>
 struct pangu_tui_terminal {
   HANDLE input, output;
+  pangu_tui_buffer *buffer;
   DWORD input_mode, output_mode;
   UINT input_cp, output_cp;
   CONSOLE_CURSOR_INFO cursor;
@@ -46,11 +50,63 @@ static void emit(pangu_tui_terminal *t, const char *s, size_t n) {
   if (t->on_input)
     t->on_input(t->input_ctx, (const uint8_t *)s, n);
 }
+static void sequence(void *ctx, const uint8_t *data, size_t n) {
+  emit(ctx, (const char *)data, n);
+}
+static void paste(void *ctx, const uint8_t *data, size_t n) {
+  pangu_tui_terminal *t = ctx;
+  char *event = n <= SIZE_MAX - 12 ? malloc(n + 12) : NULL;
+  if (!event) {
+    t->result = PANGU_TUI_NOMEM;
+    t->running = 0;
+    return;
+  }
+  memcpy(event, "\x1b[200~", 6);
+  size_t pos = 6;
+  for (size_t i = 0; i < n; i++) {
+    if (data[i] == '\r') {
+      if (i + 1 < n && data[i+1] == '\n') i++;
+      event[pos++] = '\n';
+    } else event[pos++] = (char)data[i];
+  }
+  memcpy(event + pos, "\x1b[201~", 6);
+  emit(t, event, pos + 6);
+  free(event);
+}
+
+/* Native console records use buffer coordinates. The chat consumes SGR
+ * coordinates relative to the visible window, starting at (1,1). */
+static void mouse(pangu_tui_terminal *t, MOUSE_EVENT_RECORD m, int *left) {
+  unsigned button;
+  char final = 'M';
+  int down = !!(m.dwButtonState & FROM_LEFT_1ST_BUTTON_PRESSED);
+  if (m.dwEventFlags == MOUSE_WHEELED)
+    button = (SHORT)HIWORD(m.dwButtonState) > 0 ? 64 : 65;
+  else if (m.dwEventFlags == MOUSE_MOVED && down)
+    button = 32;
+  else if (m.dwEventFlags == DOUBLE_CLICK || (!m.dwEventFlags && down != *left)) {
+    button = 0;
+    *left = down;
+    if (!down) final = 'm';
+  } else return;
+  CONSOLE_SCREEN_BUFFER_INFO info;
+  if (!GetConsoleScreenBufferInfo(t->output, &info)) return;
+  int x = m.dwMousePosition.X - info.srWindow.Left + 1;
+  int y = m.dwMousePosition.Y - info.srWindow.Top + 1;
+  if (x < 1 || y < 1) return;
+  char bytes[64];
+  int n = snprintf(bytes, sizeof bytes, "\x1b[<%u;%d;%d%c", button, x, y, final);
+  if (n > 0 && (size_t)n < sizeof bytes)
+    pangu_tui_buffer_process(t->buffer, (const uint8_t *)bytes, (size_t)n);
+}
 static void reader(void *ctx) {
   pangu_tui_terminal *t = ctx;
   WCHAR high = 0;
+  int left = 0;
   while (t->running && !InterlockedCompareExchange(&interrupted, 0, 0)) {
     DWORD ready = WaitForSingleObject(t->input, 10);
+    pangu_tui_buffer_tick(t->buffer, GetTickCount64());
+    if (pangu_tui_buffer_failed(t->buffer)) { t->result = PANGU_TUI_NOMEM; break; }
     if (ready == WAIT_TIMEOUT)
       continue;
     if (ready != WAIT_OBJECT_0) { t->result = PANGU_TUI_IO; break; }
@@ -61,6 +117,10 @@ static void reader(void *ctx) {
       dimensions(t);
       if (t->on_resize)
         t->on_resize(t->resize_ctx);
+      continue;
+    }
+    if (record.EventType == MOUSE_EVENT) {
+      mouse(t, record.Event.MouseEvent, &left);
       continue;
     }
     if (record.EventType != KEY_EVENT || !record.Event.KeyEvent.bKeyDown)
@@ -123,7 +183,10 @@ static void reader(void *ctx) {
     }
     char bytes[64];
     int n = 0;
-    if (final)
+    if (!mods && (cp == 13 || cp == 9 || cp == 27)) {
+      bytes[0] = (char)cp;
+      n = 1;
+    } else if (final)
       n = snprintf(bytes, sizeof bytes, "\x1b[1;%u%c", mods + 1, final);
     else if (cp)
       n = snprintf(bytes, sizeof bytes, "\x1b[%u;%uu", cp, mods + 1);
@@ -160,7 +223,7 @@ static void reader(void *ctx) {
     }
     if (n > 0 && (size_t)n < sizeof bytes)
       for (WORD i = 0; i < k.wRepeatCount; i++)
-        emit(t, bytes, (size_t)n);
+        pangu_tui_buffer_process(t->buffer, (const uint8_t *)bytes, (size_t)n);
   }
   t->running = 0;
   emit(t, NULL, 0);
@@ -168,6 +231,9 @@ static void reader(void *ctx) {
 pangu_tui_terminal *pangu_tui_terminal_create(void) {
   pangu_tui_terminal *t = calloc(1, sizeof *t);
   if (t) {
+    t->buffer = pangu_tui_buffer_create();
+    if (!t->buffer) { free(t); return NULL; }
+    pangu_tui_buffer_set_callbacks(t->buffer, sequence, paste, NULL, t);
     t->columns = 80;
     t->rows = 24;
   }
@@ -176,6 +242,7 @@ pangu_tui_terminal *pangu_tui_terminal_create(void) {
 void pangu_tui_terminal_destroy(pangu_tui_terminal *t) {
   if (t) {
     pangu_tui_terminal_stop(t);
+    pangu_tui_buffer_destroy(t->buffer);
     free(t);
   }
 }
@@ -196,7 +263,8 @@ pangu_tui_status pangu_tui_terminal_start(pangu_tui_terminal *t,
     return PANGU_TUI_UNSUPPORTED;
   t->result = PANGU_TUI_OK;
   t->saved = 1;
-  DWORD mode = (t->input_mode | ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS) &
+  DWORD mode = (t->input_mode | ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS |
+                ENABLE_MOUSE_INPUT | ENABLE_VIRTUAL_TERMINAL_INPUT) &
                ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT |
                  ENABLE_PROCESSED_INPUT | ENABLE_QUICK_EDIT_MODE);
   if (!SetConsoleMode(t->input, mode) ||
@@ -208,6 +276,12 @@ pangu_tui_status pangu_tui_terminal_start(pangu_tui_terminal *t,
   if (!SetConsoleCP(CP_UTF8) || !SetConsoleOutputCP(CP_UTF8)) {
     pangu_tui_terminal_stop(t);
     return PANGU_TUI_UNSUPPORTED;
+  }
+  pangu_tui_buffer_clear(t->buffer);
+  pangu_tui_terminal_write(t, (const uint8_t *)PASTE_ON, sizeof PASTE_ON - 1);
+  if (t->result != PANGU_TUI_OK) {
+    pangu_tui_terminal_stop(t);
+    return PANGU_TUI_IO;
   }
   t->on_input = input;
   t->input_ctx = ictx;
@@ -253,6 +327,7 @@ void pangu_tui_terminal_stop(pangu_tui_terminal *t) {
   }
   if (t->saved) {
     pangu_tui_terminal_set_alt_screen(t, 0);
+    pangu_tui_terminal_write(t, (const uint8_t *)PASTE_OFF, sizeof PASTE_OFF - 1);
     SetConsoleCursorInfo(t->output, &t->cursor);
     SetConsoleMode(t->input, t->input_mode);
     SetConsoleMode(t->output, t->output_mode);
@@ -270,10 +345,11 @@ void pangu_tui_terminal_stop(pangu_tui_terminal *t) {
 }
 size_t pangu_tui_terminal_exit_sequence(const pangu_tui_terminal *t, char *out,
                                         size_t n) {
-  static const char reset[] = MOUSE_OFF ALT_OFF;
-  if (!t || !t->alt_active) return 0;
-  if (out && n >= sizeof reset - 1) memcpy(out,reset,sizeof reset - 1);
-  return sizeof reset - 1;
+  if (!t || !t->saved) return 0;
+  const char *reset = t->alt_active ? MOUSE_OFF ALT_OFF PASTE_OFF : PASTE_OFF;
+  size_t len = strlen(reset);
+  if (out && n >= len) memcpy(out, reset, len);
+  return len;
 }
 uint32_t pangu_tui_terminal_escape_timeout_ms(void) { return 10; }
 int pangu_tui_terminal_kitty_active(const pangu_tui_terminal *t) {

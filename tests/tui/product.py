@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 from session_pty import Terminal
 
 cli = str(Path(sys.argv[1]).resolve())
@@ -40,6 +41,7 @@ def exercise(root, url, storage):
     env = dict(DEEPSEEK_API_KEY='fixture-only', PANGU_MODEL='',
                PANGU_DEEPSEEK_ENDPOINT=url + '/v1/chat/completions')
     for mode in ('create', 'open'):
+        env.update(TERM_PROGRAM='iTerm.app', PANGU_TUI_ALT_SCREEN='1')
         t = Terminal(mode, str(path), (*storage, '--agent-dir', str(agent), '--cwd', str(root),
                                      '--tui'), executable=cli, environment=env)
         try:
@@ -69,10 +71,20 @@ def exercise(root, url, storage):
             saved = json.loads(settings.read_text())
             assert saved['other']['retain']
             assert saved['tui'] == dict(tools=['read', 'write'], followUpKey='ctrl', theme='dark')
-            t.send('检查中文 é\r'.encode())
+            before = len(requests)
+            t.send(b'\x1b[200~' + '检查中文 é'.encode() + b'\r')
+            time.sleep(.1)
+            t.send(b'\nsecond\x1b[20')
+            t.send(b'1~')
+            t.until(b'second')
+            time.sleep(.15)
+            assert len(requests) == before, 'paste submitted before Enter'
+            t.send(b'\r')
             t.until('fixture 中文 ok'.encode())
             t.until(b'Tokens:')
+            assert len(requests) == before + 1
             request = requests[-1]
+            assert '检查中文 é\\nsecond' in json.dumps(request['messages'], ensure_ascii=False)
             assert request['model'] == 'model-b'
             assert request['thinking']['type'] == 'disabled'
             assert [tool['function']['name'] for tool in request['tools']] == ['read','write']

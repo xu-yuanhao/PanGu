@@ -641,11 +641,15 @@ static int sel_cell(const pangu_tui_chat *c, size_t row, size_t col,
                     size_t w) {
   if (!c->sel_on || (c->sel_r0 == c->sel_r1 && c->sel_c0 == c->sel_c1))
     return 0;
-  sel_norm((pangu_tui_chat *)c);
-  if (row < c->sel_r0 || row > c->sel_r1)
+  /* Do not swap the drag anchor while repainting backwards. */
+  int reverse = c->sel_r1 < c->sel_r0 ||
+                (c->sel_r1 == c->sel_r0 && c->sel_c1 < c->sel_c0);
+  size_t first = reverse ? c->sel_r1 : c->sel_r0;
+  size_t last = reverse ? c->sel_r0 : c->sel_r1;
+  if (row < first || row > last)
     return 0;
-  size_t lo = row == c->sel_r0 ? c->sel_c0 : 0;
-  size_t hi = row == c->sel_r1 ? c->sel_c1 : (size_t)-1;
+  size_t lo = row == first ? (reverse ? c->sel_c1 : c->sel_c0) : 0;
+  size_t hi = row == last ? (reverse ? c->sel_c0 : c->sel_c1) : SIZE_MAX;
   return col + w > lo && col < hi;
 }
 /* Draw one transcript visual row, reverse-videoing the selected search
@@ -754,7 +758,7 @@ static void sel_copy(pangu_tui_chat *c) {
         continue;
       }
       unsigned w = pg_editor_width(c->tbuf + p, next - p);
-      if (col >= lo && col + w <= hi) {
+      if (col + w > lo && col < hi) {
         size_t bl = next - p;
         if (n + bl + 1 > cap) {
           while (n + bl + 1 > cap)
@@ -1565,9 +1569,13 @@ static void feed_locked(pangu_tui_chat *c, const uint8_t *d, size_t n,
             c->sel_on = 0;
           } else
             return;
+          c->t_dirty = 1;
           render(c);
-        } else if (release)
+        } else if (release && c->sel_on) {
           c->sel_on = 0;
+          c->t_dirty = 1;
+          render(c);
+        }
         return;
       }
       return;

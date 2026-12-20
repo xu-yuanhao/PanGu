@@ -469,7 +469,8 @@ static void test_clock_and_large_paste(void) {
   CHECK(payload != NULL);
   memset(payload, 'x', size);
   pangu_tui_buffer_process(b, (const uint8_t *)"\x1b[200~", 6);
-  pangu_tui_buffer_process(b, (const uint8_t *)payload, size);
+  for (size_t i = 0; i < size; i++)
+    pangu_tui_buffer_process(b, (const uint8_t *)payload + i, 1);
   pangu_tui_buffer_process(b, (const uint8_t *)"\x1b[20", 4);
   pangu_tui_buffer_process(b, (const uint8_t *)"1~", 2);
   CHECK(big.events == 1 && big.length == size &&
