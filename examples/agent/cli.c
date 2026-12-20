@@ -1,3 +1,10 @@
+#ifdef PANGU_AGENT_RESOURCES
+#include <pangu/services/extensions.h>
+#include <pangu/services/ui.h>
+#endif
+#ifdef PANGU_CLI_DURABLE
+#include <pangu/agent/durable.h>
+#endif
 #include <pangu/agent/app.h>
 #include <uv.h>
 #ifdef PANGU_AGENT_CODEMODE
@@ -165,6 +172,12 @@ static int usage(void) {
         "relative paths use --cwd. Plugins accept NULL/0 config.\n"
         "--mcp-config FILE explicitly executes trusted stdio server commands; "
         "relative config/cwd paths use --cwd.\n"
+#ifdef PANGU_AGENT_RESOURCES
+        "--extensions-dir TRUSTED_ABSOLUTE_DIR (executes native packages)\n"
+#endif
+#ifdef PANGU_CLI_DURABLE
+        "--tasks-db EXISTING_SQLITE_FILE\n"
+#endif
         "Models: loads <agent-dir>/models.json via model catalog when present; "
         "otherwise falls back to DeepSeek (auth.json, DEEPSEEK_API_KEY, "
         "PANGU_MODEL, PANGU_DEEPSEEK_ENDPOINT).\n"
@@ -427,6 +440,12 @@ int main(int argc, char **argv) {
   if (argc < 3 || (strcmp(argv[1], "create") && strcmp(argv[1], "open")))
     return usage();
   int real = 0, tui = 0, no_tools = 0, exec_tools = 0, mode = 0;
+#ifdef PANGU_AGENT_RESOURCES
+  const char *extensions_dir = NULL;
+#endif
+#ifdef PANGU_CLI_DURABLE
+  const char *tasks_db = NULL;
+#endif
   const char *cwd_arg = NULL, *agent_dir = getenv("PANGU_AGENT_DIR");
   const char *mcp_file = NULL;
   int trust_project = 0;
@@ -464,6 +483,14 @@ int main(int argc, char **argv) {
       exec_tools = 1;
     else if (!strcmp(argv[i], "--trust-project"))
       trust_project = 1;
+#ifdef PANGU_AGENT_RESOURCES
+    else if (!strcmp(argv[i], "--extensions-dir") && i + 1 < argc)
+      extensions_dir = argv[++i];
+#endif
+#ifdef PANGU_CLI_DURABLE
+    else if (!strcmp(argv[i], "--tasks-db") && i + 1 < argc)
+      tasks_db = argv[++i];
+#endif
     else if (!strcmp(argv[i], "--agent-dir") && i + 1 < argc)
       agent_dir = argv[++i];
     else if (!strcmp(argv[i], "--mcp-config") && i + 1 < argc &&
@@ -781,6 +808,34 @@ int main(int argc, char **argv) {
     return 1;
   }
   int rc = 0, has_catalog = 0;
+  pg_scope *installed_scope = NULL;
+  (void)installed_scope;
+#ifdef PANGU_CLI_DURABLE
+  if (tasks_db) {
+    pg_durable_options db = {.path = string(tasks_db), .backend = PG_DURABLE_STORE_SQLITE};
+    if (pg_plugin_install(pg_agent_app_scope(app), pg_agent_durable_plugin(),
+                          &db, sizeof(db), &installed_scope) != PG_OK) {
+      fputs("Cannot open durable task database\n", stderr);
+      rc = 1;
+      goto done;
+    }
+  }
+#endif
+#ifdef PANGU_AGENT_RESOURCES
+  if (tui || extensions_dir) {
+    pg_extensions_config manager = {0};
+    if (extensions_dir)
+      manager.directory = (pg_name){extensions_dir, strlen(extensions_dir)};
+    if (pg_plugin_install(pg_agent_app_scope(app), &pg_ui_plugin,
+                          NULL, 0, &installed_scope) != PG_OK ||
+        (extensions_dir && pg_plugin_install(pg_agent_app_scope(app),
+             &pg_extensions_plugin, &manager, sizeof(manager), &installed_scope) != PG_OK)) {
+      fputs("Cannot initialize UI or trusted extensions directory\n", stderr);
+      rc = 1;
+      goto done;
+    }
+  }
+#endif
   const char *env_model = NULL;
   pangu_loop_config loop = {.request = real ? NULL : demo};
 #ifdef PANGU_AGENT_REAL

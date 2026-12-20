@@ -98,10 +98,10 @@ with tempfile.TemporaryDirectory(prefix='pangu-tui-resources 空格 ') as direct
                     model, system, thinking = 'project-model-v2', 'project-system-v2', 2
                 else:
                     thinking = 4
-                t.send(b'/hello refreshed\r')
+                t.send(b'/hell\t\t refreshed\r')
                 output(t, model, system,
                        'template-v2 refreshed' if trusted else 'template-v1 refreshed', thinking)
-                t.send(b'/skill:example refreshed-skill\r')
+                t.send(b'/skill:exa\t\t refreshed-skill\r')
                 output(t, model, system, 'skill-v2' if trusted else 'skill-v1', thinking)
                 # Invalid settings cannot replace the last successful snapshot.
                 (user / 'settings.json').write_text('invalid')
@@ -179,3 +179,96 @@ with tempfile.TemporaryDirectory(prefix='pangu-tui-resources 空格 ') as direct
                 t.dispose()
             assert snapshot(path, backend)['messages'] == saved['messages'], 'history browsing resubmitted an old input'
 print('PTY resources: template/skill, trusted/denied projects, busy queues, reload/rollback, cancel/reopen, JSONL/SQLite passed')
+
+# Session settings must change actual provider inputs and survive reopen.
+with tempfile.TemporaryDirectory(prefix='pangu-tui-settings ') as directory:
+    root = Path(directory)
+    user, project = fixture(root)
+    path = project / 'session.db'
+    extra = ('resources', str(user), str(project), '1', 'sqlite')
+    for mode in ('create', 'open'):
+        t = Terminal(path, mode, extra, executable=exe)
+        try:
+            t.until(b'/reload refreshes')
+            if mode == 'create':
+                t.send(b'/model missing-id\r')
+                t.until(b'Usage: /model')
+                t.send(b'/thinking bad\r')
+                t.until(b'Usage: /thinking')
+                t.send(b'/model deepseek chosen-model\r')
+                t.until(b'Session model:')
+                t.send(b'/thinking low\r')
+                t.until(b'Thinking: low')
+                t.send('/name 分支 A\r'.encode())
+                t.until(b'Session name:')
+            t.send(b'/name\r')
+            t.until(b'Session name:')
+            t.until('分支 A'.encode())
+            t.send(b'/queues\r')
+            t.until(b'Queued: steer=0 follow-up=' + (b'1' if mode == 'open' else b'0'))
+            t.send(b'/clear-queue follow-up\r')
+            t.until(b'Queue cleared')
+            t.send(b'/queues\r')
+            t.until(b'Queued: steer=0 follow-up=0')
+            t.send(b'probe\r')
+            output(t, 'chosen-model', 'project-system-v1', 'probe', 2)
+            if mode == 'open':
+                t.send(b'/switch 0\r')
+                t.until(b'Current leaf: 0')
+                t.send(b'/copy\r')
+                t.until(b'Nothing to copy')
+                t.send(b'defaults\r')
+                output(t, 'project-model-v1', 'project-system-v1', 'defaults')
+            t.close()
+        finally:
+            t.dispose()
+
+if len(sys.argv) == 3:
+    import platform
+    import shutil
+    with tempfile.TemporaryDirectory(prefix='pangu-tui-extensions ') as directory:
+        root = Path(directory)
+        user, project = fixture(root)
+        package = user / 'packages/example.workflow'
+        package.mkdir(parents=True)
+        shutil.copyfile(sys.argv[2], package / 'module.bin')
+        arch = platform.machine().lower()
+        manifest = dict(name='example.workflow', version='1.0', config={'enabled': True},
+                        entry='module.bin', abi=5, platform=platform.system().lower(),
+                        arch={'arm64':'aarch64', 'amd64':'x86_64'}.get(arch, arch))
+        (package / 'pangu.json').write_text(json.dumps(manifest))
+        extra = ('resources', str(user), str(project), '1', 'jsonl')
+        t = Terminal(project / 'session.jsonl', 'create', extra, executable=exe)
+        try:
+            t.until(b'/reload refreshes')
+            for op, state in [(None, 'available'), ('install', 'enabled'),
+                              ('disable', 'disabled'), ('enable', 'enabled'),
+                              ('reload', 'enabled'), ('remove', 'available')]:
+                if op:
+                    suffix = '' if op == 'reload' else ' example.workflow'
+                    t.send(f'/extensions {op}{suffix}\r'.encode())
+                    t.until(b'Extension catalog updated')
+                t.send(b'/extensions\r')
+                t.until(b'Trusted extensions:')
+                t.until(f'{state}  example.workflow'.encode())
+                if op == 'install':
+                    t.send(b'/tools off\r')
+                    t.until(b'Tools disabled')
+                    t.send(b'expect-no-tools\r')
+                    t.until(b'Tokens:')
+                    t.send(b'/tools default\r')
+                    t.until(b'Host tools before settings filters:')
+                    t.until(b'workflow')
+                if op == 'reload':
+                    t.send(b'call-workflow\r')
+                    t.until(b'Tool finished: workflow')
+                    t.until(b'Tool result:')
+                    t.until(b'enabled')
+                    t.until(b'Tokens:')
+                if op in ('disable', 'remove'):
+                    t.send(b'/tools\r')
+                    t.until(b'No host tools')
+            assert json.loads((user / 'extensions.json').read_text()) == []
+            t.close()
+        finally:
+            t.dispose()

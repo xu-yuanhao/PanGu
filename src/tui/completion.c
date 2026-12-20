@@ -126,13 +126,15 @@ typedef struct {
   size_t n, cap;
 } namelist;
 static int namelist_add(namelist *l, char *s) {
-  if (l->n == PANGU_TUI_COMPLETION_MAX)
+  if (!s) return 0;
+  if (l->n == PANGU_TUI_COMPLETION_MAX) {
+    free(s);
     return 1;
+  }
   if (l->n == l->cap) {
     size_t cap = l->cap ? l->cap * 2 : 16;
     char **v = realloc(l->v, cap * sizeof *v);
-    if (!v)
-      return 0;
+    if (!v) { free(s); return 0; }
     l->v = v;
     l->cap = cap;
   }
@@ -167,8 +169,6 @@ static pg_tui_completion_result *items_result(namelist *catalog,
   for (size_t j = 0; j < paths->n; j++, i++)
     r->items[i].value = paths->v[j];
   catalog->n = paths->n = 0; /* ownership moved */
-  free(catalog->v);
-  free(paths->v);
   return r;
 }
 static char *name_dup(const char *s, size_t n) {
@@ -203,7 +203,7 @@ pg_tui_completion_result *pg_tui_complete_items(void *ctx, const char *token,
       }
     /* A leading slash can also be an absolute filesystem path. */
     if (commands.n || token[0] == '@')
-      return items_result(&commands, &paths);
+      goto finish;
   }
   size_t slash = len;
   while (slash && token[slash - 1] != '/')
@@ -258,7 +258,8 @@ pg_tui_completion_result *pg_tui_complete_items(void *ctx, const char *token,
     }
   }
   uv_fs_req_cleanup(&req);
-  qsort(paths.v, paths.n, sizeof *paths.v, namecmp);
+finish:
+  if (paths.n > 1) qsort(paths.v, paths.n, sizeof *paths.v, namecmp);
   pg_tui_completion_result *r = items_result(&commands, &paths);
   namelist_free(&commands);
   namelist_free(&paths);

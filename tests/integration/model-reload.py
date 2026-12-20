@@ -40,6 +40,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if prompt == 'resume model prompt':
             resume.set()
+            assert turns[3][2] not in json.dumps(req['messages'])
+            assert any(turns[3][1] in json.dumps(m) for m in req['messages'] if m['role'] == 'user')
         for i, text in enumerate((answer[:8], answer[8:16], answer[16:])):
             chunk={'id':'fixture-response','object':'chat.completion.chunk','model':req['model'],'created':1,
                    'choices':[{'index':0,'delta':{'role':'assistant','content':text},'finish_reason':'stop' if i==2 else None}]}

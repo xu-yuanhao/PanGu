@@ -38,7 +38,14 @@ class Handler(BaseHTTPRequestHandler):
             if user == 'write':
                 assert messages[-1]['content'] == 'Successfully wrote file'
                 assert any(m.get('tool_calls') for m in messages)
-            text = {'write': 'written', 'cancel': 'partial', 'resume': 'resumed'}[user]
+            if user == 'history':
+                calls, real, missing, system, _ = messages[-5:]
+                assert [c['id'] for c in calls['tool_calls']] == ['answered', 'missing']
+                assert [(m['role'], m['tool_call_id'], m['content']) for m in (real, missing)] == [
+                    ('tool', 'answered', 'real result'), ('tool', 'missing', 'No result provided')]
+                assert system['role'] == 'system' and system['content'] == 'held system'
+                assert [m['role'] for m in messages[-11:-5]] == ['user'] * 6
+            text = {'history': 'continued', 'write': 'written', 'cancel': 'partial', 'resume': 'resumed'}[user]
             chunks = [{'choices': [{'delta': {'content': text}, 'finish_reason': 'stop'}]}, {'choices': [], 'usage': {'prompt_tokens': 1, 'completion_tokens': 1, 'total_tokens': 2, 'completion_tokens_details': {'reasoning_tokens': 0}}}]
         chunks[0].update(id='integration-response', model='deepseek-concrete')
         self.send_response(200)
@@ -101,7 +108,7 @@ try:
             work.mkdir()
             server.recovery_traces = {}
             server.file_summaries = 0
-            completed = subprocess.run([sys.argv[1], f'http://127.0.0.1:{server.server_port}/chat/completions', str(work / 'session'), str(work), backend, '--trace-state'], check=True, timeout=20, text=True, capture_output=True)
+            completed = subprocess.run([sys.argv[1], f'http://127.0.0.1:{server.server_port}/chat/completions', str(work / 'session'), str(work), backend, '--trace-state'], check=True, timeout=20, text=True, stdout=subprocess.PIPE)
             observed = [list(map(int, line.split(':')[1:])) for line in completed.stdout.splitlines() if line.startswith('state:')]
             assert observed == [[4, 0, 0], [6, 0, 1], [4, 1, 1], [6, 1, 2], [4, 2, 2], [6, 2, 3], [4, 3, 3], [6, 3, 4], [4, 2, 4], [6, 2, 5]], observed
             if len(sys.argv) > 2 and sys.argv[2]:

@@ -38,6 +38,10 @@ if(require_service_notices)
   file(GLOB_RECURSE resource_exports "${prefix}/*/cmake/PanGuServices/PanGuServicesTargets.cmake")
   foreach(export IN LISTS resource_exports)
     file(READ "${export}" exported_targets)
+    if(exported_targets MATCHES "PanGu::services_codemode")
+      set(notice "share/licenses/PanGu/codemode-NOTICES")
+      run("${CMAKE_COMMAND}" -E compare_files "${prefix}/${notice}" "${source}/src/services/codemode/NOTICES")
+    endif()
     if(exported_targets MATCHES "PanGu::services_resources")
       foreach(notice libyaml-LICENSE libgit2-COPYING)
         if(NOT EXISTS "${prefix}/share/licenses/PanGu/${notice}")
@@ -61,9 +65,20 @@ if(require_agent_notices)
     endif()
   endforeach()
 endif()
-run("${CMAKE_COMMAND}" -S "${consumer_source}" -B "${consumer_build}"
+set(cross_args)
+if(android_toolchain)
+  # The independent consumer must target the same Android ABI. Pass the
+  # emulator through the environment to preserve a command with arguments.
+  set(ENV{PANGU_TEST_EMULATOR} "${emulator}")
+  list(APPEND cross_args "-DCMAKE_TOOLCHAIN_FILE=${android_toolchain}"
+       "-DPanGuCore_DIR=${prefix}/${core_package_dir}"
+       "-DCMAKE_ANDROID_NDK=${android_ndk}" "-DCMAKE_ANDROID_ARCH_ABI=${android_abi}"
+       "-DCMAKE_SYSTEM_VERSION=${android_api}" "-DCMAKE_EXE_LINKER_FLAGS=${link_flags}")
+endif()
+run("${CMAKE_COMMAND}" -S "${consumer_source}" -B "${consumer_build}" ${cross_args}
     "-DCMAKE_PREFIX_PATH=${prefix}" "-DCMAKE_C_COMPILER=${compiler}"
     "-DCMAKE_C_FLAGS=${flags}" "-DCMAKE_BUILD_TYPE=${config}"
+    "-DPANGU_CONSUMER_DURABLE=${require_durable}"
     "-DPANGU_CONSUMER_PRESENTATION=${require_presentation}")
 run("${CMAKE_COMMAND}" --build "${consumer_build}" ${config_args})
 run("${ctest}" --test-dir "${consumer_build}" ${ctest_args} --output-on-failure)

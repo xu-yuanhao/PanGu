@@ -1,3 +1,4 @@
+#include <pangu/services/ui.h>
 /* Exercise the actual shared library, including replacement while a session lives. */
 #ifdef NDEBUG
 #undef NDEBUG
@@ -66,12 +67,34 @@ int main(int argc, char **argv) {
       pg_agent_register_command, pg_agent_register_tool_hook, pg_agent_register_task_def,
       pg_durable_runtime_complete};
   assert(pg_service_register(root, PG_NAME(EXAMPLE_RUNTIME), 1, &bridge, NULL) == PG_OK);
+  pg_scope *ui;
+  assert(pg_plugin_install(root,&pg_ui_plugin,NULL,0,&ui)==PG_OK);
   pg_extensions_config config = {.directory={argv[1],strlen(argv[1])}};
   assert(pg_plugin_install(root, &pg_extensions_plugin, &config, sizeof(config), &manager) == PG_OK);
   pg_lease *lease;
   assert(pg_service_acquire(root, PG_NAME(PG_EXTENSIONS_SERVICE), 1, &lease) == PG_OK);
   const pg_extensions_service *api = pg_lease_table(lease);
   void *ctx = pg_lease_context(lease);
+  pg_name demo = PG_NAME("ui-demo");
+  assert(api->change(ctx, PG_EXTENSION_INSTALL, demo) == PG_OK);
+  for (int pass=0; pass<2; pass++) {
+    if (pass) assert(api->change(ctx, PG_EXTENSION_RELOAD, (pg_name){0}) == PG_OK);
+    size_t hits=0;
+    for (size_t i=0;i<pg_agent_app_command_count(app);i++) {
+      pg_user_command_info info;
+      assert(pg_agent_app_command_at(app,i,&info)==PG_OK);
+      if (info.name.len==7 && !memcmp(info.name.data,"ui-demo",7)) hits++;
+    }
+    assert(hits==1);
+    pg_command_result reply={0};
+    assert(pg_agent_app_execute_command(app,SL("/ui-demo"),NULL,&reply)==PG_CMD_OK);
+    assert(reply.output_len==13 && !memcmp(reply.output,"UI demo ready",13));
+    pg_command_result_free(&reply);
+  }
+  assert(api->change(ctx, PG_EXTENSION_REMOVE, demo) == PG_OK);
+  pg_command_result gone={0};
+  assert(pg_agent_app_execute_command(app,SL("/ui-demo"),NULL,&gone)==PG_CMD_NOT_FOUND);
+  pg_command_result_free(&gone);
   pg_name name = PG_NAME("example.workflow");
   assert(api->change(ctx, PG_EXTENSION_INSTALL, name) == PG_OK);
   check_task(root, 1);

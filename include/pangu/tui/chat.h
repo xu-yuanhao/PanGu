@@ -114,6 +114,20 @@ void pangu_tui_chat_append(pangu_tui_chat *, const char *, size_t);
 /* Records the latest assistant text for /copy (OSC 52). Presentation-only;
  * the view layer calls this with the rendered message text. */
 void pangu_tui_chat_set_clipboard(pangu_tui_chat *, const char *, size_t);
+/* Thread-safe display preference for subsequent events/replay on a live,
+ * non-null chat. Nonzero expands tool output and non-redacted thinking.
+ * Does not retain inputs, invoke callbacks or re-render existing rows. */
+void pg_tui_chat_expand(pangu_tui_chat *, int expanded);
+int pg_tui_chat_expanded(pangu_tui_chat *);
+/* Owner-thread synchronous update. Delegate /theme and /keys to owner
+ * until destruction. Theme index 0 default, 1 light, 2 dark, 3 mono.
+ * Nonzero ctrl selects Ctrl+Enter instead of Alt+Enter. No callbacks. */
+void pg_tui_chat_preferences(pangu_tui_chat *, unsigned theme, int ctrl);
+/* Owner thread, idle alternate screen only. Borrow n bytes of standard
+ * padded base64 (up to 32 MiB) through synchronous terminal writes. No
+ * callback. INVALID for malformed input, UNSUPPORTED for terminal/format.
+ * Esc, Enter, Ctrl+C or stop dismiss the preview; no image bytes retained. */
+pangu_tui_status pg_tui_chat_preview(pangu_tui_chat *, const char *, size_t);
 /* Append trusted assistant-authored Markdown (see markdown.h subset). Text
  * spans are sanitized like append(); style runs become ANSI. Requires a
  * started chat; returns INVALID before start or on bad input. */

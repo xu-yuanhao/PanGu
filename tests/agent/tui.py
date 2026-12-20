@@ -162,3 +162,25 @@ with tempfile.TemporaryDirectory(prefix='pangu-app-history ') as directory:
         # Next backend starts with the initial template body again.
         (user / 'prompts' / 'hello.md').write_text('expanded-template $1')
 print('default app PTY raw history: plain/template/skill, JSONL/SQLite reopen, no replay, explicit edited submission, legacy unavailable passed')
+
+if len(sys.argv) > 2:
+    with tempfile.TemporaryDirectory(prefix='pangu-task-ui-') as folder:
+        db = Path(folder) / 'tasks.db'
+        session = Path(folder) / 'session.jsonl'
+        subprocess.run([sys.argv[2], '--seed-tasks', str(db)], check=True)
+        subprocess.run([cli, 'create', str(session), '--demo', 'seed'],
+                       check=True, capture_output=True)
+        t = cli_terminal(session, ['--tasks-db', str(db)])
+        try:
+            for command, expected in [
+                ('/tasks', '#2 test.sleeper status=3'),
+                ('/task status 1', '#1 test.parent status=2'),
+                ('/task resume 1', '#1 test.parent status=1'),
+                ('/task retry 2', '#2 test.sleeper status=3'),
+                ('/task cancel 2', 'abort_requested=1'),
+            ]:
+                t.send(command.encode() + b'\r')
+                t.until(expected.encode())
+            t.close()
+        finally:
+            t.dispose()

@@ -29,7 +29,7 @@ class UI:
         self.proc = subprocess.Popen([exe, 'create' if create else 'open',
                                      str(session), '--tui', '--cwd', str(work)],
                                     stdin=self.slave, stdout=self.slave, stderr=self.slave,
-                                    env={**os.environ, 'TERM': 'xterm-256color'})
+                                    env={**os.environ, 'TERM': 'xterm-256color', 'PANGU_TUI_ALT_SCREEN': '0'})
         self.data = bytearray()
         self.cursor = 0
     def send(self, text):
@@ -65,8 +65,8 @@ ui = UI(True)
 try:
     ui.until(b'/help shortcuts')
     ui.send('Use the write tool to write exactly "PANGU_SYNTHETIC_FILE" to proof.txt in the working directory. Then use read to read proof.txt. After both tools succeed, reply exactly PANGU_TUI_FILE_OK.\r')
-    ui.until(b'Tool started: write')
-    ui.until(b'Tool started: read')
+    ui.until(b'Tool finished: write')
+    ui.until(b'Tool finished: read')
     ui.until(b'Assistant: PANGU_TUI_FILE_OK')
     ui.until(b'Tokens:')
     assert (work / 'proof.txt').read_text().strip() == 'PANGU_SYNTHETIC_FILE'

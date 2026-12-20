@@ -16,6 +16,9 @@ extern "C" {
  * cancels/enqueues while running. stop joins input and restores terminal;
  * dispose unsubscribes then destroys. No table calls or retained pointers after
  * lease release/scope disposal. */
+/* Runtime output is borrowed UTF-8, in bytes. Synchronous owner thread,
+ * no retained pointers. Stop emitting on a non-OK return. */
+typedef pg_status (*pg_tui_output_fn)(void *, pangu_slice);
 /* Optional execution owner supplied by app_present. All calls are synchronous
  * on the presentation/run owner thread, including reentrant provider polls.
  * Message/loop inputs are borrowed through return; enqueue must copy/commit
@@ -43,6 +46,19 @@ typedef struct {
    * not infer raw provenance from session.messages/current resource settings.
    * The driver must preserve provenance across save/open/backend changes. */
   pg_tui_history_source input_history;
+  /* Optional ABI1 tail. Dispatch a complete slash line on the owner
+   * thread while idle. All slices, loop and sink context are borrowed
+   * through return. PG_NOT_FOUND means unhandled (resource fallback),
+   * PG_OK consumed, other errors consumed and diagnosed. Long commands
+   * poll the presentation for cancellation like run. /commands lists
+   * available commands, /tasks and /task ACTION ID use the task driver. */
+  pg_status (*command)(void *, pangu_slice, const pangu_loop_config *,
+                       pg_tui_output_fn, void *);
+  /* /new PATH, /open PATH and /reopen. Copy the path before returning.
+   * Empty path means reopen current. On PG_OK the presentation exits
+   * normally so the host can replace the session AFTER scope disposal
+   * and present again. Failure keeps this session and its leases intact. */
+  pg_status (*switch_session)(void *, pangu_slice path, int create);
 } pg_tui_actions;
 
 typedef struct {

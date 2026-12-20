@@ -1,4 +1,4 @@
-/* Pi MCP client/stdio semantics, snapshot documented in Agent服务-TODO.md.
+/* Pi MCP client/stdio semantics.
  * Native synchronous private libuv loop; no second protocol implementation in
  * Core. */
 #include "mcp-client.h"

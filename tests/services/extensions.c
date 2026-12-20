@@ -1,3 +1,4 @@
+#include <pangu/services/ui.h>
 #include <pangu/services/dynamic.h>
 #include <pangu/services/extensions.h>
 #include <pangu/services/tools.h>
@@ -122,6 +123,51 @@ static void manifest(const char *dir, const pg_extensions_service *api, const ch
           api->architecture.data,PG_DYNAMIC_ABI,config);
   CHECK(!fclose(f));
 }
+typedef struct { uint64_t ids[7]; int configured; } view;
+static pg_status capture_ui(void *ctx,const pg_ui_item *v) {
+  view *seen=ctx;
+  CHECK(!seen->ids[v->kind]);
+  seen->ids[v->kind]=v->id;
+  if (v->kind==PG_UI_PANEL && v->text.size==7 && !memcmp(v->text.data,"{\"x\":1}",7))
+    seen->configured=1;
+  return PG_OK;
+}
+static void exercise_ui(pg_scope *root,const pg_extensions_service *api,void *ctx) {
+  pg_lease *a,*b;
+  CHECK(!pg_service_acquire(root,PG_NAME(PG_UI_SERVICE),1,&a));
+  CHECK(!pg_service_acquire(root,PG_NAME(PG_EXTENSION_SETTINGS_SERVICE),1,&b));
+  const pg_ui_service *ui=pg_lease_table(a);
+  const pg_extension_settings_service *settings=pg_lease_table(b);
+  void *u=pg_lease_context(a),*s=pg_lease_context(b);
+  pg_name name=PG_NAME("ui-demo");
+  CHECK(!api->change(ctx,PG_EXTENSION_INSTALL,name));
+  view v={0};
+  CHECK(!ui->list(u,capture_ui,&v));
+  uint64_t first=v.ids[PG_UI_SELECT];
+  CHECK(first && v.ids[PG_UI_STATUS] && v.ids[PG_UI_PANEL] && v.ids[PG_UI_TOOL]);
+  CHECK(settings->configure(s,name,PG_NAME("[]"))==PG_INVALID);
+  CHECK(ui->answer(u,first,0,PG_NAME("Bad"))==PG_INVALID);
+  CHECK(!settings->configure(s,name,PG_NAME("{\"x\":1}")));
+  CHECK(ui->answer(u,first,1,(pg_name){0})==PG_NOT_FOUND);
+  CHECK(!api->change(ctx,PG_EXTENSION_RELOAD,(pg_name){0}));
+  pg_name replies[]={PG_NAME("Blue"),PG_NAME("yes"),PG_NAME("hello"),PG_NAME("")};
+  pg_ui_kind kinds[]={PG_UI_SELECT,PG_UI_CONFIRM,PG_UI_INPUT,PG_UI_NOTIFY};
+  for (int i=0;i<4;i++) {
+    v=(view){0};
+    CHECK(!ui->list(u,capture_ui,&v) && v.configured);
+    CHECK(!ui->answer(u,v.ids[kinds[i]],0,replies[i]));
+  }
+  CHECK(!settings->configure(s,name,(pg_name){0}));
+  v=(view){0};
+  CHECK(!ui->list(u,capture_ui,&v) && !v.configured);
+  CHECK(!ui->answer(u,v.ids[PG_UI_SELECT],1,(pg_name){0}));
+  CHECK(!api->change(ctx,PG_EXTENSION_REMOVE,name));
+  v=(view){0};
+  CHECK(!ui->list(u,capture_ui,&v));
+  for (int i=0;i<7;i++) CHECK(!v.ids[i]);
+  pg_lease_release(b);
+  pg_lease_release(a);
+}
 int main(int argc, char **argv) {
   CHECK(argc == 2);
   pg_host *host = NULL;
@@ -134,6 +180,7 @@ int main(int argc, char **argv) {
   baseline=((const pg_model_catalog_service *)pg_lease_table(models))->count(pg_lease_context(models));
   pg_lease_release(models);
   mutations(root);
+  CHECK(!pg_plugin_install(root,&pg_ui_plugin,NULL,0,&scope));
   CHECK(pg_event_on(root,PG_NAME(PG_EXTENSIONS_CHANGED),notification,NULL) == PG_OK);
   const pg_dependency dep = {PG_NAME(PG_TOOLS_SERVICE),1};
   const pg_plugin plugin = {PANGU_SERVICES_ABI,sizeof(pg_plugin),PG_NAME("consumer"),&dep,1,consumer};
@@ -149,6 +196,7 @@ int main(int argc, char **argv) {
     CHECK(api->list(ctx,visit,seen)==PG_OK);
     CHECK(seen[0]==pass*2 && seen[1]==pass*2 && seen[2]==2 && seen[3]==2 && seen[4]==1);
     if (!pass) {
+      exercise_ui(root,api,ctx);
       int before = changed;
       CHECK(api->change(ctx,PG_EXTENSION_INSTALL,PG_NAME("../invalid"))==PG_INVALID);
       CHECK(api->change(ctx,PG_EXTENSION_INSTALL,PG_NAME("escape"))==PG_INVALID);

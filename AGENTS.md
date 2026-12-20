@@ -18,7 +18,6 @@
 ## 交付节奏与验证入口
 
 - **交付单位是完整行为组。** 每批先写用户/宿主入口、实际消费者、有限的剩余差异和结束条件，然后连续实现、接线、修复与验收。相邻函数、字段、回调及对应用例在批次内部完成；发布接口后继续完成消费者。
-- **当前优先顺序**：收尾 C02/C04 已明确的差异并完成一次验收；各线并行闭合默认 Agent/TUI 的配置、模型、工具、会话树、压缩、扩展及 MCP 工作流；再交付 R03/R04 和 Code Mode 等可选完整模块。已通过 C03 进入维护，修改或具体回归才重新检查。
 - **功能与平台分别记录。** TODO 勾选代表该项全部要求通过；当前交接分别列出功能、Linux、Windows、macOS、移动库状态。某个平台缺环境时，保存其验收缺口，继续可运行功能；宿主验收用已交付的真实驱动，可选 Durable 驱动在 R03 验收。
 - **冻结本批结束条件。** 从指定上游列出尚缺的公开行为与独立内存/提交风险，成组补齐并验收；审查发现新的真实缺陷时加入并说明影响。测试数量、逐字段排列和私有布局本身不作为完成目标。诊断与 wire 差异按公开消费者和来源语义判定，原生适配写清契约。
 - **验证分层。** 编辑后编译受影响目标，运行受影响用例；跨模块接线或批次验收时集中完整回归。测试结果在源码、输入、依赖与环境相同时复用。新增检查对应具体故障假设；通过后推进下一交付。真实模型用于协议接入与整机闭环，确定性场景用于队列、取消和错误。
@@ -34,10 +33,10 @@
 
 | 角色 / 任务 | 可写范围 |
 |---|---|
-| Core / `docs/Core-TODO.md`；完成后负责集成 | `include/pangu/core/`、`src/core/`、`tests/core/`、`examples/core/`；根构建文件、`cmake/`、`deps/`、`tests/integration/`、`tools/integration/`、根文档和本文件 |
-| Agent 运行 / `docs/Agent运行-TODO.md` | `include/pangu/agent/`、`src/agent/`、`tests/agent/`、`examples/agent/`、自己的 TODO |
-| Agent 服务 / `docs/Agent服务-TODO.md` | `include/pangu/services/`、`src/services/`、`tests/services/`、`examples/services/`、自己的 TODO |
-| TUI / `docs/TUI-TODO.md` | `include/pangu/tui/`、`src/tui/`、`tests/tui/`、`examples/tui/`、自己的 TODO |
+| Core；完成后负责集成 | `include/pangu/core/`、`src/core/`、`tests/core/`、`examples/core/`；根构建文件、`cmake/`、`deps/`、`tests/integration/`、`tools/integration/`、根文档和本文件 |
+| Agent 运行 | `include/pangu/agent/`、`src/agent/`、`tests/agent/`、`examples/agent/`、自己的 TODO |
+| Agent 服务 | `include/pangu/services/`、`src/services/`、`tests/services/`、`examples/services/`、自己的 TODO |
+| TUI | `include/pangu/tui/`、`src/tui/`、`tests/tui/`、`examples/tui/`、自己的 TODO |
 
 Core 负责人同时维护自己的 TODO。依赖清单由集成负责人维护；各角色在交接区提供版本、来源、许可证及实际链接目标。共享文件和别人的未提交内容由所属角色处理。
 

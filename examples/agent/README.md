@@ -254,8 +254,7 @@ of the API key from persisted bytes. These are distinct from parent-reported
 whole-product ASan results, which predate this R05 tree change. Agent-only
 queue ASan/UBSan/leak checks pass; the reused Core archive is not instrumented.
 The embedded check also passed on Windows x64 and an Android ARM64 device
-(API 37) with the native test executable. See the current platform matrix
-in [Agent runtime TODO](../../docs/Agent运行-TODO.md).
+(API 37) with the native test executable.
 
 ## Sources and actual dependencies
 

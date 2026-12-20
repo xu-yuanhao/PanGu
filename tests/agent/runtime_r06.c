@@ -217,7 +217,13 @@ static pg_status ext_plugin_apply(pg_scope *scope, const void *cfg_ptr,
 
   pg_user_command cmd = {
       .name = SL("ping"), .description = SL("Ping test"), .run = custom_ping};
-  assert(pg_agent_register_command(scope, &cmd) == PG_OK);
+  pg_lease *runtime = NULL;
+  assert(pg_service_acquire(scope, PG_NAME(PG_AGENT_RUNTIME_SERVICE),
+                            PG_AGENT_RUNTIME_ABI, &runtime) == PG_OK);
+  const pg_agent_runtime_service *api = pg_lease_table(runtime);
+  assert(api->size >= sizeof(*api) && api->register_command);
+  assert(api->register_command(scope, &cmd) == PG_OK);
+  pg_lease_release(runtime);
 
   pg_durable_task_def td = {.name = SL("ext.sample"),
                             .version = 1,
@@ -590,6 +596,16 @@ int main(void) {
          PG_CMD_OK);
   assert(cres.output && strstr(cres.output, "ext.sample") != NULL);
   pg_command_result_free(&cres);
+
+  char status_line[64];
+  int length = snprintf(status_line, sizeof status_line, "/task status %llu",
+                        (unsigned long long)tid);
+  assert(pg_agent_app_execute_command(app,
+      (pangu_slice){status_line, (size_t)length}, NULL, &cres) == PG_CMD_OK);
+  assert(cres.output && strstr(cres.output, "ext.sample"));
+  pg_command_result_free(&cres);
+  assert(pg_agent_app_execute_command(app, SL("/task cancel -1"), NULL,
+                                      &cres) == PG_CMD_INVALID);
 
   /* 4. Unload extension scope -> prompt sections, hooks, commands, displays, task defs cleaned up,
    * while committed session state (name/model/history) stays intact! */

@@ -36,7 +36,7 @@ if(PANGU_BUILD_OVERFLOW)
     target_compile_options(pangu_overflow PRIVATE -Wall -Wextra -Wpedantic -Werror)
   endif()
 endif()
-# TUI component (docs/TUI-TODO.md); build file owned by the TUI role.
+# TUI component; build file owned by the TUI role.
 option(PANGU_BUILD_TUI "Build the TUI component" ON)
 if(PANGU_BUILD_TUI)
   include(src/tui/CMakeLists.txt)
@@ -101,10 +101,21 @@ if(BUILD_TESTING)
   target_link_libraries(pangu_core_proxy_request_test PRIVATE PanGu::core)
   add_test(NAME core_proxy_request COMMAND pangu_core_proxy_request_test)
   set_tests_properties(core_proxy_request PROPERTIES LABELS core)
-  if(NOT CMAKE_CROSSCOMPILING)
+  if(NOT CMAKE_CROSSCOMPILING OR (ANDROID AND CMAKE_CROSSCOMPILING_EMULATOR))
+    set(core_consumer_args)
+    if(CMAKE_CROSSCOMPILING)
+      list(APPEND core_consumer_args
+        "-Dandroid_toolchain=${CMAKE_TOOLCHAIN_FILE}"
+        "-Dandroid_ndk=${CMAKE_ANDROID_NDK}"
+        "-Dandroid_abi=${CMAKE_ANDROID_ARCH_ABI}"
+        "-Dandroid_api=${CMAKE_SYSTEM_VERSION}"
+        "-Dlink_flags=${CMAKE_EXE_LINKER_FLAGS}"
+        "-Dcore_package_dir=${CMAKE_INSTALL_LIBDIR}/cmake/PanGuCore")
+    endif()
     add_test(NAME core_installed_consumer COMMAND ${CMAKE_COMMAND}
       "-Dbinary=${CMAKE_CURRENT_BINARY_DIR}" "-Dsource=${CMAKE_CURRENT_SOURCE_DIR}"
       "-Dcompiler=${CMAKE_C_COMPILER}" "-Dflags=${CMAKE_C_FLAGS}"
+      ${core_consumer_args} "-Demulator=${CMAKE_CROSSCOMPILING_EMULATOR}"
       "-Dconfig=$<CONFIG>" "-Dctest=${CMAKE_CTEST_COMMAND}"
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/core/install-consumer.cmake)
     set_tests_properties(core_installed_consumer PROPERTIES LABELS core)
@@ -181,6 +192,10 @@ if(PANGU_BUILD_PROFILES AND TARGET pangu_agent_app)
   add_executable(pangu_agent_profile tests/integration/profile-agent.c)
   target_link_libraries(pangu_agent_profile PRIVATE PanGu::agent_app)
   set_target_properties(pangu_agent_profile PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  add_executable(pangu_durable_profile tests/integration/profile-agent.c)
+  target_compile_definitions(pangu_durable_profile PRIVATE PG_PROFILE_DURABLE=1)
+  target_link_libraries(pangu_durable_profile PRIVATE PanGu::agent_durable)
+  set_target_properties(pangu_durable_profile PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
 endif()
 
 if(PANGU_BUILD_AGENT AND BUILD_TESTING)
@@ -199,6 +214,9 @@ if(PANGU_BUILD_AGENT AND BUILD_TESTING)
     add_test(NAME integration_model_reload COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/model-reload.py $<TARGET_FILE:pangu_agent_cli>)
     set_tests_properties(integration_model_reload PROPERTIES LABELS integration TIMEOUT 45)
+    add_test(NAME integration_resource_tools COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/resource-tools.py $<TARGET_FILE:pangu_agent_cli>)
+    set_tests_properties(integration_resource_tools PROPERTIES LABELS integration TIMEOUT 60)
   endif()
   if(WIN32 AND NOT CMAKE_CROSSCOMPILING AND TARGET pangu_agent_cli AND TARGET pangu_tui_plugin)
     foreach(backend IN ITEMS jsonl db)
@@ -262,6 +280,14 @@ if(TARGET pangu_services_schema AND BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
   set_tests_properties(integration_installed_services PROPERTIES LABELS integration)
 endif()
 
+option(PANGU_INSTALL_DURABLE "Include the optional Durable execution plugin in the Agent SDK" OFF)
+if(PANGU_INSTALL_DURABLE)
+  if(NOT TARGET pangu_agent_durable)
+    message(FATAL_ERROR "PANGU_INSTALL_DURABLE requires PANGU_BUILD_AGENT")
+  endif()
+  install(TARGETS pangu_agent_durable EXPORT PanGuAgentTargets
+          ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+endif()
 if(TARGET pangu_agent)
   set(PANGU_CONFIG_AGENT_OVERFLOW OFF)
   if(TARGET pangu_overflow)
@@ -277,6 +303,7 @@ if(TARGET pangu_agent_app AND BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     "-Dcompiler=${CMAKE_C_COMPILER}" "-Dflags=${CMAKE_C_FLAGS}" "-Dconfig=$<CONFIG>"
     "-Dctest=${CMAKE_CTEST_COMMAND}" "-Dfixture_name=installed-agent-consumer"
     "-Dconsumer_source=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/agent-consumer"
+    "-Drequire_durable=${PANGU_INSTALL_DURABLE}"
     "-Dinstall_component=" "-Drequire_agent_notices=ON"
     "-Drequire_presentation=$<TARGET_EXISTS:pangu_tui_plugin>"
     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/core/install-consumer.cmake)

@@ -25,6 +25,12 @@ with tempfile.TemporaryDirectory(prefix="PanGu extensions 本地 ") as folder:
                         abi=4 if name == "badabi" else 5, platform=platform,
                         arch="other" if name == "foreign" else arch)
         (package / "pangu.json").write_text(json.dumps(manifest))
+    if len(sys.argv)>5:
+        package=root/'packages/ui-demo'
+        package.mkdir()
+        shutil.copyfile(sys.argv[5],package/'module.bin')
+        (package/'pangu.json').write_text(json.dumps(dict(name='ui-demo',version='1',
+            entry='module.bin',abi=5,platform=platform,arch=arch)))
     subprocess.run([exe, folder], check=True, timeout=20)
     assert json.loads((root / 'extensions.json').read_text()) == []
     assert (root / 'packages/example.workflow/module.bin').is_file()

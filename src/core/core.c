@@ -62,6 +62,9 @@ const pangu_message *pangu_core_message_at(const pangu_core *c, size_t i) {
     return c && i < c->count ? c->messages[i] : NULL;
 }
 pangu_status pangu_core_append_internal(pangu_core *c, const pangu_message *m) {
+    return pangu_core_append_snapshot(c,m,(pangu_slice){0});
+}
+pangu_status pangu_core_append_snapshot(pangu_core *c, const pangu_message *m, pangu_slice cached) {
     if (!c || !m || (m->content_count && !m->content) ||
         (unsigned)m->role > PANGU_CUSTOM || (unsigned)m->stop_reason > PANGU_DEFERRED)
         return PANGU_INVALID;
@@ -142,7 +145,20 @@ pangu_status pangu_core_append_internal(pangu_core *c, const pangu_message *m) {
     for (size_t i = 0; i < m->content_count; ++i) {
         blocks[i] = m->content[i];
 #define COPY(field) blocks[i].field = copy_slice(m->content[i].field, &cursor)
-        COPY(data); COPY(mime_type); COPY(id); COPY(name); COPY(signature); COPY(tool_namespace); COPY(arguments_error);
+        /* Reused snapshot storage may already contain a cumulative prefix.
+         * Compare every byte before skipping a write: providers can rewrite
+         * earlier text or change the layout between calls. */
+        pangu_slice data=m->content[i].data;
+        if (i==0 && cached.len>=16384 && cached.len<=data.len &&
+            data.len-cached.len<=cached.len/8 && cached.data==cursor &&
+            !memcmp(cursor,data.data,cached.len)) {
+            blocks[i].data=(pangu_slice){cursor,data.len};
+            memcpy(cursor+cached.len,data.data+cached.len,data.len-cached.len);
+            cursor+=data.len;
+        } else {
+            COPY(data);
+        }
+        COPY(mime_type); COPY(id); COPY(name); COPY(signature); COPY(tool_namespace); COPY(arguments_error);
 #undef COPY
     }
     if (c->count == c->capacity) {

@@ -53,16 +53,43 @@ Core 提供独立循环和可组合的执行能力。Agent 通过插件安装 Co
 
 移动系统的文件、后台执行和进程权限由宿主提供；插件静态组合适配平台分发规则。平台能力可查询，缺失能力返回明确诊断。每个执行批次维护同一套源码和目标配置，结果区分编译、自动测试与人工交互验证。可移植性通过实际目标证明。
 
+Linux 上设置 `ANDROID_NDK_HOME` 后，可用 QEMU 用户态执行 Android ARM64 的
+静态 Core 测试和安装版消费者。该路径覆盖 NDK ABI 与嵌入调用，应用沙盒和
+生命周期仍需 Android 宿主验证。
+
+```sh
+cmake -S . -B build/c06-android-qemu -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchains/android-arm64.cmake" \
+  -DCMAKE_CROSSCOMPILING_EMULATOR="$(command -v qemu-aarch64)" \
+  -DCMAKE_EXE_LINKER_FLAGS=-static -DPANGU_BUILD_TUI=OFF -DBUILD_TESTING=ON
+cmake --build build/c06-android-qemu --parallel 3
+ctest --test-dir build/c06-android-qemu -L core --output-on-failure
+```
+
+### Android 应用宿主验收
+
+在 Linux 上用 JDK 21、SDK 36、Build Tools 36.0.0 和 NDK 28.2.13676358，
+运行 `bash tests/integration/android-host/build.sh`。配置 `ANDROID_HOME`、
+`ANDROID_NDK_HOME` 和 `ANDROID_DEPS`。后者默认指向 `build/android-deps`，
+需要 `uv/`、`utf8proc/` 源码和目标 ARM64 的 `prefix/include/sqlite3.h`、
+`prefix/lib/libsqlite3.a`。产物为 `build/c06-android-host/sessioncheck.apk`。
+脚本只构建并签名，使用一次性调试密钥。不同构建的签名不兼容。
+
+应用不申请网络权限。首次启动在私有目录验证 JSONL 和 SQLite 的工具取消、
+会话恢复和持久写入。结束进程后再次启动会只读核对保存的回复。
+在已安装的测试设备上，使用以下命令检查两个阶段，每次等界面显示通过后读取回执。
+
+```sh
+adb shell am start -W -n org.pangu.coreacceptance/.SessionCheck
+adb shell run-as org.pangu.coreacceptance cat files/created
+adb shell am force-stop org.pangu.coreacceptance
+adb shell am start -W -n org.pangu.coreacceptance/.SessionCheck --ez reopen true
+adb shell run-as org.pangu.coreacceptance cat files/reopened
+```
+
 ## 开发入口
 
-先读 [AGENTS.md](AGENTS.md)，再领取一份任务：
-
-1. [Core](docs/Core-TODO.md)
-2. [Agent 运行与持久化](docs/Agent运行-TODO.md)
-3. [Agent 模型、工具与插件服务](docs/Agent服务-TODO.md)
-4. [TUI](docs/TUI-TODO.md)
-
-各份清单共同定义交付范围。每项标明来源与验收，全部完成后交付可嵌入 Core、开箱可用的默认 Agent/TUI 组合及可选择的持久执行等插件。
+开发规范与模块归属见 [AGENTS.md](AGENTS.md)。Core、Agent 运行层、服务层和 TUI 已完成本轮验收。[macOS 实机补测](docs/macOS实机补测.md) 单独跟踪。
 
 ## 参考快照
 
@@ -94,10 +121,34 @@ Core 提供独立循环和可组合的执行能力。Agent 通过插件安装 Co
 或 `PanGu::agent`（会话库）。实际调用示例与安装验收见
 [独立 C 消费者](tests/integration/agent-consumer/main.c)。
 
+需要持久执行时，在根构建配置中加 `-DPANGU_INSTALL_DURABLE=ON`。安装后链接
+`PanGu::agent_durable`，由宿主通过 `pg_plugin_install` 注册 `pg_agent_durable_plugin()`，
+并获取 `PG_DURABLE_SERVICE`。注册和崩溃恢复示例见
+[R03 用例](tests/agent/durable_r03.c)。该选项默认关闭，只控制 SDK 导出与安装，
+不会切换 CLI 的执行驱动。切换组合时请使用独立安装目录，避免旧归档残留。
+
+在 Linux Release 组合上设置 `PANGU_BUILD_PROFILES=ON`，可对照默认驱动与 Durable。
+两个测量宿主使用同一累计流模型，校验每轮最终消息和存储重开。多会话场景同时
+保留 32 个实例并顺序运行。进程 CPU 包括启动与重开，工作耗时包含持久提交。
+
+```sh
+cmake --build build/product --target pangu_agent_profile pangu_durable_profile
+for driver in agent durable; do
+  python3 tools/integration/profile_agent.py --driver "$driver" --repeats 5 \
+    --native "build/product/pangu_${driver}_profile" --output "build/product/${driver}.json"
+done
+```
+
 该包发现 Core、Services、SQLite、libuv 和 utf8proc；Agent app 自动选入服务宿主。
 关闭 `PANGU_BUILD_TUI` 后 SDK 与 CLI 的确定性模型保存重开仍可用。
 当前 CLI 组合另链接模型、文件工具及 Schema 桥接，构建桥接需要 C++17；
 外部 SDK 示例仅启用 C 语言。系统依赖需由目标环境提供，安装不复制系统动态库。
+
+Linux 上可用 `python3 tools/integration/profile_read.py --help` 查看安装版 PTY 对照参数。
+`--default-cli` 与 `--code-cli` 分别指向关闭和启用 `PANGU_SERVICES_CODEMODE` 的
+Release 安装版，`--node` 与 `--pi-cli` 指向固定 Pi 快照的运行时与已安装 JS 入口。
+脚本轮换三种宿主，使用本地 SSE 和临时目录，核对工具回送、终端恢复和重开，
+将原始样本、中位数和输入哈希保存到 `--output`。不需要模型凭据。
 
 ## TUI SDK 安装
 
@@ -115,7 +166,7 @@ Linux 开发组合可通过 `python3 tools/integration/check.py all --build-dir 
 
 确定性会话演示：`build/product/src/agent/pangu_agent_cli create build/product/demo.jsonl --demo "hello"`；重开用 `open build/product/demo.jsonl`，终端交互演示用 `open build/product/demo.jsonl --tui-demo`。这些入口明确使用确定性模型，不代表真模型产品验收。跨层 `integration_product` 则通过本地 HTTP 模型协议、实际文件工具和 JSONL/SQLite 完成结果回送、取消复用及保存重开。生产 Schema 能力使用 Valijson 的 C++17 实现与公开 C ABI；依赖版本/许可见 `deps/README.md`。
 
-当前 CLI/TUI 真模型工具闭环已有各角色脱敏验证，会话树/压缩与持久队列已有确定性集成场景；CLI/app 的用户及显式受信项目配置、skill/模板和reload已有离线协议与保存重开验证；交互资源管理、MCP、Durable 和多平台仍按各 TODO 推进。确定性整机与真实模型结果分别记录，不能互相代替。
+当前 CLI/TUI 真模型工具闭环已有各角色脱敏验证，会话树/压缩与持久队列已有确定性集成场景；CLI/app 的用户及显式受信项目配置、skill/模板和reload已有离线协议与保存重开验证；交互资源管理、MCP 和 Durable 的集成用例见 tests/integration/。确定性整机与真实模型结果分别记录，不能互相代替。
 
 嵌入宿主可在运行或呈现前调用 `pg_agent_app_set_approval(app, PG_APP_APPROVAL_ASK)` 显式启用工具审批；`PG_APP_APPROVAL_NEVER` 禁止工具执行，默认策略为 disabled。审批经服务插件应答，默认 TUI 提供允许一次、拒绝与取消；会话保存 asked/decided 审计，重开后由宿主重新选择策略。外部 C 调用与两后端验证见 [安装审批消费者](tests/integration/agent-consumer/approval.c)。
 
@@ -150,7 +201,7 @@ Services 安装包仅查找构建时启用的私有可选依赖，不写入构�
 凭据不在 Git 中，从独立私密备份恢复 `.private/`，设置目录 700、文件 600，
 按原说明注入进程环境。不要将私密备份或真实用户会话加入公开仓库。
 `build/` 是可再生成目录；历史测量 JSON 中的构建路径仅记录当时环境，
-清理后不保证仍存在。已有测量与各 TODO 验证只对应注明的源码点；
+清理后不保证仍存在。已有测量与验收结果只对应注明的源码点；
 工具的 `sampling` 可声明 JSON Schema 的 prefer/require 或 Lark/Regex 语法，
 并通过 Core 请求、代理与会话记录传递；旧布尔输入仍可用。原生插件需用
-ABI 5 头文件重新编译。跨层验证见 [Core TODO](docs/Core-TODO.md)。
+ABI 5 头文件重新编译。跨层验证见 [集成测试](tests/integration/)。

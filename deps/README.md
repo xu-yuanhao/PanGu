@@ -14,6 +14,13 @@
 | libgit2 | system 1.9.7, minimum 1.8, https://libgit2.org/ | GPL-2.0-only with linking exception and bundled notices, libgit2/COPYING | selected services_resources ignore-rule matching, PkgConfig::PANGU_GIT2; disabled with resources |
 | libyaml | system 0.2.5 verified on Linux, https://pyyaml.org/wiki/LibYAML | MIT, libyaml/LICENSE | selected PanGu::services_resources -> PkgConfig::PANGU_YAML; YAML frontmatter for skills and prompt templates; PANGU_SERVICES_RESOURCES defaults ON |
 | yyjson | 0.12.0, https://github.com/ibireme/yyjson/tree/0.12.0 | MIT, yyjson/LICENSE | Core transcript tool-schema parsing/comparison; object code is included in pangu_core |
+| QuickJS | [2025-09-13-2](https://bellard.org/quickjs/quickjs-2025-09-13-2.tar.xz) | MIT, src/services/codemode/NOTICES | Optional PanGu::services_codemode, enabled by PANGU_SERVICES_CODEMODE. The installed SDK carries the selected static engine under lib/pangu/codemode. |
+
+The verified QuickJS source archive has SHA-256
+`996c6b5018fc955ad4d06426d0e9cb713685a00c825aa5c0418bd53f7df8b0b4`.
+The installed `codemode-NOTICES` covers QuickJS and Pi's embedded scripts.
+The optional `PanGu::agent_durable` SDK export links Agent, Services, SQLite
+and libuv. Durable itself has no QuickJS dependency.
 
 The three yyjson files were copied unchanged from the 0.12.0 tag. No build-time
 network access or system yyjson installation is needed. Its license is installed

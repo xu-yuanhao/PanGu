@@ -327,15 +327,15 @@ static int extract_complete(pangu_tui_buffer *b, const uint8_t *data,
 /* Paste handling                                                      */
 /* ------------------------------------------------------------------ */
 
-static int paste_find(const uint8_t *haystack, size_t n, const char *needle) {
+static size_t paste_find(const uint8_t *haystack, size_t n, const char *needle) {
   size_t needle_len = strlen(needle);
   if (needle_len > n)
-    return -1;
-  for (size_t i = 0; i + needle_len <= n; ++i) {
+    return SIZE_MAX;
+  for (size_t i = 0; i <= n - needle_len; ++i) {
     if (memcmp(haystack + i, needle, needle_len) == 0)
-      return (int)i;
+      return i;
   }
-  return -1;
+  return SIZE_MAX;
 }
 
 static void paste_emit(pangu_tui_buffer *b, const uint8_t *data, size_t n);
@@ -347,7 +347,9 @@ static void paste_consume(pangu_tui_buffer *b, const uint8_t *data, size_t n) {
   }
   size_t total = b->paste_len + n;
   if (total > b->paste_capacity) {
-    size_t cap = total < 1024 ? 1024 : total;
+    size_t cap = b->paste_capacity;
+    if (cap < 1024) cap = 1024;
+    while (cap < total) cap = cap <= SIZE_MAX / 2 ? cap * 2 : total;
     uint8_t *p = realloc(b->paste, cap);
     if (!p) {
       b->failed = 1;
@@ -358,10 +360,14 @@ static void paste_consume(pangu_tui_buffer *b, const uint8_t *data, size_t n) {
   }
   if (n)
     memcpy(b->paste + b->paste_len, data, n);
+  /* Win32 can deliver one UTF-16 unit per record. Only the last five
+   * previous bytes can participate in a new six-byte terminator. */
+  size_t scan = b->paste_len > 5 ? b->paste_len - 5 : 0;
   b->paste_len = total;
-  int end = paste_find(b->paste, total, BRACKETED_PASTE_END);
-  if (end < 0)
-    return;
+  if (total < 6) return;
+  size_t end = paste_find(b->paste + scan, total - scan, BRACKETED_PASTE_END);
+  if (end == SIZE_MAX) return;
+  end += scan;
   emit_paste(b, b->paste, (size_t)end);
   size_t rest = total - (size_t)end - 6;
   uint8_t *tail = rest ? malloc(rest) : NULL;
@@ -384,8 +390,8 @@ static void paste_emit(pangu_tui_buffer *b, const uint8_t *data, size_t n) {
     paste_consume(b, data, n);
     return;
   }
-  int start = paste_find(data, n, BRACKETED_PASTE_START);
-  if (start < 0) {
+  size_t start = paste_find(data, n, BRACKETED_PASTE_START);
+  if (start == SIZE_MAX) {
     int leftover = extract_complete(b, data, n);
     (void)leftover;
     return;
@@ -456,6 +462,15 @@ void pangu_tui_buffer_process(pangu_tui_buffer *buffer, const uint8_t *data,
     }
   }
   buffer->emitting = 0;
+}
+
+/* An input-ready wakeup wins over the timer. A stalled reader may already
+ * have the rest of a CSI in its queue when the previous deadline passes. */
+void pangu_tui_buffer_receive(pangu_tui_buffer *buffer, const uint8_t *data,
+                              size_t len, uint64_t now_ms) {
+  if (!buffer || !data || !len) return;
+  buffer->last_ms = now_ms;
+  pangu_tui_buffer_process(buffer, data, len);
 }
 
 void pangu_tui_buffer_tick(pangu_tui_buffer *buffer, uint64_t now_ms) {

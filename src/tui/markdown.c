@@ -27,6 +27,11 @@ static size_t find_close(md *m, size_t from, const char *d, size_t dn) {
  * code spans inside bold/italic still render. */
 static void inline_md(md *m, size_t a, size_t b, unsigned style);
 
+/* An underscore between word characters belongs to the identifier. */
+static int word_byte(unsigned char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+         (c >= '0' && c <= '9') || c >= 128;
+}
 static void emphasis(md *m, size_t *pp, size_t end, unsigned style) {
   size_t p = *pp;
   /* code span: single backticks, Pi allows multi-backtick; v1 single. */
@@ -50,8 +55,11 @@ static void emphasis(md *m, size_t *pp, size_t end, unsigned style) {
   };
   for (size_t k = 0; k < sizeof marks / sizeof marks[0]; k++) {
     if (delim(m, p, marks[k].open, marks[k].on)) {
+      if (m->s[p] == '_' && p && word_byte(m->s[p-1])) continue;
       size_t c = find_close(m, p + marks[k].on, marks[k].close, marks[k].cn);
-      if (c != (size_t)-1 && c < end && c > p + marks[k].on) {
+      while (m->s[p] == '_' && c < end && c + 1 < end && word_byte(m->s[c+1]))
+        c = find_close(m, c + 1, "_", 1);
+      if (c < end && marks[k].cn <= end - c && c > p + marks[k].on) {
         inline_md(m, p + marks[k].on, c, style | marks[k].flag);
         *pp = c + marks[k].cn;
         return;

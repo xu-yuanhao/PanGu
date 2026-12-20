@@ -60,6 +60,8 @@ with tempfile.TemporaryDirectory() as d:
         t.until(b'Current leaf: 4')
         replay = t.until(b'Assistant: old-branch')
         assert b'new-branch' not in replay and b'fixture model summary' not in replay
+        t.send(b'/expand\r'); t.until(b'Details expanded')
+        t.send(b'/fold\r'); t.until(b'Details folded')
         t.send(b'/tree\r'); t.until(b'compaction')
         t.send(b'\x03')
         t.close()
@@ -90,3 +92,74 @@ with tempfile.TemporaryDirectory() as d:
     for cmd in ('/tree', '/switch', '/branch', '/compact', '/usage', '/reset', '/handoff'):
         assert cmd not in saved, cmd
 print('PTY session: tree/switch/branch/reset/handoff/usage, reopen, isolated history, model compact cancel/reuse passed')
+
+# Real session replay and protocol framing. A PTY checks the bytes, not pixels.
+import base64
+import struct
+import zlib
+
+def chunk(kind, data):
+    return (struct.pack('>I', len(data)) + kind + data +
+            struct.pack('>I', zlib.crc32(kind + data)))
+
+png = (b'\x89PNG\r\n\x1a\n' +
+       chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 2, 0, 0, 0)) +
+       chunk(b'tEXt', b'Comment\0' + b'x' * 3200) +
+       chunk(b'IDAT', zlib.compress(b'\0\xff\0\0')) + chunk(b'IEND', b''))
+encoded = base64.b64encode(png)
+with tempfile.TemporaryDirectory() as d:
+    for program in ('kitty', 'iTerm.app', 'screen', 'invalid'):
+        env = dict(PANGU_TUI_ALT_SCREEN='1', TERM_PROGRAM=program,
+                   PG_TEST_IMAGE=encoded.decode())
+        for key in ('TMUX', 'KITTY_WINDOW_ID', 'WEZTERM_PANE', 'ITERM_SESSION_ID'):
+            os.environ.pop(key, None)
+        if program == 'screen':
+            env['TERM'] = 'screen-256color'
+        if program == 'invalid':
+            env['PG_TEST_IMAGE'] += 'x=Z!'
+        t = BaseTerminal(Path(d)/(program+'.jsonl'), 'create', executable=exe, environment=env)
+        try:
+            t.until(b'[image png 1x1]')
+            t.send(b'/image\r')
+            if program == 'kitty':
+                t.until(b'\x1b_Ga=T,f=100')
+                st = bytes([27, 92])
+                t.until(b"m=1;" + encoded[:4096] + st + bytes([27]) + b"_Gm=0;" + encoded[4096:] + st)
+                t.send(b'\x03')
+                t.until(b'\x1b_Ga=d,d=I,i=')
+            elif program == 'iTerm.app':
+                t.until(f'\x1b]1337;File=inline=1;size={len(png)};'.encode())
+                t.until(b':' + encoded + b'\x07')
+                t.send(b'\r')
+            else:
+                t.until(b'Invalid image data' if program == 'invalid' else b'Image preview requires')
+                assert encoded not in t.output
+            t.close()
+        finally:
+            t.dispose()
+
+with tempfile.TemporaryDirectory() as d:
+    env = dict(PANGU_TUI_ALT_SCREEN='1',
+               PG_TEST_LONG_TOOL=('wide 中 é ' * 4 + '\n') * 1024 + 'last-tool-row')
+    t = BaseTerminal(Path(d)/'large.jsonl', 'create', executable=exe, environment=env)
+    try:
+        t.until(b'965 more lines')
+        assert b'last-tool-row' not in t.output
+        t.send(b'/expand\r')
+        t.until(b'last-tool-row')
+        t.until(b'Details expanded')
+        t.send(b'\x1b[5~')
+        t.until(b'scrolled (End returns)')
+        import fcntl
+        import signal
+        fcntl.ioctl(t.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 14, 48, 0, 0))
+        t.proc.send_signal(signal.SIGWINCH)
+        t.until(b'scrolled (End returns)')
+        t.send(b'\x1b[F')
+        t.until(b'last-tool-row')
+        t.send(b'/fold\r')
+        t.until(b'965 more lines')
+        t.until(b'Details folded')
+        t.close()
+    finally:
+        t.dispose()

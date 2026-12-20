@@ -111,7 +111,7 @@ All three sources are MIT; full notices are in `THIRD-PARTY-NOTICES`.
 
 Linux x86-64 GCC 16.2.1: normal 5/5 and full C/C++ ASan/UBSan 5/5 passed. A C-only parent consumer also compiled, linked and ran the validator successfully. Actual DeepSeek:
 two requests, tool roundtrip, final text passed; response content redacted.
-Desktop and mobile service checks are recorded in `docs/Agent服务-TODO.md`.
+See [service tests](../../tests/services/) for desktop and mobile checks.
 
 ## S03 文件组合与可选图片
 
@@ -740,3 +740,38 @@ and application integration still require a device or system emulator.
 预热后连续运行两轮，每轮在四个独立宿主中用相同的会话名发起请求。启用 ws 时应保持四条独立连接，无 ws 时验证 SSE 释放。每轮八个工作线程校验参数并读取 4 KiB 文件共 1,024 次，之后每个宿主替换文件工具 32 次。半数宿主主动关闭会话，其余直接撤销目录。检查实际内容、旧租约、注册撤销、连接归零以及销毁后回到预热时的句柄数量。Linux 额外检查线程数。
 
 `idle_cpu_us` 是 250 毫秒空闲窗口与采样握手的进程 CPU 时间，`read_cpu_us` 含线程创建与回收，`reload_cpu_us` 为工具替换阶段的进程 CPU 时间。计时分辨率不足时可能显示零。常驻内存用于比较运行阶段，分配器保留的内存不直接判作泄漏。Windows 图片组合与 Linux 无图片组合的绝对占用不可直接比较。
+
+## Native UI example
+
+With resources and testing enabled, build the demo module. On Linux x86-64
+use a new private directory under your control. Native packages execute with
+the privileges of the CLI. Never point this flag at an untrusted checkout.
+The demo displays its configuration on screen, so use public values only.
+
+```sh
+cmake --build build/code-mode --target pangu_services_ui_demo
+root=$(mktemp -d)
+pkg="$root/packages/ui-demo"
+mkdir -p "$pkg"
+cp build/code-mode/src/services/libpangu_services_ui_demo.so "$pkg/module.bin"
+cat > "$pkg/pangu.json" <<'EOF'
+{"name":"ui-demo","version":"1","entry":"module.bin","platform":"linux","arch":"x86_64","abi":5}
+EOF
+```
+
+Start the CLI with `--tui --extensions-dir "$root"`. Run
+`/extensions install ui-demo`, select Red or Blue, confirm and enter a
+message to see a notification. With the optional runtime command registry,
+look for `Show UI demo status` in `/commands` and run `/ui-demo` to print
+`UI demo ready`. Removing the package also unregisters the command.
+The example also publishes a color status,
+a panel and a read tool label. Try `/extensions config ui-demo {"x":1}`,
+then `/extensions config ui-demo default`. Reconfiguration rebuilds the
+package, replacing any pending prompt. Use `/extensions remove ui-demo`
+to clear the registration. Package files stay in the trusted directory.
+
+Embedders install pg_ui_plugin before pg_extensions_plugin and dispose in
+reverse order. Poll PG_UI_SERVICE on the owner thread. Copy each snapshot
+before answering, and discard missing IDs after a reload. Configuration
+is optional via PG_EXTENSION_SETTINGS_SERVICE ABI 1. See services_extensions
+for a dynamic loading and reply example without a terminal.

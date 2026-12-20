@@ -13,11 +13,12 @@ import time
 exe = os.path.abspath(sys.argv[1])
 
 class Terminal:
-    def __init__(self):
+    def __init__(self, alt=False):
         self.master, self.slave = pty.openpty()
         self.saved = termios.tcgetattr(self.slave)
+        self.alt = alt
         self.proc = subprocess.Popen([exe], stdin=self.slave, stdout=self.slave,
-                                     stderr=self.slave, env={**os.environ, 'TERM': 'xterm-256color', 'PANGU_TUI_ALT_SCREEN': '0'})
+                                     stderr=self.slave, env={**os.environ, 'TERM': 'xterm-256color', 'PANGU_TUI_ALT_SCREEN': '1' if alt else '0'})
         self.output = bytearray()
         self.cursor = 0
     def send(self, data):
@@ -45,6 +46,10 @@ class Terminal:
             self.proc.send_signal(sig)
         else:
             self.send(b'\x04')
+        self.until(b'\x1b[?2004l')
+        if self.alt:
+            self.until(b'\x1b[?1006l')
+            self.until(b'\x1b[?1049l')
         self.proc.wait(timeout=5)
         assert self.proc.returncode == 0, self.proc.returncode
         assert termios.tcgetattr(self.slave) == self.saved, 'raw mode leaked'
@@ -58,6 +63,10 @@ class Terminal:
 term = Terminal()
 try:
     term.until(b'Deterministic demo')
+    term.send(b'/theme dark\r')
+    term.until(b'\x1b[96m> ')
+    term.send(b'/theme default\r')
+    term.until(b'Terminal theme:')
     # Fragmented paste marker and payload: a single submission including CJK.
     term.send(b'\x1b[20')
     term.send(b'0~' + '中文é\nsecond'.encode())
@@ -85,7 +94,7 @@ try:
 finally:
     term.kill()
 for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-    term = Terminal()
+    term = Terminal(alt=True)
     try:
         term.until(b'Deterministic demo')
         term.close(sig)
@@ -96,3 +105,43 @@ assert result.returncode == 2
 assert b'interactive terminal required' in result.stderr
 assert b'\x1b' not in result.stdout, 'redirected output polluted by restore sequences'
 print('PTY: stream, tool, cancel/continue, split paste, resize, EOF, 3 signals, restore, redirection passed')
+
+# Exercise the normal viewport, not only scrollback mode. An overlong query
+# must stay clipped and a following search must still select the right text.
+term = Terminal(alt=True)
+try:
+    term.until(b'\x1b[?1049h')
+    term.until(b'Deterministic demo')
+    term.send(b'\x1b[102;6u')
+    term.until(b'Transcript search:')
+    term.send(b'x' * 112 + b'\x15demo')
+    term.until(b'Transcript search: demo (1/')
+    term.send(b'\x1b[102;6u')
+    term.send(b'/help\r')
+    term.until(b'Keys: Enter')
+    term.send(b'\x1b[<0;6;1M\x1b[<32;')
+    time.sleep(.08)
+    term.send(b'4;1M')
+    term.until(b'\x1b[7m')
+    term.send(b'\x1b[<32;1;1M')
+    term.until(b'\x1b[7m')
+    term.send(b'\x1b[<0;1;1m')
+    term.until(b'\x1b]52;')
+    term.until(b'Copied selection')
+    term.close()
+finally:
+    term.kill()
+
+for reason in ('input', 'output', 'dumb'):
+    master, slave = pty.openpty()
+    try:
+        before = termios.tcgetattr(slave)
+        z = subprocess.run([exe], stdin=subprocess.DEVNULL if reason == 'input' else slave,
+                           stdout=subprocess.PIPE if reason == 'output' else slave,
+                           stderr=subprocess.PIPE, timeout=5,
+                           env={**os.environ, 'TERM': 'dumb' if reason == 'dumb' else 'xterm'})
+        assert z.returncode == 2 and b'interactive terminal required' in z.stderr
+        assert not z.stdout and before == termios.tcgetattr(slave)
+    finally:
+        os.close(master)
+        os.close(slave)

@@ -129,6 +129,28 @@ static void file_summary_roundtrip(const char *endpoint,const char *path,
     CHECK(markers==1);pg_agent_app_close(app);free(file);free(url);
     puts("file-tool/summary/metadata/reopen passed");
 }
+static void history_roundtrip(pg_agent_app *app, pangu_loop_config *cfg) {
+    pangu_session *session=pg_agent_app_session(app);
+    pangu_content calls[]={
+        {.kind=PANGU_TOOL_CALL,.id=S("answered"),.name=S("read"),.data=S("{}")},
+        {.kind=PANGU_TOOL_CALL,.id=S("missing"),.name=S("read"),.data=S("{}")}
+    };
+    pangu_content system={.kind=PANGU_TEXT,.data=S("held system")};
+    pangu_content result={.kind=PANGU_TEXT,.data=S("real result")};
+    pangu_content discard={.kind=PANGU_TOOL_CALL,.id=S("discard"),.name=S("read"),.data=S("{}")};
+    pangu_message history[]={
+        {.role=PANGU_ASSISTANT,.content=calls,.content_count=2,.stop_reason=PANGU_TOOL_USE},
+        {.role=PANGU_SYSTEM,.content=&system,.content_count=1},
+        {.role=PANGU_TOOL_RESULT,.tool_call_id=S("answered"),.tool_name=S("read"),.content=&result,.content_count=1},
+        {.role=PANGU_ASSISTANT,.content=&discard,.content_count=1,.stop_reason=PANGU_ABORTED}
+    };
+    CHECK(pg_session_begin(session)==PG_SESSION_OK);
+    for (size_t i=0;i<sizeof(history)/sizeof(history[0]);++i)
+        CHECK(pg_session_append(session,&history[i])==PG_SESSION_OK);
+    CHECK(pg_session_commit(session)==PG_SESSION_OK);
+    CHECK(prompt(app,"history",cfg)==PG_SESSION_OK);
+}
+
 int main(int argc,char **argv) {
     CHECK((argc==5 || argc==6) && curl_global_init(CURL_GLOBAL_DEFAULT)==CURLE_OK);
     pg_session_options options={.path={argv[2],strlen(argv[2])},.backend=!strcmp(argv[4],"sqlite")?PG_STORE_SQLITE:PG_STORE_JSONL,.create=1};
@@ -198,13 +220,17 @@ int main(int argc,char **argv) {
     CHECK(prompt(app,"preparation cancelled",&cfg)==PG_SESSION_CANCELLED);
     messages=pg_session_messages(pg_agent_app_session(app));
     CHECK(pangu_core_message_count(messages)==count+12);
-    uint64_t sequence=pg_session_sequence(pg_agent_app_session(app));
     CHECK(pg_session_unsubscribe(pg_agent_app_session(app),subscription)==PG_SESSION_OK);
+    cfg.prepare_request=NULL; cfg.request=NULL;
+    history_roundtrip(app,&cfg);
+    uint64_t sequence=pg_session_sequence(pg_agent_app_session(app));
     CHECK(pg_scope_dispose(model_scope)==PG_OK); pg_lease_release(tools); pg_agent_app_close(app);
     options.create=0;
     CHECK(pg_agent_app_open(&options,NULL,0,&app)==PG_OK);
     messages=pg_session_messages(pg_agent_app_session(app));
-    CHECK(pg_session_sequence(pg_agent_app_session(app))==sequence && pangu_core_message_count(messages)==count+12);
+    CHECK(pg_session_sequence(pg_agent_app_session(app))==sequence && pangu_core_message_count(messages)==count+18);
+    CHECK(pangu_core_message_at(messages,count+13)->role==PANGU_SYSTEM);
+    CHECK(pangu_core_message_at(messages,count+15)->stop_reason==PANGU_ABORTED);
     const char *errors[]={"Request preparation failed","Context transform failed","Message conversion failed","API key resolution failed","Operation aborted","Operation aborted"};
     for (size_t i=0;i<6;++i) {
         failure=pangu_core_message_at(messages,count+1+i*2);

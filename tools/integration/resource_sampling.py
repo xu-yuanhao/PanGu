@@ -25,7 +25,7 @@ def line(process, timeout=60):
     return json.loads(data)
 
 
-def sample(command, shape):
+def sample(command, shape, *, durable=False):
     started = time.perf_counter()
     process = subprocess.Popen([*command, *map(str, shape)], stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
@@ -50,9 +50,12 @@ def sample(command, shape):
         if process.returncode:
             raise RuntimeError(f'Measurement host failed: {process.returncode}: {errors}')
         instances, turns, chunks, chunk_bytes = shape
+        # Durable commits the user before entering Core, so its Core callback
+        # sees no user message_start/message_end for the admitted submission.
+        overhead = 5 if durable else 7
         expected = {'messages': instances * turns * 2,
                     'bytes': instances * turns * (7 + chunks * chunk_bytes),
-                    'events': instances * turns * (chunks + 7)}
+                    'events': instances * turns * (chunks + overhead)}
         if outcome != expected:
             raise RuntimeError(f'Workload mismatch: {outcome} != {expected}')
         return {'startup_ms': (ready-started)*1000,
