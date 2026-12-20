@@ -207,7 +207,12 @@ No working-directory change, child process, network or credentials are needed.
 
 ### Standalone iOS host
 
-Use a Mac with Xcode, an installed iPhone simulator runtime, and local libuv
+On an Apple Silicon Mac with Xcode and an iPhone simulator runtime,
+run `bash tests/agent/ios_acceptance.sh` to reproduce the Apple workflow.
+It checks the source archives for libuv 1.51.0 and utf8proc 2.10.0 against
+pinned SHA-256 digests, builds both SDK variants and runs the simulator app.
+
+For a manual build, use a Mac with Xcode, a simulator runtime and local libuv
 and utf8proc source directories. Set `LIBUV_SRC` and `UTF8PROC_SRC` to their
 absolute paths. The embedded build compiles those sources with the target
 SDK, uses SDK SQLite, and omits the CLI and service plugins. The Linux and
