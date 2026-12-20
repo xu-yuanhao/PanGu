@@ -1,0 +1,67 @@
+name: PanGu services Apple acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          test "$(uname -m)" = arm64
+          brew install pkgconf curl libuv utf8proc libyaml libgit2 ripgrep fd libxml2 openssl@3 zstd gdk-pixbuf
+          export PKG_CONFIG_PATH="$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix libxml2)/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig"
+          export CMAKE_PREFIX_PATH="$(brew --prefix curl):$(brew --prefix libxml2):$(brew --prefix openssl@3):$(brew --prefix)"
+          cmake -S src/services -B build/apple -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DPANGU_SERVICES_IMAGES=ON
+          cmake --build build/apple --target pangu_check_services -j3
+          ctest --test-dir build/apple -L services --output-on-failure -j2
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [iphoneos, iphonesimulator]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          set -eu
+          sdk=${{ matrix.sdk }}
+          prefix="$RUNNER_TEMP/ios"
+          mkdir -p "$prefix/lib/pkgconfig"
+          export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
+          export PKG_CONFIG_PATH="$PKG_CONFIG_LIBDIR"
+          common=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF)
+          dep() {
+            name=$1
+            url=$2
+            shift 2
+            mkdir -p "build/$name"
+            curl -fsSL --retry 3 "$url" | tar xz --strip-components=1 -C "build/$name"
+            cmake -S "build/$name" -B "build/$name-out" "${common[@]}" "$@"
+            cmake --build "build/$name-out" --target install -j3
+          }
+          dep uv https://codeload.github.com/libuv/libuv/tar.gz/e9f29cb984231524e3931aa0ae2c5dae1a32884e -DLIBUV_BUILD_SHARED=OFF -DLIBUV_BUILD_TESTS=OFF
+          sed 's/-l:libuv.a/-luv/g' "$prefix/lib/pkgconfig/libuv-static.pc" > "$prefix/lib/pkgconfig/libuv.pc"
+          dep utf8proc https://codeload.github.com/JuliaStrings/utf8proc/tar.gz/34db3f7954e9298e89f42641ac78e0450f80a70d -DUTF8PROC_ENABLE_TESTING=OFF
+          dep curl https://codeload.github.com/curl/curl/tar.gz/400fffa90f30c7a2dc762fa33009d24851bd2016 -DBUILD_CURL_EXE=OFF -DCURL_USE_SECTRANSP=ON -DCURL_USE_OPENSSL=OFF -DCURL_USE_LIBPSL=OFF -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON -DCURL_DISABLE_INSTALL=OFF -DHTTP_ONLY=ON -DCURL_USE_LIBSSH2=OFF -DUSE_NGHTTP2=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF
+          cmake -S src/services -B build/apple "${common[@]}" -DCMAKE_FIND_ROOT_PATH="$prefix" -DCMAKE_PREFIX_PATH="$prefix" -DCURL_DIR="$prefix/lib/cmake/CURL" -DPANGU_SERVICES_RESOURCES=OFF -DPANGU_SERVICES_MCP=OFF -DPANGU_SERVICES_MCP_HTTP=OFF -DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON -DCMAKE_DISABLE_FIND_PACKAGE_LibXml2=ON -DCMAKE_DISABLE_FIND_PACKAGE_zstd=ON
+          cmake --build build/apple --target pangu_services_embed pangu_services_host_test pangu_services_execution_test pangu_services_deepseek -j3
+          for test in pangu_services_embed pangu_services_host_test pangu_services_execution_test; do
+            xcrun lipo "build/apple/$test.app/$test" -verify_arch arm64
+          done
+          if [ "$sdk" = iphonesimulator ]; then
+            device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if ".iOS-" in k for d in v if d["name"].startswith("iPhone")))')
+            xcrun simctl bootstatus "$device" -b
+            for test in pangu_services_embed pangu_services_host_test pangu_services_execution_test; do
+              args=("$PWD/build/apple/$test.app/$test")
+              if [ "$test" = pangu_services_execution_test ]; then args+=(. --injected-only); fi
+              xcrun simctl spawn "$device" "${args[@]}"
+            done
+          fi
