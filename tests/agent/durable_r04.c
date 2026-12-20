@@ -372,7 +372,56 @@ static void test_queue_continues_after_task_failure(const char *path) {
   rm_file(path);
 }
 
+/* harness-blocked and cancellation-barrier: mark before any handler,
+ * retain the mark across another restart, then clean up or explicitly orphan. */
+static void test_abandon(int cancel) {
+  const char *path = "r04-abandon.db";
+  rm_file(path);
+  pg_durable_options opt = {.backend = PG_DURABLE_STORE_SQLITE, .create = 1,
+                            .path = {path, strlen(path)}};
+  pg_durable *d;
+  assert(!pg_durable_open(&opt, &d));
+  pg_durable_task_create_options task = {.kind = SL("cleanup")};
+  uint64_t owner, child;
+  assert(!pg_durable_task_create_with_policy(d, &task, PG_RESTART_ABANDON, &owner));
+  task.owner_task_id = owner;
+  assert(!pg_durable_task_create(d, &task, &child));
+  pg_durable_task_info info;
+  assert(!pg_durable_drain(d));
+  assert(!pg_durable_task_get(d, owner, &info) && !info.abort_requested);
+  pg_durable_destroy(d);
+  opt.create = 0;
+  assert(!pg_durable_open(&opt, &d));
+  int progressed;
+  assert(!pg_durable_step(d, &progressed) && progressed);
+  assert(!pg_durable_task_get(d, child, &info) && info.abort_requested);
+  assert(slice_eq(info.abort_reason, "restart"));
+  pg_durable_destroy(d);
+  assert(!pg_durable_open(&opt, &d));
+  assert(!pg_durable_drain(d));
+  assert(!pg_durable_task_get(d, owner, &info) && info.abort_requested);
+  assert(info.blocked == PG_BLOCKED_MISSING_TASK && slice_eq(info.abort_reason, "restart"));
+  sleeper_ctx sc = {0};
+  pg_durable_task_def def = {.name = SL("cleanup"), .version = 1,
+      .initial_checkpoint_json = SL("{\"phase\":\"run\"}"),
+      .run_phase = sleeper_run, .abort_phase = sleeper_abort, .ctx = &sc};
+  if (cancel) {
+    assert(!pg_durable_cancel_task(d, owner, SL("user")));
+  } else {
+    assert(!pg_durable_register_task(d, &def));
+  }
+  assert(!pg_durable_drain(d));
+  pg_task_status expected = cancel ? PG_TASK_ORPHANED : PG_TASK_CANCELLED;
+  assert(!pg_durable_task_get(d, owner, &info) && info.status == expected);
+  assert(!pg_durable_task_get(d, child, &info) && info.status == expected);
+  assert(sc.abort_called == (cancel ? 0 : 2) && !sc.completed_count);
+  pg_durable_destroy(d);
+  rm_file(path);
+}
+
 int main(void) {
+  test_abandon(0);
+  test_abandon(1);
   test_cancel_wait_vs_cancel_task_and_graph();
   test_parking_missing_def_and_migration();
   test_queue_continues_after_task_failure("r04-queue-fail.db");

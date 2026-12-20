@@ -797,8 +797,11 @@ pg_durable_status pg_durable_stage_codemode_store(pg_durable *d, uint64_t tid,
 
 static pg_durable_status finish_tool(pg_durable_runtime *rt, pangu_slice receipt,
                                      const char *fail_msg) {
-  if (rt->tool_cancelled)
-    return pg_durable_runtime_cancel(rt, SL("tool cancelled"));
+  if (rt->tool_cancelled) {
+    pg_d_task *t = pg_d_find_task(rt->d, rt->task_id);
+    return pg_durable_runtime_cancel(rt, t && t->abort_requested
+        ? (pangu_slice){0} : SL("tool cancelled"));
+  }
   if (fail_msg)
     return pg_durable_runtime_fail(rt, (pangu_slice){fail_msg, strlen(fail_msg)});
   return rt->store_draft ? pg_d_commit_tool_store(rt, receipt)
@@ -1242,6 +1245,7 @@ static pg_durable_status execute_tool_now(pg_durable *d, pg_durable_runtime *rt,
   tool_capture cap = {.owner = d, .task_id = task_id, .call = &call,
                       .conversation_id = conv_id};
   pg_durable_runtime *prev_active = d->active_tool;
+  rt->unsafe_caller = dt->replay != PG_TOOL_REPLAY_SAFE;
   d->active_tool = rt;
   nested_op *op = rt->starting;
   if (op && dt->tool.start && dt->tool.release && d->loop_cfg.pump) {
@@ -1311,6 +1315,56 @@ static pg_durable_status tool_migrate_v1_to_v2(void *ctx, uint32_t from_version,
   yyjson_mut_doc_free(md);
   *out_cp = pg_d_strdup(checkpoint_json.data, checkpoint_json.len);
   return (*out_in && *out_cp) ? PG_DURABLE_OK : PG_DURABLE_NOMEM;
+}
+
+static pg_durable_status interrupted_tool(pg_durable *d, pg_durable_runtime *rt,
+    const pg_durable_task_info *task, parsed_tool_input *in,
+    pg_d_task *current, const char *msg) {
+  pg_durable_status z;
+  if (!current->partial) {
+    z = settle_tool_error(d, rt, task->conversation_id, in, msg, 1);
+  } else {
+    pangu_message result = *pangu_core_message_at(current->partial, 0);
+    size_t n = result.content_count;
+    pangu_content *blocks = n < SIZE_MAX / sizeof(*blocks)
+                                ? calloc(n + 1, sizeof(*blocks)) : NULL;
+    if (!blocks) {
+      z = PG_DURABLE_NOMEM;
+    } else {
+      if (n) memcpy(blocks, result.content, n * sizeof(*blocks));
+      char diagnostic[256];
+      snprintf(diagnostic, sizeof(diagnostic),
+               "\n|<harness>\n[error] %s\n</harness>", msg);
+      blocks[n] = (pangu_content){.kind = PANGU_TEXT,
+                                  .data = {diagnostic, strlen(diagnostic)}};
+      result.content = blocks;
+      result.content_count = n + 1;
+      result.is_error = 1;
+      z = settle_tool_result(d, rt, task->conversation_id, in, &result, msg);
+      free(blocks);
+    }
+  }
+  return z;
+}
+
+static pg_durable_status tool_abort_phase(void *ctx,
+    const pg_durable_task_info *task, pg_durable_runtime *rt) {
+  (void)ctx;
+  pg_durable *d = rt->d;
+  pg_d_task *current = pg_d_find_task(d, task->id);
+  if (!current) return PG_DURABLE_NOT_FOUND;
+  parsed_tool_input in = {0};
+  pg_durable_status z = parse_tool_input(d, task->conversation_id, task->input_json, &in);
+  if (z) return z;
+  char msg[256];
+  const char *reason = !current->restart_abort ? "was aborted" :
+      slice_eq(task->phase, SL("execute")) ? "was interrupted by a restart and may have partially run" :
+      "was not started: its caller ended with a restart";
+  snprintf(msg, sizeof(msg), "Tool %s %s", in.tool_name, reason);
+  rt->tool_cancelled = 1;
+  z = interrupted_tool(d, rt, task, &in, current, msg);
+  free_tool_input(&in);
+  return z;
 }
 
 static pg_durable_status tool_run_phase(void *ctx,
@@ -1461,29 +1515,7 @@ static pg_durable_status tool_run_phase(void *ctx,
       snprintf(msg, sizeof(msg),
                        "Tool %s was interrupted and may have partially run",
                        in.tool_name);
-      if (!current->partial) {
-        z = settle_tool_error(d, rt, task->conversation_id, &in, msg, 1);
-      } else {
-        pangu_message result = *pangu_core_message_at(current->partial, 0);
-        size_t n = result.content_count;
-        pangu_content *blocks = n < SIZE_MAX / sizeof(*blocks)
-                                    ? calloc(n + 1, sizeof(*blocks)) : NULL;
-        if (!blocks) {
-          z = PG_DURABLE_NOMEM;
-        } else {
-          if (n) memcpy(blocks, result.content, n * sizeof(*blocks));
-          char diagnostic[256];
-          snprintf(diagnostic, sizeof(diagnostic),
-                   "\n|<harness>\n[error] %s\n</harness>", msg);
-          blocks[n] = (pangu_content){.kind = PANGU_TEXT,
-                                      .data = {diagnostic, strlen(diagnostic)}};
-          result.content = blocks;
-          result.content_count = n + 1;
-          result.is_error = 1;
-          z = settle_tool_result(d, rt, task->conversation_id, &in, &result, msg);
-          free(blocks);
-        }
-      }
+      z = interrupted_tool(d, rt, task, &in, current, msg);
     }
     free(args);
     free_tool_input(&in);
@@ -1531,7 +1563,7 @@ static pg_durable_status create_nested(pg_durable *d, uint64_t caller_task_id,
                                        .owner_task_id = caller_task_id,
                                        .background = 0,
                                        .input_json = {in_json, ilen}};
-  pg_durable_status z = pg_d_create_indexed_task(d, &to, key, id);
+  pg_durable_status z = pg_d_create_indexed_task(d, &to, key, PG_RESTART_INHERIT, id);
   free(in_json);
   return z;
 }
@@ -1568,6 +1600,7 @@ static pg_durable_status run_nested(nested_op *op,
     return PG_DURABLE_INVALID;
   if (d->readonly)
     return PG_DURABLE_READ_ONLY;
+  if (d->pending_abandon) return PG_DURABLE_BUSY;
   pg_d_task *caller = pg_d_find_task(d, caller_task_id);
   if (!caller)
     return PG_DURABLE_NOT_FOUND;
@@ -1819,7 +1852,8 @@ pg_durable_status pg_d_register_builtins(pg_durable *d) {
       .version = 2,
       .initial_checkpoint_json = SL("{\"phase\":\"call\"}"),
       .migrate = tool_migrate_v1_to_v2,
-      .run_phase = tool_run_phase};
+      .run_phase = tool_run_phase,
+      .abort_phase = tool_abort_phase};
   pg_durable_status z = pg_durable_register_task(d, &gen);
   if (z == PG_DURABLE_OK)
     z = pg_durable_register_task(d, &tool);
@@ -1864,7 +1898,8 @@ static const pg_durable_service durable_service_table = {
     .set_progress_policy = pg_durable_set_progress_policy,
     .poll_progress = pg_durable_poll_progress,
     .set_output_schemas = pg_durable_set_output_schemas,
-    .set_telemetry = pg_durable_set_telemetry};
+    .set_telemetry = pg_durable_set_telemetry,
+    .task_create_with_policy = pg_durable_task_create_with_policy};
 
 static pg_status durable_plugin_apply(pg_scope *scope, const void *config,
                                       size_t size) {

@@ -702,11 +702,11 @@ static void test_dedup_inbox_retry_and_nested(pg_durable_backend backend,
       {.tool = {.name = SL("outer_tool"),
                 .execute = outer_nested_tool,
                 .ctx = &outer_cnt},
-       .replay = PG_TOOL_REPLAY_SAFE},
+       .replay = crash == 2 ? PG_TOOL_REPLAY_UNSAFE : PG_TOOL_REPLAY_SAFE},
       {.tool = {.name = SL("inner_tool"),
                 .execute = rich_tool,
                 .ctx = &inner_cnt},
-       .replay = PG_TOOL_REPLAY_UNSAFE},
+       .replay = crash == 2 ? PG_TOOL_REPLAY_SAFE : PG_TOOL_REPLAY_UNSAFE},
       {.tool = {.name = SL("async"), .start = async_start,
                 .release = async_release, .ctx = &batch},
        .replay = PG_TOOL_REPLAY_SAFE}};
@@ -816,13 +816,13 @@ static void test_dedup_inbox_retry_and_nested(pg_durable_backend backend,
   if (path) rm_file(path);
 }
 
-static void test_nested_intent_recovery(void) {
-  const char *path = "r03-nested-intent.jsonl";
+static void test_nested_intent_recovery(int abandon) {
+  const char *path = abandon ? "r03-abandon.jsonl" : "r03-nested-intent.jsonl";
   crash_action action = launch_case(path, 1);
   if (action == SKIP_CASE)
     return;
   if (action == CHILD_CASE) {
-    test_dedup_inbox_retry_and_nested(PG_DURABLE_STORE_JSONL, path, 1);
+    test_dedup_inbox_retry_and_nested(PG_DURABLE_STORE_JSONL, path, abandon ? 2 : 1);
     _exit(1);
   }
   pg_durable_options opt = {.path = {path, strlen(path)},
@@ -833,6 +833,19 @@ static void test_nested_intent_recovery(void) {
   pg_durable_task_info child = {0};
   assert(pg_durable_task_at(d, count - 1, &child) == PG_DURABLE_OK);
   assert(slice_eq(child.phase, "execute"));
+  tool_counter counter = {0};
+  if (abandon) {
+    pg_durable_tool inner = {.tool = {.name = SL("inner_tool"), .execute = rich_tool,
+                                     .ctx = &counter}, .replay = PG_TOOL_REPLAY_SAFE};
+    script_model sm = {0};
+    pangu_loop_config cfg = {.request_events = scripted_model, .has_request_ctx = 1,
+                             .request_ctx = &sm};
+    assert(!pg_durable_set_execution(d, &cfg, &inner, 1, NULL));
+    assert(!pg_durable_drain(d));
+    assert(!pg_durable_task_get(d, child.id, &child));
+    assert(child.status == PG_TASK_CANCELLED && slice_eq(child.abort_reason, "restart"));
+    assert(counter.executions == 0);
+  }
   pangu_content call = {.kind = PANGU_TOOL_CALL, .id = SL("nested_1"),
                         .name = SL("inner_tool"), .data = SL("{}")};
   const pangu_message *result = NULL;
@@ -1182,7 +1195,8 @@ crash_cases:
   test_stream_crash(PG_DURABLE_STORE_SQLITE, "r03-early.db", 1);
   test_store_boundary(PG_DURABLE_STORE_JSONL, "r03-store-cut.jsonl");
   test_store_boundary(PG_DURABLE_STORE_SQLITE, "r03-store-cut.db");
-  test_nested_intent_recovery();
+  test_nested_intent_recovery(0);
+  test_nested_intent_recovery(1);
   /* Real _exit(99) crash & reopen at all 4 R03 boundaries on BOTH SQLite & JSONL */
   run_real_crash_recovery(PG_DURABLE_STORE_SQLITE, "r03-admit.db",
                           PG_BOUNDARY_ADMISSION, PG_TOOL_REPLAY_UNSAFE,

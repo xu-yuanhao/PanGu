@@ -69,12 +69,23 @@ static pangu_status injected(void *ctx,pangu_core *c,const pg_process_request *r
 int main(int argc,char **argv) {
 #ifdef PG_TEST_FORK
   if (argc == 2 && !strcmp(argv[1], "--output-peer")) {
+    /* Pi #5303: detach before the parent exits. Synchronize startup so
+     * scheduling the writer cannot consume the 100 ms post-exit grace. */
+    int ready[2];
+    CHECK(pipe(ready) == 0);
     pid_t child = fork();
     CHECK(child >= 0);
-    if (child) _exit(0);
+    if (child) {
+      char byte;
+      close(ready[1]);
+      _exit(read(ready[0], &byte, 1) == 1 ? 0 : 1);
+    }
+    close(ready[0]);
+    if (setsid() < 0 || write(ready[1], "!", 1) != 1) _exit(1);
+    close(ready[1]);
     for (int i = 0; i < 8; ++i) {
-      uv_sleep(25);
       if (write(STDOUT_FILENO, "tick", 4) != 4) _exit(1);
+      if (i < 7) uv_sleep(25);
     }
     _exit(0);
   }

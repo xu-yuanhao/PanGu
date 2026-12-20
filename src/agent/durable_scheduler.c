@@ -180,6 +180,7 @@ static int task_owns_live_ordinary_work(const pg_durable *d, uint64_t task_id) {
 
 static void propagate_abort(pg_durable *d, uint64_t task_id, const char *reason,
                             size_t reason_len) {
+  pg_d_task *parent = pg_d_find_task(d, task_id);
   for (size_t i = 0; i < d->task_count; i++) {
     pg_d_task *c = &d->tasks[i];
     if (c->id == task_id || pg_d_task_is_terminal(c->status) || c->background)
@@ -190,7 +191,10 @@ static void propagate_abort(pg_durable *d, uint64_t task_id, const char *reason,
       if (conv && conv->owner_task_id == task_id)
         owned = 1;
     }
-    if (owned && !c->abort_requested) {
+    if (owned && (!c->abort_requested ||
+        (c->restart_abort && parent && !parent->restart_abort && parent->abort_requested))) {
+      c->needs_abandon = 0;
+      c->restart_abort = parent && parent->restart_abort;
       c->abort_requested = 1;
       free(c->abort_reason);
       c->abort_reason = reason_len ? pg_d_strdup(reason, reason_len) : NULL;
@@ -559,12 +563,21 @@ pg_durable_status pg_durable_task_create(pg_durable *d,
                                          const pg_durable_task_create_options *o,
                                          uint64_t *task_id) {
   if (d && d->failure) return d->failure;
-  return pg_d_create_indexed_task(d, o, (pangu_slice){0}, task_id);
+  return pg_durable_task_create_with_policy(d, o, PG_RESTART_INHERIT, task_id);
+}
+
+pg_durable_status pg_durable_task_create_with_policy(
+    pg_durable *d, const pg_durable_task_create_options *o,
+    pg_task_restart_policy policy, uint64_t *task_id) {
+  if (task_id) *task_id = 0;
+  if (d && d->failure) return d->failure;
+  if ((unsigned)policy > PG_RESTART_ABANDON) return PG_DURABLE_INVALID;
+  return pg_d_create_indexed_task(d, o, (pangu_slice){0}, policy, task_id);
 }
 
 pg_durable_status pg_d_create_indexed_task(
     pg_durable *d, const pg_durable_task_create_options *o,
-    pangu_slice nested_key, uint64_t *task_id) {
+    pangu_slice nested_key, pg_task_restart_policy policy, uint64_t *task_id) {
   if (task_id)
     *task_id = 0;
   if (!d || d->closed || !o || !o->kind.data || !o->kind.len)
@@ -592,6 +605,9 @@ pg_durable_status pg_d_create_indexed_task(
   yyjson_doc_free(cd);
   if (z != PG_DURABLE_OK)
     return z;
+  pg_d_find_task(d, tid)->abandon_on_restart = policy == PG_RESTART_ABANDON ||
+      (policy == PG_RESTART_INHERIT && d->active_tool && d->active_tool->unsafe_caller &&
+       d->active_tool->task_id == o->owner_task_id);
   /* Publish the nested index and the child in one snapshot. A crash must
    * never leave a runnable child without its parent's replay key. */
   if (nested_key.len) {
@@ -1216,6 +1232,49 @@ uint64_t pg_durable_next_wake_ms(const pg_durable *d) {
   return best;
 }
 
+/* Pi scheduler.ts reserve: commit the whole restart cascade before allowing
+ * even an unrelated task to execute. Tasks are appended after their owners. */
+static pg_durable_status abandon_loaded(pg_durable *d) {
+  char **reasons = calloc(d->task_count, sizeof(*reasons));
+  if (!reasons) return PG_DURABLE_NOMEM;
+  for (size_t i = 0; i < d->task_count; ++i) {
+    pg_d_task *t = &d->tasks[i];
+    if (t->abort_requested || pg_d_task_is_terminal(t->status)) continue;
+    if (!t->needs_abandon && !t->background) {
+      pg_d_conv *c = pg_d_find_conv(d, t->conversation_id);
+      pg_d_task *owner = pg_d_find_task(d, t->owner_task_id);
+      pg_d_task *parent = c ? pg_d_find_task(d, c->owner_task_id) : NULL;
+      t->needs_abandon = (owner && owner->needs_abandon) || (parent && parent->needs_abandon);
+    }
+    if (!t->needs_abandon) continue;
+    reasons[i] = pg_d_strdup("restart", 7);
+    if (!reasons[i]) {
+      for (size_t j = 0; j < i; ++j) free(reasons[j]);
+      free(reasons);
+      return PG_DURABLE_NOMEM;
+    }
+  }
+  for (size_t i = 0; i < d->task_count; ++i) {
+    pg_d_task *t = &d->tasks[i];
+    t->needs_abandon = 0;
+    if (!reasons[i]) continue;
+    t->abort_requested = t->restart_abort = 1;
+    free(t->abort_reason);
+    t->abort_reason = reasons[i];
+    t->abort_reason_len = 7;
+    t->restarts = 0;
+    t->in_flight_persisted = 0;
+    free(t->waiting_on);
+    t->waiting_on = NULL;
+    t->waiting_on_count = 0;
+    t->sleep_until_ms = 0;
+    if (t->status == PG_TASK_COMPLETING) t->pending_outcome = PG_TASK_CANCELLED;
+    else t->status = PG_TASK_RUNNING;
+  }
+  free(reasons);
+  return pg_d_store_persist(d);
+}
+
 pg_durable_status pg_durable_step(pg_durable *d, int *progressed) {
   if (d && d->failure) return d->failure;
   if (progressed)
@@ -1229,6 +1288,13 @@ pg_durable_status pg_durable_step(pg_durable *d, int *progressed) {
   pg_d_span span = {0};
   d->stepping = 1;
   pg_durable_status z = PG_DURABLE_OK;
+
+  if (d->pending_abandon) {
+    z = abandon_loaded(d);
+    if (!z) d->pending_abandon = 0;
+    if (!z && progressed) *progressed = 1;
+    goto out;
+  }
 
   /* 1. Wake any due timers */
   size_t woken = 0;
@@ -1268,8 +1334,18 @@ pg_durable_status pg_durable_step(pg_durable *d, int *progressed) {
     pg_d_task *t = &d->tasks[i];
     if (t->status != PG_TASK_PENDING && t->status != PG_TASK_RUNNING)
       continue;
-    if (pg_d_blocked_reason(d, t) != PG_BLOCKED_NONE)
-      continue;
+    pg_task_blocked_reason blocked = pg_d_blocked_reason(d, t);
+    if (blocked != PG_BLOCKED_NONE) {
+      if (!t->abort_requested) continue;
+      if (blocked == PG_BLOCKED_RESTART_LIMIT) {
+        pg_d_report(d, PG_REPORT_TASK, t->id, t->kind, "abort restart limit");
+        z = finalize_terminal_task(d, d->tasks[i].id, PG_TASK_FAULTED);
+      } else if (!t->restart_abort) {
+        z = finalize_terminal_task(d, t->id, PG_TASK_ORPHANED);
+      } else continue;
+      if (!z && progressed) *progressed = 1;
+      goto out;
+    }
     uint64_t tid = t->id;
     pg_d_reg_task *reg = pg_d_find_def(d, (pangu_slice){t->kind, t->kind_len});
     pg_durable_task_def def = reg->def;
@@ -1404,6 +1480,7 @@ pg_durable_status pg_durable_cancel_task(pg_durable *d, uint64_t task_id,
   char *copy = reason.len ? pg_d_strdup(reason.data, reason.len) : NULL;
   if (reason.len && !copy) return PG_DURABLE_NOMEM;
   t->abort_requested = 1;
+  t->needs_abandon = t->restart_abort = 0;
   free(t->abort_reason);
   t->abort_reason = copy;
   t->abort_reason_len = reason.len;

@@ -51,6 +51,7 @@ typedef struct {
   uint64_t owner_task_id;
   int background;
   int abort_requested;
+  int abandon_on_restart, restart_abort, needs_abandon;
   char *abort_reason;
   size_t abort_reason_len;
   uint32_t restarts;
@@ -97,7 +98,7 @@ struct pg_durable_runtime {
   uint64_t task_id;
   pangu_core *running;
   int transitioned;
-  int tool_cancelled;
+  int tool_cancelled, unsafe_caller;
   struct nested_op *pending, *starting;
   uint64_t completion_seq;
   int pumping;
@@ -121,7 +122,7 @@ struct pg_durable {
 
   char *path;
   pg_durable_backend backend;
-  int readonly, closed, dispatching, stepping;
+  int readonly, closed, dispatching, stepping, pending_abandon;
   pg_durable_status failure;
   sqlite3 *db;
   uint64_t seq;
@@ -188,7 +189,7 @@ void pg_d_free_conv(pg_d_conv *c);
 void pg_d_free_sub(pg_d_sub *s);
 void pg_d_free_task(pg_d_task *t);
 pg_durable_status pg_d_create_indexed_task(pg_durable *,
-    const pg_durable_task_create_options *, pangu_slice nested_key, uint64_t *);
+    const pg_durable_task_create_options *, pangu_slice nested_key, pg_task_restart_policy, uint64_t *);
 void pg_d_free_nested(pg_d_nested *n);
 
 pg_durable_status pg_d_commit_tool_store(pg_durable_runtime *, pangu_slice receipt);

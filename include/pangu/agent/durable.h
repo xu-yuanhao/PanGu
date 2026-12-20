@@ -427,6 +427,19 @@ typedef struct {
 pg_durable_status pg_durable_task_create(pg_durable *d,
                                          const pg_durable_task_create_options *o,
                                          uint64_t *task_id);
+/* Same creation and ownership contract as task_create. The default inherits
+ * abandonment for children created by a non-replayable tool. ABANDON marks
+ * live tasks and ordinary descendants for cleanup on the first scheduling
+ * pass after reopen, before any handler runs. Missing definitions wait for
+ * registration unless explicitly cancelled. RESUME overrides inheritance.
+ * Options and slices are borrowed until return, stored input is copied. */
+typedef enum {
+  PG_RESTART_INHERIT, PG_RESTART_RESUME, PG_RESTART_ABANDON
+} pg_task_restart_policy;
+pg_durable_status pg_durable_task_create_with_policy(
+    pg_durable *, const pg_durable_task_create_options *, pg_task_restart_policy,
+    uint64_t *task_id);
+
 /* Advance scheduler by one runnable step (returns progressed=1 if work ran). */
 pg_durable_status pg_durable_step(pg_durable *d, int *progressed);
 /* Drain scheduler until no runnable tasks remain (waiting on future timers or
@@ -581,6 +594,8 @@ typedef struct {
   pg_durable_status (*set_output_schemas)(pg_durable *, const pangu_slice *,
                                           size_t, pg_durable_schema_check_fn);
   pg_durable_status (*set_telemetry)(pg_durable *, const pg_durable_telemetry *);
+  pg_durable_status (*task_create_with_policy)(pg_durable *,
+      const pg_durable_task_create_options *, pg_task_restart_policy, uint64_t *);
 } pg_durable_service;
 
 const pg_plugin *pg_agent_durable_plugin(void);

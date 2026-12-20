@@ -166,6 +166,8 @@ pg_durable_status pg_d_store_encode(const pg_durable *d, char **out,
         (t->trace_parent && !yyjson_mut_obj_add_uint(doc, to, "traceParent", t->trace_parent)) ||
         !yyjson_mut_obj_add_uint(doc, to, "owner_task_id", t->owner_task_id) ||
         !yyjson_mut_obj_add_bool(doc, to, "background", t->background) ||
+        (t->abandon_on_restart && !yyjson_mut_obj_add_bool(doc, to, "abandonOnRestart", 1)) ||
+        (t->restart_abort && !yyjson_mut_obj_add_bool(doc, to, "restartAbort", 1)) ||
         !yyjson_mut_obj_add_bool(doc, to, "abort_requested", t->abort_requested) ||
         !yyjson_mut_obj_add_uint(doc, to, "restarts", t->restarts) ||
         !yyjson_mut_obj_add_bool(doc, to, "in_flight", t->in_flight_persisted) ||
@@ -459,6 +461,8 @@ static pg_durable_status decode_snapshot(pg_durable *d, const char *data,
         .trace_parent = yyjson_get_uint(yyjson_obj_get(item, "traceParent")),
         .owner_task_id = yyjson_get_uint(own),
         .background = yyjson_get_bool(bg),
+        .abandon_on_restart = yyjson_is_true(yyjson_obj_get(item, "abandonOnRestart")),
+        .restart_abort = yyjson_is_true(yyjson_obj_get(item, "restartAbort")),
         .abort_requested = yyjson_get_bool(ab),
         .restarts = (uint32_t)yyjson_get_uint(rst),
         .in_flight_persisted = infl && yyjson_is_bool(infl) && yyjson_get_bool(infl),
@@ -472,6 +476,9 @@ static pg_durable_status decode_snapshot(pg_durable *d, const char *data,
      * when the previous process crashed increments its consecutive restart
      * counter on reopen! When restarts reaches restart_limit, it is parked
      * (PG_BLOCKED_RESTART_LIMIT) until explicitly retried via task_retry. */
+    t->needs_abandon = t->abandon_on_restart && !t->abort_requested &&
+                       !pg_d_task_is_terminal(t->status);
+    if (t->needs_abandon) d->pending_abandon = 1;
     if (t->in_flight_persisted && !pg_d_task_is_terminal(t->status)) {
       t->restarts++;
       t->in_flight_persisted = 0;
