@@ -112,7 +112,7 @@ static pg_status read_catalog(manager *m, yyjson_mut_doc **out) {
 
 /* Discovery never opens native code. Only direct regular-file entries under
  * a trusted packages directory qualify, including the manifest itself. */
-static pg_status external(manager *m, pg_name name, pg_scope *stage) {
+static pg_status external(manager *m, pg_name name, pg_scope *stage, yyjson_mut_val *override) {
   pg_status st = check_path(m->packages, 1);
   if (st) return st;
   char *dir = join(text(m->packages), name);
@@ -141,8 +141,8 @@ static pg_status external(manager *m, pg_name name, pg_scope *stage) {
   if (st || !stage) goto done;
   yyjson_val *settings = yyjson_obj_get(root, "config");
   size_t size = 0;
-  if (settings) {
-    config = yyjson_val_write(settings, 0, &size);
+  if (override || settings) {
+    config = override ? yyjson_mut_val_write(override, 0, &size) : yyjson_val_write(settings, 0, &size);
     if (!config) { st = PG_NOMEM; goto done; }
   }
   pg_scope *instance;
@@ -167,7 +167,14 @@ static pg_status apply_set(manager *m, yyjson_mut_doc *next, int persist) {
       break;
     }
     pg_scope *scope = NULL;
-    st = plugin ? pg_plugin_install(stage, plugin, NULL, 0, &scope) : external(m, name, stage);
+    yyjson_mut_val *settings = yyjson_mut_obj_get(item, "config");
+    if (settings && !yyjson_mut_is_obj(settings)) { st = PG_INVALID; break; }
+    if (plugin) {
+      size_t size = 0;
+      char *json = settings ? yyjson_mut_val_write(settings, 0, &size) : NULL;
+      st = settings && !json ? PG_NOMEM : pg_plugin_install(stage, plugin, json, size, &scope);
+      free(json);
+    } else st = external(m, name, stage, settings);
     if (st) break;
   }
   if (!st && persist) {
@@ -188,7 +195,7 @@ static pg_status apply_set(manager *m, yyjson_mut_doc *next, int persist) {
   if (old) pg_scope_dispose(old);
   return PG_OK;
 }
-static pg_status change(void *ctx, pg_extension_action action, pg_name name) {
+static pg_status update(void *ctx, pg_extension_action action, pg_name name, const pg_name *json) {
   manager *m = ctx;
   if (!m || action < PG_EXTENSION_INSTALL || action > PG_EXTENSION_RELOAD ||
       (action == PG_EXTENSION_RELOAD ? name.size != 0 : !identifier(name))) return PG_INVALID;
@@ -205,7 +212,17 @@ static pg_status change(void *ctx, pg_extension_action action, pg_name name) {
     size_t index = 0;
     yyjson_mut_val *item = find(array, name, &index);
     if (!item && action != PG_EXTENSION_INSTALL) { st = PG_NOT_FOUND; goto done; }
-    if (action == PG_EXTENSION_REMOVE) {
+    if (json) {
+      yyjson_mut_obj_remove_key(item, "config");
+      if (json->size) {
+        yyjson_doc *doc = yyjson_read(json->data, json->size, 0);
+        yyjson_val *root = yyjson_doc_get_root(doc);
+        if (!yyjson_is_obj(root)) st = PG_INVALID;
+        else if (!yyjson_mut_obj_add_val(next, item, "config", yyjson_val_mut_copy(next, root))) st = PG_NOMEM;
+        yyjson_doc_free(doc);
+        if (st) goto done;
+      }
+    } else if (action == PG_EXTENSION_REMOVE) {
       yyjson_mut_arr_remove(array, index);
     } else if (!item) {
       item = yyjson_mut_arr_add_obj(next, array);
@@ -224,6 +241,13 @@ done:
   m->busy = 0;
   return st;
 }
+static pg_status change(void *ctx, pg_extension_action action, pg_name name) {
+  return update(ctx, action, name, NULL);
+}
+static pg_status configure(void *ctx, pg_name name, pg_name json) {
+  if (!json.data && json.size) return PG_INVALID;
+  return update(ctx, PG_EXTENSION_ENABLE, name, &json);
+}
 static pg_status report(manager *m, pg_extension_visit visit, void *ctx,
                         pg_name name, yyjson_mut_val *item) {
   int local = item ? yyjson_mut_get_bool(yyjson_mut_obj_get(item, "builtin")) :
@@ -231,7 +255,7 @@ static pg_status report(manager *m, pg_extension_visit visit, void *ctx,
   pg_extension_info info = {name, !!item, item && yyjson_mut_get_bool(yyjson_mut_obj_get(item, "enabled")),
                             local, PG_OK};
   if (local != !!builtin(m, name)) info.availability = PG_INVALID;
-  else if (!local) info.availability = external(m, name, NULL);
+  else if (!local) info.availability = external(m, name, NULL, NULL);
   return visit(ctx, &info);
 }
 static pg_status list(void *ctx, pg_extension_visit visit, void *opaque) {
@@ -306,6 +330,9 @@ static pg_status install(pg_scope *scope, const void *cfg, size_t size) {
   static const pg_extensions_service service = {list, change,
     {PG_TARGET_PLATFORM, sizeof(PG_TARGET_PLATFORM)-1}, {PG_TARGET_ARCH, sizeof(PG_TARGET_ARCH)-1}};
   st = change(m, PG_EXTENSION_RELOAD, (pg_name){0});
+  if (st) return st;
+  static const pg_extension_settings_service settings = {configure};
+  st = pg_service_register(scope, PG_NAME(PG_EXTENSION_SETTINGS_SERVICE), 1, &settings, m);
   if (st) return st;
   return pg_service_register(scope, PG_NAME(PG_EXTENSIONS_SERVICE), 1, &service, m);
 }

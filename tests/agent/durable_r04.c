@@ -107,12 +107,16 @@ static pg_durable_status parent_run(void *ctx, const pg_durable_task_info *task,
   return pg_durable_runtime_complete(rt, SL("{\"parent\":\"done\"}"));
 }
 
-static void test_cancel_wait_vs_cancel_task_and_graph(void) {
+static void test_cancel_wait_vs_cancel_task_and_graph(const char *seed) {
   clk_t clk = {.now = 100};
   pg_durable_options opt = {.backend = PG_DURABLE_STORE_MEMORY,
                             .create = 1,
                             .clock = get_now,
                             .clock_ctx = &clk};
+  if (seed) {
+    opt.backend = PG_DURABLE_STORE_SQLITE;
+    opt.path = (pangu_slice){seed, strlen(seed)};
+  }
   pg_durable *d = NULL;
   assert(pg_durable_open(&opt, &d) == PG_DURABLE_OK);
   sleeper_ctx sc = {0};
@@ -147,6 +151,12 @@ static void test_cancel_wait_vs_cancel_task_and_graph(void) {
          pinfo.owned_conversations[0] == pc.child_conv);
   assert(pg_durable_task_get(d, pc.child_tid, &cinfo) == PG_DURABLE_OK);
   assert(cinfo.status == PG_TASK_SLEEPING && cinfo.owner_task_id == ptid);
+  if (seed) {
+    printf("parent=%llu child=%llu\n", (unsigned long long)ptid,
+           (unsigned long long)pc.child_tid);
+    pg_durable_destroy(d);
+    return;
+  }
 
   /* cancel_wait wakes parent -> parent completes into COMPLETING while ordinary
    * child is still sleeping! Child is NOT aborted! */
@@ -419,10 +429,15 @@ static void test_abandon(int cancel) {
   rm_file(path);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+  if (argc == 3 && !strcmp(argv[1], "--seed-tasks")) {
+    test_cancel_wait_vs_cancel_task_and_graph(argv[2]);
+    return 0;
+  }
+  if (argc != 1) return 2;
   test_abandon(0);
   test_abandon(1);
-  test_cancel_wait_vs_cancel_task_and_graph();
+  test_cancel_wait_vs_cancel_task_and_graph(NULL);
   test_parking_missing_def_and_migration();
   test_queue_continues_after_task_failure("r04-queue-fail.db");
   puts("DURABLE_R04_OK");

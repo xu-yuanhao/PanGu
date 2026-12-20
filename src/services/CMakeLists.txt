@@ -249,7 +249,7 @@ option(PANGU_SERVICES_RESOURCES "Build settings and prompt resource services" ON
 if(PANGU_SERVICES_RESOURCES)
 pkg_check_modules(PANGU_YAML REQUIRED IMPORTED_TARGET yaml-0.1>=0.2.5)
 pkg_check_modules(PANGU_GIT2 REQUIRED IMPORTED_TARGET libgit2>=1.8)
-add_library(pangu_services_resources extensions.c "${CMAKE_CURRENT_LIST_DIR}/resources.c" "${CMAKE_CURRENT_LIST_DIR}/resource-ignore.c")
+add_library(pangu_services_resources ui.c extensions.c "${CMAKE_CURRENT_LIST_DIR}/resources.c" "${CMAKE_CURRENT_LIST_DIR}/resource-ignore.c")
 add_library(PanGu::services_resources ALIAS pangu_services_resources)
 target_include_directories(pangu_services_resources PRIVATE "${PANGU_SERVICES_ROOT}/deps/yyjson")
 target_link_libraries(pangu_services_resources PUBLIC PanGu::services PanGu::core PkgConfig::PANGU_YAML PkgConfig::PANGU_GIT2)
@@ -339,16 +339,19 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+  add_library(pangu_services_ui_demo MODULE "${PANGU_SERVICES_ROOT}/examples/services/native-plugin/ui-demo.c")
+  target_include_directories(pangu_services_ui_demo PRIVATE "${PANGU_SERVICES_ROOT}/include")
+  set_target_properties(pangu_services_ui_demo PROPERTIES C_STANDARD 17 C_EXTENSIONS NO C_VISIBILITY_PRESET hidden)
   add_library(pangu_services_workflow MODULE "${PANGU_SERVICES_ROOT}/examples/services/native-plugin/workflow.c")
   target_include_directories(pangu_services_workflow PRIVATE "${PANGU_SERVICES_ROOT}/include")
   set_target_properties(pangu_services_workflow PROPERTIES C_STANDARD 17 C_EXTENSIONS NO C_VISIBILITY_PRESET hidden)
   add_executable(pangu_services_extensions_test "${PANGU_SERVICES_ROOT}/tests/services/extensions.c")
   target_link_libraries(pangu_services_extensions_test PRIVATE PanGu::services_resources PanGu::services_deepseek)
-  add_dependencies(pangu_services_extensions_test pangu_services_workflow)
+  add_dependencies(pangu_services_extensions_test pangu_services_workflow pangu_services_ui_demo)
   add_dependencies(pangu_check_services pangu_services_extensions_test)
   add_test(NAME services_extensions COMMAND ${Python3_EXECUTABLE}
     "${PANGU_SERVICES_ROOT}/tests/services/extensions.py" $<TARGET_FILE:pangu_services_extensions_test>
-    $<TARGET_FILE:pangu_services_workflow> "${pg_extension_platform}" "${pg_extension_arch}")
+    $<TARGET_FILE:pangu_services_workflow> "${pg_extension_platform}" "${pg_extension_arch}" $<TARGET_FILE:pangu_services_ui_demo>)
   set_tests_properties(services_extensions PROPERTIES LABELS services TIMEOUT 30)
   if(PANGU_BUILD_AGENT)
     add_executable(pangu_services_catalog_session_test
@@ -367,10 +370,10 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
       "${PANGU_SERVICES_ROOT}/examples/services/native-plugin")
     target_link_libraries(pangu_services_extension_session_test PRIVATE
       PanGu::agent_app PanGu::agent_durable PanGu::services_resources)
-    add_dependencies(pangu_services_extension_session_test pangu_services_workflow)
+    add_dependencies(pangu_services_extension_session_test pangu_services_workflow pangu_services_ui_demo)
     add_test(NAME integration_service_extension_session COMMAND ${Python3_EXECUTABLE}
       "${PANGU_SERVICES_ROOT}/tests/services/extensions.py" $<TARGET_FILE:pangu_services_extension_session_test>
-      $<TARGET_FILE:pangu_services_workflow> "${pg_extension_platform}" "${pg_extension_arch}")
+      $<TARGET_FILE:pangu_services_workflow> "${pg_extension_platform}" "${pg_extension_arch}" $<TARGET_FILE:pangu_services_ui_demo>)
     set_tests_properties(integration_service_extension_session PROPERTIES LABELS integration TIMEOUT 30)
   endif()
 endif()

@@ -23,7 +23,7 @@ static int add(text *b, const char *p, size_t n) {
   return 1;
 }
 static int str(text *b, const char *s) { return add(b, s, strlen(s)); }
-static int message(text *b, const pangu_message *m) {
+static int message(text *b, const pangu_message *m, int expanded) {
   const char *role = m->role == PANGU_USER          ? "You: "
                      : m->role == PANGU_ASSISTANT   ? "Assistant: "
                      : m->role == PANGU_TOOL_RESULT ? "Tool result: "
@@ -45,7 +45,7 @@ static int message(text *b, const pangu_message *m) {
     if (c->kind == PANGU_THINKING && c->has_redacted && c->redacted) {
       if (!str(b, "[redacted]"))
         return 0;
-    } else if (c->kind == PANGU_THINKING && c->data.len > 2000) {
+    } else if (c->kind == PANGU_THINKING && !expanded && c->data.len > 2000) {
       /* Fold long thinking like Pi's collapsed reasoning block: head plus a
        * size note. The full text stays in the transcript. */
       size_t kept = 2000;
@@ -78,7 +78,7 @@ static int message(text *b, const pangu_message *m) {
     } else {
       /* Fold long tool results: keep the head, report the hidden line count.
        * Full output stays in the session transcript. */
-      if (m->role == PANGU_TOOL_RESULT) {
+      if (!expanded && m->role == PANGU_TOOL_RESULT) {
         const char *d = c->data.data;
         size_t dn = c->data.len, kept = dn, lines = 1, hidden = 0;
         for (size_t i = 0; i < dn; i++)
@@ -140,7 +140,7 @@ void pg_tui_replay_message(pangu_tui_chat *c, const pangu_message *m) {
     free(t.data);
   }
   text b = {0};
-  if (message(&b, m)) {
+  if (message(&b, m, pg_tui_chat_expanded(c))) {
     /* Assistant text is model-authored Markdown; other roles stay plain. */
     if (m->role == PANGU_ASSISTANT)
       pangu_tui_chat_append_markdown(c, b.data, b.length);
@@ -168,7 +168,7 @@ void pg_tui_core_event(void *ctx, pangu_core *core, const pangu_event *e) {
   case PANGU_MESSAGE_START:
   case PANGU_MESSAGE_UPDATE:
     if (e->message && e->message->role == PANGU_ASSISTANT) {
-      ok = message(&b, e->message);
+      ok = message(&b, e->message, pg_tui_chat_expanded(chat));
       if (ok)
         ok = pangu_tui_chat_live(chat, b.data, b.length) == PANGU_TUI_OK;
     }
@@ -230,7 +230,7 @@ void pg_tui_core_event(void *ctx, pangu_core *core, const pangu_event *e) {
     }
     if (e->kind == PANGU_TOOL_UPDATE && e->message) {
       if (ok)
-        ok = str(&b, "\n") && message(&b, e->message);
+        ok = str(&b, "\n") && message(&b, e->message, pg_tui_chat_expanded(chat));
       if (ok)
         ok = pangu_tui_chat_live(chat, b.data, b.length) == PANGU_TUI_OK;
     } else {

@@ -98,11 +98,16 @@ void pg_code_end(pg_code_session *s) {
   s->count = 0;
   s->dirty = s->replaced = 0;
 }
-void pg_code_destroy(pg_code_session *s) {
+void pg_code_reset(pg_code_session *s) {
   if (!s) return;
   pg_code_end(s);
   if (s->lease) pg_lease_release(s->lease);
   if (s->scope) pg_scope_dispose(s->scope);
+  s->lease = NULL;
+  s->scope = NULL;
+}
+void pg_code_destroy(pg_code_session *s) {
+  pg_code_reset(s);
   free(s);
 }
 

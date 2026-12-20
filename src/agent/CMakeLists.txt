@@ -160,7 +160,11 @@ if(TARGET PanGu::tui_plugin)
 endif()
 if(BUILD_TESTING AND TARGET PanGu::tui_plugin AND UNIX)
  find_package(Python3 REQUIRED COMPONENTS Interpreter)
- add_test(NAME agent_tui_product COMMAND ${Python3_EXECUTABLE} "${PANGU_AGENT_ROOT}/tests/agent/tui.py" $<TARGET_FILE:pangu_agent_cli>)
+ set(task_fixture)
+ if(PANGU_INSTALL_DURABLE)
+  set(task_fixture $<TARGET_FILE:pangu_agent_durable_r04_test>)
+ endif()
+ add_test(NAME agent_tui_product COMMAND ${Python3_EXECUTABLE} "${PANGU_AGENT_ROOT}/tests/agent/tui.py" $<TARGET_FILE:pangu_agent_cli> ${task_fixture})
  set_tests_properties(agent_tui_product PROPERTIES LABELS agent TIMEOUT 20)
 endif()
 if(TARGET PanGu::services_deepseek AND TARGET PanGu::services_tools)
@@ -248,6 +252,10 @@ add_library(pangu_agent_durable STATIC
  "${CMAKE_CURRENT_LIST_DIR}/durable_scheduler.c"
  "${CMAKE_CURRENT_LIST_DIR}/durable_exec.c")
 add_library(PanGu::agent_durable ALIAS pangu_agent_durable)
+if(PANGU_INSTALL_DURABLE)
+ target_link_libraries(pangu_agent_cli PRIVATE PanGu::agent_durable)
+ target_compile_definitions(pangu_agent_cli PRIVATE PANGU_CLI_DURABLE=1)
+endif()
 set_target_properties(pangu_agent_durable PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO EXPORT_NAME agent_durable)
 target_include_directories(pangu_agent_durable
  PUBLIC "$<BUILD_INTERFACE:${PANGU_AGENT_ROOT}/include>"

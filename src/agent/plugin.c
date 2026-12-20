@@ -58,9 +58,8 @@ static const pg_session_service table = {.abi = PG_SESSION_ABI,
                                          .compaction_policy = pg_session_compaction_policy,
                                          .set_compaction_policy = pg_session_set_compaction_policy,
                                          .context_tokens = pg_session_context_tokens};
-static pg_status apply(pg_scope *scope, const void *config, size_t size) {
-  if (!config || size != sizeof(pg_session_options))
-    return PG_INVALID;
+pg_status pg_agent_classifier_install(pg_scope *scope) {
+  (void)scope;
 #ifdef PANGU_AGENT_OVERFLOW
   /* Default capability is installed by the execution plugin, not the host.
    * A composition-provided classifier remains authoritative. */
@@ -88,6 +87,13 @@ static pg_status apply(pg_scope *scope, const void *config, size_t size) {
   } else
     return found;
 #endif
+  return PG_OK;
+}
+static pg_status apply(pg_scope *scope, const void *config, size_t size) {
+  if (!config || size != sizeof(pg_session_options))
+    return PG_INVALID;
+  pg_status ready = pg_agent_classifier_install(scope);
+  if (ready != PG_OK) return ready;
   pangu_session *s = NULL;
   pg_session_status z = pg_session_open(config, &s, NULL);
   if (z != PG_SESSION_OK)

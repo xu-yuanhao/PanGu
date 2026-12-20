@@ -231,6 +231,12 @@ static void mailbox(void) {
   pangu_tui_chat_busy(c, 0);
   assert(pangu_tui_chat_take_input(c, &cmd) && cmd.kind == PG_TUI_FOLLOW_UP);
   pangu_tui_input_release(&cmd);
+  chat_keys(c, "/keys ctrl\rnext");
+  static const uint8_t ctrl_enter[] = "\x1b[27;5;13~";
+  pangu_tui_chat_feed(c, ctrl_enter, sizeof ctrl_enter - 1, 0);
+  assert(pangu_tui_chat_take_input(c, &cmd) && cmd.kind == PG_TUI_FOLLOW_UP);
+  assert(cmd.length == 4 && !memcmp(cmd.text, "next", 4));
+  pangu_tui_input_release(&cmd);
   pangu_tui_chat_feed(c, (const uint8_t *)"\x04", 1, 0);
   assert(pangu_tui_chat_quitting(c));
   pangu_tui_chat_destroy(c);
@@ -256,6 +262,10 @@ static void ring_and_completion(void) {
   pg_tui_completion_entry entries[] = {{"@readme", 7}, {"/resource", 9}};
   pg_tui_completion_catalog catalog = {entries, 2, NULL};
   size_t n;
+  const char *path = "include/pangu/tu";
+  pg_tui_completion_result *list = pg_tui_complete_items(NULL, path, strlen(path));
+  assert(list && list->count == 1 && !strcmp(list->items[0].value, "include/pangu/tui/"));
+  pg_tui_completion_result_free(list);
   char *result = pg_tui_complete(&catalog, "@rea", 4, &n);
   assert(result && n == 7 && !memcmp(result, "@readme", 7));
   free(result);

@@ -88,13 +88,8 @@ struct pg_agent_runtime {
   size_t display_count;
 };
 
-typedef struct {
-  uint32_t abi;
-  size_t size;
-} pg_agent_runtime_service;
-
 static const pg_agent_runtime_service rt_service_table = {
-    PG_AGENT_RUNTIME_ABI, sizeof(pg_agent_runtime_service)};
+    PG_AGENT_RUNTIME_ABI, sizeof(pg_agent_runtime_service), pg_agent_register_command};
 
 static void runtime_cleanup(void *ctx) {
   pg_agent_runtime *rt = ctx;
@@ -290,7 +285,9 @@ static void remove_cmd(void *ctx) {
 
 pg_status pg_agent_register_command(pg_scope *scope,
                                     const pg_user_command *cmd) {
-  if (!scope || !cmd || !cmd->name.data || !cmd->name.len || !cmd->run)
+  if (!scope || !cmd || !cmd->name.data || !cmd->name.len || !cmd->run ||
+      (cmd->description.len && !cmd->description.data) ||
+      memchr(cmd->name.data, 0, cmd->name.len))
     return PG_INVALID;
   pg_lease *lease = NULL;
   pg_agent_runtime *rt = NULL;
@@ -298,7 +295,7 @@ pg_status pg_agent_register_command(pg_scope *scope,
   if (z != PG_OK)
     return z;
   reg_handle *h = malloc(sizeof(*h));
-  rt_cmd *arr = realloc(rt->cmds, (rt->cmd_count + 1) * sizeof(*arr));
+  rt_cmd *arr = h ? realloc(rt->cmds, (rt->cmd_count + 1) * sizeof(*arr)) : NULL;
   if (!h || !arr) {
     free(h);
     pg_lease_release(lease);
@@ -909,6 +906,7 @@ static const builtin_desc builtins[] = {
     {"compact", "Compact conversation keeping N recent tokens"},
     {"reload", "Reload resource snapshots (settings, prompts, skills)"},
     {"approve", "Reply to pending approval: /approve ID allow|reject|cancel"},
+    {"task", "status|cancel|retry|resume ID"},
     {"tasks", "List durable task graph status"}};
 
 static pangu_slice trim_slice(pangu_slice s) {
@@ -941,13 +939,14 @@ typedef struct {
 static pg_status fmt_task_line(void *ctx, const pg_durable_task_info *t) {
   task_fmt *f = ctx;
   char line[256];
-  int n = snprintf(line, sizeof(line), "#%llu %.*s status=%d phase=%.*s blocked=%d\n",
+  int n = snprintf(line, sizeof(line), "#%llu %.*s status=%d phase=%.*s blocked=%d abort_requested=%d\n",
                    (unsigned long long)t->id, (int)t->kind.len,
                    t->kind.data ? t->kind.data : "", (int)t->status,
                    (int)t->phase.len, t->phase.data ? t->phase.data : "",
-                   (int)t->blocked);
+                   (int)t->blocked, t->abort_requested);
   if (n <= 0)
     return PG_OK;
+  if ((size_t)n >= sizeof(line)) n = sizeof(line) - 1;
   char *nb = realloc(f->buf, f->len + (size_t)n + 1);
   if (!nb)
     return PG_NOMEM;
@@ -1073,6 +1072,43 @@ pg_command_status pg_agent_app_execute_command(pg_agent_app *app,
     else ok = 0;
     st = ok ? map_sess_status(pg_session_approval_reply(sess, aid, outcome))
             : PG_CMD_INVALID;
+  } else if (slice_eq(cmd, SL("task"))) {
+    pangu_slice action = next_token(&args);
+    uint64_t id = 0;
+    st = PG_CMD_INVALID;
+    for (size_t i = 0; i < args.len; i++) {
+      unsigned digit = (unsigned)(args.data[i] - '0');
+      if (digit > 9 || id > (UINT64_MAX - digit) / 10) goto done;
+      id = id * 10 + digit;
+    }
+    if (!id) goto done;
+    pg_lease *driver = NULL;
+    st = PG_CMD_FAILED;
+    if (pg_service_acquire(pg_agent_app_scope(app), PG_NAME(PG_DURABLE_SERVICE),
+                           PG_DURABLE_ABI, &driver) != PG_OK) goto done;
+    const pg_durable_service *ds = pg_lease_table(driver);
+    pg_durable *d = pg_lease_context(driver);
+    pg_durable_task_info info = {0};
+    if (ds && d && ds->size >= offsetof(pg_durable_service, task_get) +
+        sizeof(ds->task_get) && ds->task_get) {
+      pg_durable_status z = PG_DURABLE_INVALID;
+      if (slice_eq(action, SL("status"))) z = PG_DURABLE_OK;
+      else if (slice_eq(action, SL("cancel")) && ds->cancel_task)
+        z = ds->cancel_task(d, id, SL("user cancelled"));
+      else if (slice_eq(action, SL("retry")) && ds->task_retry)
+        z = ds->task_retry(d, id);
+      else if (slice_eq(action, SL("resume")) && ds->cancel_wait)
+        z = ds->cancel_wait(d, id);
+      if (z == PG_DURABLE_OK && ds->task_get(d, id, &info) == PG_DURABLE_OK) {
+        task_fmt f = {0};
+        if (fmt_task_line(&f, &info) == PG_OK) {
+          txt = f.buf;
+          tlen = f.len;
+          st = PG_CMD_OK;
+        }
+      }
+    }
+    pg_lease_release(driver);
   } else if (slice_eq(cmd, SL("tasks"))) {
     task_fmt f = {0};
     pg_status oz = pg_agent_app_observe_tasks(app, fmt_task_line, &f);

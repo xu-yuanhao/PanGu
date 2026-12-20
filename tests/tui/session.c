@@ -4,6 +4,7 @@
 #include <pangu/services/model.h>
 #ifdef PANGU_TUI_RESOURCES_TEST
 #include <pangu/services/resources.h>
+#include <pangu/services/extensions.h>
 #endif
 #include <assert.h>
 #include <string.h>
@@ -45,7 +46,24 @@ static pangu_status resource_provider(state *s, pangu_core *owner,
   const pangu_message *system = pangu_core_message_at(request, 0);
   const pangu_message *last = pangu_core_message_at(request, pangu_core_message_count(request)-1);
   assert(system && system->role == PANGU_SYSTEM && system->content_count);
-  assert(last && last->role == PANGU_USER && last->content_count);
+  assert(last && last->content_count);
+  if (last->role == PANGU_TOOL_RESULT) {
+    assert(contains(last->content[0].data, "enabled"));
+  } else if (contains(last->content[0].data, "call-workflow")) {
+    assert(pangu_core_active_tool_count(owner) == 1);
+    pangu_content call = {.kind=PANGU_TOOL_CALL, .id={"ext-call",8},
+                          .name={"workflow",8}, .data={"{}",2}};
+    pangu_message m = {.role=PANGU_ASSISTANT,.content=&call,.content_count=1,
+                       .stop_reason=PANGU_TOOL_USE};
+    pangu_assistant_event e = {.kind=PANGU_ASSISTANT_START};
+    pangu_status z = sink(sink_ctx, &m, &e);
+    if (!z) { e.kind=PANGU_ASSISTANT_DONE; e.reason=PANGU_TOOL_USE; z=sink(sink_ctx,&m,&e); }
+    return z;
+  } else {
+    assert(last->role == PANGU_USER);
+    if (contains(last->content[0].data, "expect-no-tools"))
+      assert(!pangu_core_active_tool_count(owner));
+  }
   pangu_slice input = last->content[0].data;
   const char *sys = contains(system->content[0].data, "project-system-v2") ? "project-system-v2" :
                     contains(system->content[0].data, "project-system-v1") ? "project-system-v1" :
@@ -250,11 +268,35 @@ int main(int argc, char **argv) {
     s.resources = 1;
     opt.backend = !strcmp(argv[7], "sqlite") ? PG_STORE_SQLITE : PG_STORE_JSONL;
     pg_resources_config resources = {.user_directory=argv[4], .cwd=argv[5], .project_trusted=atoi(argv[6])};
-    pg_app_plugin plugins[] = {plugin, {&pg_resources_plugin, &resources, sizeof resources}};
-    assert(pg_agent_app_open(&opt, plugins, 2, &s.app) == PG_OK);
+    pg_extensions_config ext = {.directory = {argv[4], strlen(argv[4])}};
+    pg_app_plugin plugins[] = {plugin, {&pg_resources_plugin, &resources, sizeof resources},
+                              {&pg_extensions_plugin, &ext, sizeof ext}};
+    assert(pg_agent_app_open(&opt, plugins, 3, &s.app) == PG_OK);
   } else
 #endif
   assert(pg_agent_app_open(&opt,missing ? NULL : &plugin,missing ? 0 : 1,&s.app)==PG_OK);
+  if (opt.create && getenv("PG_TEST_IMAGE")) {
+    pangu_session *session = pg_agent_app_session(s.app);
+    pangu_content image = {.kind=PANGU_IMAGE, .mime_type=string("image/png"),
+                           .data=string(getenv("PG_TEST_IMAGE"))};
+    pangu_message user = {.role=PANGU_USER, .content=&image, .content_count=1};
+    assert(pg_session_begin(session) == PG_SESSION_OK);
+    assert(pg_session_append(session, &user) == PG_SESSION_OK);
+    assert(pg_session_commit(session) == PG_SESSION_OK);
+  }
+  if (opt.create && getenv("PG_TEST_LONG_TOOL")) {
+    pangu_session *session = pg_agent_app_session(s.app);
+    pangu_content call = {.kind=PANGU_TOOL_CALL, .name=string("read"),
+                          .id=string("large"), .data=string("{}")};
+    pangu_content result = {.kind=PANGU_TEXT, .data=string(getenv("PG_TEST_LONG_TOOL"))};
+    pangu_message messages[] = {
+      {.role=PANGU_ASSISTANT, .content=&call, .content_count=1, .stop_reason=PANGU_TOOL_USE},
+      {.role=PANGU_TOOL_RESULT, .content=&result, .content_count=1,
+       .tool_name=call.name, .tool_call_id=call.id}};
+    assert(pg_session_begin(session) == PG_SESSION_OK);
+    for (size_t i = 0; i < 2; i++) assert(pg_session_append(session, messages+i) == PG_SESSION_OK);
+    assert(pg_session_commit(session) == PG_SESSION_OK);
+  }
   if (s.history && opt.create) history_baseline(pg_agent_app_session(s.app));
   /* caller ctx intentionally differs from provider ctx: preserve both. */
   int caller = 12;

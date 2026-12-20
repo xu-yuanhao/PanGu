@@ -592,13 +592,17 @@ size_t pangu_tui_terminal_exit_sequence(const pangu_tui_terminal *terminal,
   if (terminal->exit_sequence_written)
     return 0;
   size_t used = 0;
-  const char *parts[3];
+  const char *parts[5];
   size_t count = 0;
   if (terminal->kitty_pushed || terminal->kitty_active)
     parts[count++] = KITTY_POP;
   if (terminal->modify_other_keys_active)
     parts[count++] = MODIFY_OTHER_KEYS_OFF;
   parts[count++] = PASTE_OFF;
+  if (terminal->alt_active) {
+    parts[count++] = MOUSE_OFF;
+    parts[count++] = ALT_OFF;
+  }
   for (size_t i = 0; i < count; ++i) {
     size_t len = strlen(parts[i]);
     if (out && used + len <= capacity)

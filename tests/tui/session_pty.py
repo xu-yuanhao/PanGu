@@ -6,13 +6,13 @@ import termios
 import time
 
 class Terminal:
-    def __init__(self, path, mode, extra=(), executable=None):
+    def __init__(self, path, mode, extra=(), executable=None, environment=None):
         self.master, self.slave = pty.openpty()
         self.saved = termios.tcgetattr(self.slave)
         self.proc = subprocess.Popen([executable, str(path), mode, *extra], stdin=self.slave,
                                     stdout=self.slave, stderr=self.slave,
                                     env={**os.environ, 'TERM':'xterm-256color',
-                                         'PANGU_TUI_ALT_SCREEN':'0'})
+                                         'PANGU_TUI_ALT_SCREEN':'0', **(environment or {})})
         self.output = bytearray()
         self.cursor = 0
     def send(self, s):

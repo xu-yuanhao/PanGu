@@ -92,6 +92,18 @@ typedef struct {
   void *ctx;
 } pg_user_command;
 
+/* Optional ABI 1 tail for native extensions. Check size before accessing
+ * register_command. Hold the runtime lease during registration and pass the
+ * contributing plugin scope. Names and descriptions are copied. The owner
+ * thread calls run synchronously with borrowed args and app. Return output
+ * allocated with malloc and its byte count, or NULL/0. Keep code and ctx
+ * alive until scope disposal, never dispose the scope inside run. */
+typedef struct {
+  uint32_t abi;
+  size_t size;
+  pg_status (*register_command)(pg_scope *, const pg_user_command *);
+} pg_agent_runtime_service;
+
 typedef struct {
   pangu_slice name;
   pangu_slice description;

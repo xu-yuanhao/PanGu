@@ -19,7 +19,13 @@
 #include "resources_internal.h"
 #endif
 #define SESSION_SLOT(a, slot) ((a)->service->size >= offsetof(pg_session_service, slot) + sizeof((a)->service->slot) && (a)->service->slot)
+pg_status pg_agent_classifier_install(pg_scope *);
 struct pg_agent_app {
+  pg_scope *session_scope, *pending_scope;
+  pg_lease *pending;
+  char *path, *pending_path;
+  pg_session_backend backend;
+  int readonly;
   pg_host *host;
   pg_agent_runtime *runtime;
   pg_app_approval_policy approval;
@@ -90,6 +96,7 @@ pg_status pg_agent_app_open(const pg_session_options *options,
                           plugins[i].config, plugins[i].config_size, &scope);
   }
   pg_scope *scope = NULL;
+  if (z == PG_OK) z = pg_agent_classifier_install(pg_host_root(a->host));
   if (z == PG_OK)
     z = pg_plugin_install(pg_host_root(a->host), pg_agent_core_plugin(),
                           options, sizeof(*options), &scope);
@@ -99,6 +106,15 @@ pg_status pg_agent_app_open(const pg_session_options *options,
   if (z != PG_OK) {
     pg_agent_app_close(a);
     return z;
+  }
+  a->session_scope = scope;
+  a->backend = options->backend;
+  a->readonly = options->read_only;
+  if (options->backend != PG_STORE_MEMORY) {
+    a->path = malloc(options->path.len + 1);
+    if (!a->path) { pg_agent_app_close(a); return PG_NOMEM; }
+    memcpy(a->path, options->path.data, options->path.len);
+    a->path[options->path.len] = 0;
   }
   pg_agent_runtime_sync_durable(a->runtime, pg_host_root(a->host));
   a->service = pg_lease_table(a->session);
@@ -539,10 +555,13 @@ static pg_session_status apply_session_defaults(pg_agent_app *a,
       return PG_SESSION_NOMEM;
     }
   }
-  if (!config->thinking_level && SESSION_SLOT(a, has_thinking_level) &&
+  if (!(config->override_fields & PANGU_RUN_OVERRIDE_THINKING) &&
+      !config->thinking_level && SESSION_SLOT(a, has_thinking_level) &&
       SESSION_SLOT(a, thinking_level) &&
-      a->service->has_thinking_level(session))
+      a->service->has_thinking_level(session)) {
     config->thinking_level = a->service->thinking_level(session);
+    config->override_fields |= PANGU_RUN_OVERRIDE_THINKING;
+  }
   return PG_SESSION_OK;
 }
 static pg_session_status apply_catalog_defaults(pg_agent_app *a,
@@ -849,6 +868,7 @@ void pg_agent_app_close(pg_agent_app *a) {
     pg_lease_release(a->session);
   if (a->host)
     pg_host_destroy(a->host);
+  free(a->path);
   free(a);
 }
 
@@ -877,6 +897,78 @@ static pg_session_status view_run(void *ctx, const pangu_message *messages,
   }
   return app_run(a, messages, count, loop, 1, 0);
 }
+static pg_status view_command(void *ctx, pangu_slice line,
+                              const pangu_loop_config *loop,
+                              pg_tui_output_fn sink, void *output) {
+  pg_agent_app *a = ctx;
+  if (!a->actions_enabled || a->running || !sink || !line.data)
+    return PG_INVALID;
+  if (slice_equal(line, (pangu_slice){"/retry", 6}))
+    return app_run(a, NULL, 0, loop, 1, 1) == PG_SESSION_OK ? PG_OK : PG_FAILED;
+  if (slice_equal(line, (pangu_slice){"/commands", 9})) {
+    size_t n = pg_agent_app_command_count(a);
+    for (size_t i = 0; i < n; ++i) {
+      pg_user_command_info info;
+      pg_status z = pg_agent_app_command_at(a, i, &info);
+      if (z != PG_OK) return z;
+      if (info.name.len > SIZE_MAX - 3 ||
+          info.description.len > SIZE_MAX - 3 - info.name.len) return PG_NOMEM;
+      size_t len = info.name.len + info.description.len + 3;
+      char *entry = malloc(len);
+      if (!entry) return PG_NOMEM;
+      entry[0] = '/';
+      memcpy(entry + 1, info.name.data, info.name.len);
+      entry[info.name.len + 1] = ' ';
+      if (info.description.len)
+        memcpy(entry + 2 + info.name.len, info.description.data, info.description.len);
+      entry[len - 1] = '\n';
+      z = sink(output, (pangu_slice){entry, len});
+      free(entry);
+      if (z != PG_OK) return z;
+    }
+    static const char help[] = "/retry Retry last request\n/commands List commands\n";
+    return sink(output, (pangu_slice){help, sizeof(help) - 1});
+  }
+  pg_command_result result = {0};
+  pg_command_status st = pg_agent_app_execute_command(a, line, loop, &result);
+  pg_status z = st == PG_CMD_OK ? PG_OK :
+      st == PG_CMD_NOT_COMMAND || st == PG_CMD_NOT_FOUND ? PG_NOT_FOUND : PG_FAILED;
+  if (result.output_len && result.output) {
+    pg_status sent = sink(output, (pangu_slice){result.output, result.output_len});
+    if (sent != PG_OK) z = sent;
+  }
+  pg_command_result_free(&result);
+  return z;
+}
+
+static pg_status view_switch(void *ctx, pangu_slice path, int create) {
+  pg_agent_app *a = ctx;
+  if (!a->actions_enabled || a->running || a->pending || !a->path ||
+      (create && (!path.len || a->readonly))) return PG_INVALID;
+  if (!path.len) path = (pangu_slice){a->path, strlen(a->path)};
+  if (!path.data || path.len == SIZE_MAX || memchr(path.data, 0, path.len))
+    return PG_INVALID;
+  char *copy = malloc(path.len + 1);
+  if (!copy) return PG_NOMEM;
+  memcpy(copy, path.data, path.len);
+  copy[path.len] = 0;
+  pg_session_options options = {{copy, path.len}, a->backend, create, a->readonly};
+  pg_scope *scope = NULL;
+  pg_status z = pg_plugin_install(pg_agent_app_scope(a), pg_agent_core_plugin(),
+                                  &options, sizeof(options), &scope);
+  if (z == PG_OK)
+    z = pg_service_acquire(scope, PG_NAME(PG_SESSION_SERVICE), PG_SESSION_ABI,
+                           &a->pending);
+  if (z != PG_OK) {
+    if (scope) pg_scope_dispose(scope);
+    free(copy);
+    return z;
+  }
+  a->pending_scope = scope;
+  a->pending_path = copy;
+  return PG_OK;
+}
+
 static pg_session_status view_enqueue(void *ctx, pangu_queue_kind kind,
                                       const pangu_message *message) {
   pg_agent_app *a = ctx;
@@ -928,11 +1020,13 @@ pg_status pg_agent_app_present(pg_agent_app *a, const pg_plugin *plugin,
   memcpy(&cfg, config, size < sizeof(cfg) ? size : sizeof(cfg));
   static const pg_tui_actions actions = {.size = sizeof(pg_tui_actions),
       .run = view_run, .enqueue = view_enqueue, .reload_resources = view_reload,
+      .command = view_command, .switch_session = view_switch,
       .compact = view_compact, .input_history = view_history};
   cfg.actions = &actions;
   cfg.actions_ctx = a;
   /* Pin only presentation here. Each action resolves providers/tools/resources
    * afresh and holds their leases through that action's synchronous return. */
+present_again:
   a->presenting = 1;
   pg_scope *scope = NULL;
   pg_status z = pg_plugin_install(pg_agent_app_scope(a), plugin, &cfg,
@@ -958,6 +1052,29 @@ pg_status pg_agent_app_present(pg_agent_app *a, const pg_plugin *plugin,
   if (scope)
     pg_scope_dispose(scope);
   a->presenting = 0;
+  if (a->pending) {
+    pg_lease *next = a->pending;
+    a->pending = NULL;
+    if (z != PG_OK) {
+      pg_lease_release(next);
+      pg_scope_dispose(a->pending_scope);
+      free(a->pending_path);
+      return z;
+    }
+#ifdef PANGU_AGENT_CODEMODE
+    pg_code_reset(a->code);
+#endif
+    pg_lease_release(a->session);
+    pg_scope_dispose(a->session_scope);
+    free(a->path);
+    a->path = a->pending_path;
+    a->session_scope = a->pending_scope;
+    a->session = next;
+    a->service = pg_lease_table(next);
+    pg_session_bind_catalog(pg_agent_app_session(a),
+        (pg_branch_catalog){pg_host_root(a->host), virtual_api, resolve_branch_model});
+    goto present_again;
+  }
   return z;
 }
 

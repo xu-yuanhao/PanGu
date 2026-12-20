@@ -20,7 +20,7 @@ typedef struct {
 pg_status pg_agent_app_open(const pg_session_options *, const pg_app_plugin *,
                             size_t, pg_agent_app **);
 pangu_session *
-pg_agent_app_session(pg_agent_app *); /* borrowed through close */
+pg_agent_app_session(pg_agent_app *); /* borrowed until TUI session switch or close */
 pg_scope *
 pg_agent_app_scope(pg_agent_app *); /* install/query optional capabilities */
 /* Explicit trusted local native code, owner thread while idle only. Path/cwd
@@ -135,6 +135,8 @@ pg_session_status pg_agent_app_retry(pg_agent_app *,
  * external run/compact, close and nested present remain blocked until disposal;
  * action run/compact resolve fresh services/resources each time, while enqueue
  * may run synchronously from a provider poll using the active snapshot.
+ * A successful file switch restarts presentation after disposing the old UI.
+ * Session pointers and subscriptions must be reacquired after switching.
  * poll is callable only by a provider on the same run thread, never UI reader.
  */
 pg_status pg_agent_app_present(pg_agent_app *, const pg_plugin *, const void *,

@@ -42,6 +42,12 @@ typedef struct {
   pg_status (*change)(void *, pg_extension_action, pg_name);
   pg_name platform, architecture;
 } pg_extensions_service;
+#define PG_EXTENSION_SETTINGS_SERVICE "pangu.extensions.settings"
+typedef struct {
+  /* Replace installed package settings with one UTF-8 JSON object. NULL/0
+   * restores manifest defaults. Same atomicity and threading as change. */
+  pg_status (*configure)(void *, pg_name name, pg_name json);
+} pg_extension_settings_service;
 extern const pg_plugin pg_extensions_plugin;
 #ifdef __cplusplus
 }

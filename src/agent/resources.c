@@ -410,7 +410,8 @@ pg_status pg_agent_resources_prepare(pg_scope *scope, pangu_session *session,
   if (!cfg->model_config.id.len && cfg->model_config.provider.len == 8 &&
       !memcmp(cfg->model_config.provider.data, "deepseek", 8))
     cfg->model_config.id = (pangu_slice){"deepseek-chat", 13};
-  if (cfg->thinking_level == PANGU_THINKING_OFF) {
+  if (!(cfg->override_fields & PANGU_RUN_OVERRIDE_THINKING) &&
+      cfg->thinking_level == PANGU_THINKING_OFF) {
     pangu_slice level = setting(root, "defaultThinkingLevel");
     const char *names[] = {"off",  "minimal", "low", "medium",
                            "high", "xhigh",   "max"};

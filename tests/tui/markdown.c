@@ -55,6 +55,7 @@ static void render(const char *src, const char *want_text,
   free(b.data);
 }
 int main(void) {
+  render("PANGU_TUI_FILE_OK and _some_text_\n", "PANGU_TUI_FILE_OK and some_text\n", NULL);
   render("hello **bold** and `code`\n", "hello bold and code\n", "<1>bold");
   render("# Title\nbody\n", "Title\nbody\n", "<1>Title");
   render("```\nint x;\n```\n", "```\nint x;\n```\n", "<2>```");

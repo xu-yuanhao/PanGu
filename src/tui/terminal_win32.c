@@ -13,6 +13,7 @@ struct pangu_tui_terminal {
   HANDLE input, output;
   DWORD input_mode, output_mode;
   UINT input_cp, output_cp;
+  CONSOLE_CURSOR_INFO cursor;
   uv_thread_t thread;
   atomic_int running;
   atomic_int result;
@@ -52,12 +53,10 @@ static void reader(void *ctx) {
     DWORD ready = WaitForSingleObject(t->input, 10);
     if (ready == WAIT_TIMEOUT)
       continue;
-    if (ready != WAIT_OBJECT_0)
-      break;
+    if (ready != WAIT_OBJECT_0) { t->result = PANGU_TUI_IO; break; }
     INPUT_RECORD record;
     DWORD count;
-    if (!ReadConsoleInputW(t->input, &record, 1, &count) || !count)
-      break;
+    if (!ReadConsoleInputW(t->input, &record, 1, &count) || !count) { t->result = PANGU_TUI_IO; break; }
     if (record.EventType == WINDOW_BUFFER_SIZE_EVENT) {
       dimensions(t);
       if (t->on_resize)
@@ -193,6 +192,9 @@ pangu_tui_status pangu_tui_terminal_start(pangu_tui_terminal *t,
     return PANGU_TUI_UNSUPPORTED;
   t->input_cp = GetConsoleCP();
   t->output_cp = GetConsoleOutputCP();
+  if (!t->input_cp || !t->output_cp || !GetConsoleCursorInfo(t->output, &t->cursor))
+    return PANGU_TUI_UNSUPPORTED;
+  t->result = PANGU_TUI_OK;
   t->saved = 1;
   DWORD mode = (t->input_mode | ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS) &
                ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT |
@@ -203,15 +205,20 @@ pangu_tui_status pangu_tui_terminal_start(pangu_tui_terminal *t,
     pangu_tui_terminal_stop(t);
     return PANGU_TUI_UNSUPPORTED;
   }
-  SetConsoleCP(CP_UTF8);
-  SetConsoleOutputCP(CP_UTF8);
+  if (!SetConsoleCP(CP_UTF8) || !SetConsoleOutputCP(CP_UTF8)) {
+    pangu_tui_terminal_stop(t);
+    return PANGU_TUI_UNSUPPORTED;
+  }
   t->on_input = input;
   t->input_ctx = ictx;
   t->on_resize = resize;
   t->resize_ctx = rctx;
   dimensions(t);
   InterlockedExchange(&interrupted, 0);
-  SetConsoleCtrlHandler(control, TRUE);
+  if (!SetConsoleCtrlHandler(control, TRUE)) {
+    pangu_tui_terminal_stop(t);
+    return PANGU_TUI_IO;
+  }
   active_terminal = t;
   t->running = 1;
   if (uv_thread_create(&t->thread, reader, t)) {
@@ -246,6 +253,7 @@ void pangu_tui_terminal_stop(pangu_tui_terminal *t) {
   }
   if (t->saved) {
     pangu_tui_terminal_set_alt_screen(t, 0);
+    SetConsoleCursorInfo(t->output, &t->cursor);
     SetConsoleMode(t->input, t->input_mode);
     SetConsoleMode(t->output, t->output_mode);
     SetConsoleCP(t->input_cp);
@@ -262,10 +270,10 @@ void pangu_tui_terminal_stop(pangu_tui_terminal *t) {
 }
 size_t pangu_tui_terminal_exit_sequence(const pangu_tui_terminal *t, char *out,
                                         size_t n) {
-  (void)t;
-  (void)out;
-  (void)n;
-  return 0;
+  static const char reset[] = MOUSE_OFF ALT_OFF;
+  if (!t || !t->alt_active) return 0;
+  if (out && n >= sizeof reset - 1) memcpy(out,reset,sizeof reset - 1);
+  return sizeof reset - 1;
 }
 uint32_t pangu_tui_terminal_escape_timeout_ms(void) { return 10; }
 int pangu_tui_terminal_kitty_active(const pangu_tui_terminal *t) {
@@ -285,8 +293,7 @@ void pangu_tui_terminal_write(pangu_tui_terminal *t, const uint8_t *s,
   while (n) {
     DWORD written = 0;
     DWORD take = n > 32768 ? 32768 : (DWORD)n;
-    if (!WriteFile(t->output, s, take, &written, NULL) || !written)
-      break;
+    if (!WriteFile(t->output, s, take, &written, NULL) || !written) { t->result = PANGU_TUI_IO; break; }
     s += written;
     n -= written;
   }
@@ -308,4 +315,64 @@ void pangu_tui_terminal_set_title(pangu_tui_terminal *t, const char *title) {
 
 pangu_tui_status pangu_tui_terminal_result(const pangu_tui_terminal *t) {
   return t ? (pangu_tui_status)atomic_load(&t->result) : PANGU_TUI_INVALID;
+}
+
+#include "clipboard_win32.h"
+#include <limits.h>
+int pg_win_copy(const char *s, size_t length) {
+  if (!s || !length || length > INT_MAX || memchr(s,0,length)) return 0;
+  int n = MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,(int)length,NULL,0);
+  if (!n || (size_t)n >= SIZE_MAX / sizeof(WCHAR)) return 0;
+  HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE,((size_t)n+1)*sizeof(WCHAR));
+  if (!memory) return 0;
+  WCHAR *dst = GlobalLock(memory);
+  if (dst) {
+    int written = MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,(int)length,dst,n);
+    dst[n] = 0;
+    GlobalUnlock(memory);
+    /* EmptyClipboard requires a window owner for SetClipboardData. */
+    if (written == n) {
+      HWND owner = CreateWindowExW(0,L"STATIC",NULL,0,0,0,0,0,HWND_MESSAGE,NULL,NULL,NULL);
+      if (owner) {
+        int ok = 0;
+        if (OpenClipboard(owner)) {
+          ok = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT,memory) != NULL;
+          CloseClipboard();
+        }
+        DestroyWindow(owner);
+        if (ok) return 1;
+      }
+    }
+  }
+  GlobalFree(memory);
+  return 0;
+}
+
+char *pg_win_paste(size_t *length) {
+  *length = 0;
+  if (!OpenClipboard(NULL)) return NULL;
+  HGLOBAL memory = GetClipboardData(CF_UNICODETEXT);
+  const WCHAR *text = memory ? GlobalLock(memory) : NULL;
+  char *out = NULL;
+  if (text) {
+    size_t cap = GlobalSize(memory)/sizeof(WCHAR), n = 0;
+    while (n < cap && text[n]) n++;
+    if (n && n < cap && n <= INT_MAX) {
+      int k = WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,text,(int)n,NULL,0,NULL,NULL);
+      if (k && (out = malloc((size_t)k+1))) {
+        if (WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,text,(int)n,out,k,NULL,NULL) == k) {
+          size_t used = 0;
+          for (int i = 0; i < k; i++) {
+            if (out[i]=='\r' && i+1 < k && out[i+1]=='\n') continue;
+            out[used++] = out[i]=='\r' ? '\n' : out[i];
+          }
+          out[used] = 0;
+          *length = used;
+        } else { free(out); out = NULL; }
+      }
+    }
+    GlobalUnlock(memory);
+  }
+  CloseClipboard();
+  return out;
 }
