@@ -47,8 +47,8 @@ jobs:
             -DPanGuCore_DIR="$prefix/lib/cmake/PanGuCore" \
             -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
           cmake --build "$build/consumer" --parallel 3
-          xcrun lipo "$build/pangu_core_embed" -verify_arch arm64
-          xcrun lipo "$build/consumer/consumer" -verify_arch arm64
+          xcrun lipo "$build/pangu_core_embed.app/pangu_core_embed" -verify_arch arm64
+          xcrun lipo "$build/consumer/consumer.app/consumer" -verify_arch arm64
 
   ios-arm64-agent:
     runs-on: macos-15

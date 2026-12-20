@@ -108,7 +108,12 @@ int main(int argc,char **argv) {
     yyjson_doc *d=yyjson_read(details,strlen(details),0); CHECK(d);
     const char *path=yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(d),"fullOutputPath")); CHECK(path);
     FILE *f=fopen(path,"rb"); CHECK(f); char first[10]={0}; CHECK(fread(first,1,9,f)==9); CHECK(!memcmp(first,"row000000",9)); fclose(f); yyjson_doc_free(d);
-    CHECK(invoke(s,c,"bash","{\"command\":\"exec ./output-peer --output-peer\"}")==PANGU_OK); CHECK(!strcmp(captured,"ticktickticktickticktickticktick"));
+    CHECK(invoke(s,c,"bash","{\"command\":\"exec ./output-peer --output-peer\"}")==PANGU_OK);
+    if (strcmp(captured,"ticktickticktickticktickticktick")) {
+      fprintf(stderr, "output peer returned %zu bytes, error=%d, first 128 bytes: %.128s\n",
+              strlen(captured), error, captured);
+      return 1;
+    }
     CHECK(invoke(s,c,"bash","{\"command\":\"sleep 10 & wait\",\"timeout\":0.1}")==PANGU_TOOL_ERROR);
     CHECK(invoke(s,c,"grep","{\"pattern\":\"needle\",\"path\":\"@搜索\\u3000空格\",\"literal\":true}")==PANGU_OK); CHECK(strstr(captured,"a.txt:1: needle")); CHECK(!strstr(captured,"ignored"));
     CHECK(invoke(s,c,"grep","{\"pattern\":\"absent-pattern\"}")==PANGU_OK); CHECK(!strcmp(captured,"No matches found"));
