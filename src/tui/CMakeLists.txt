@@ -24,6 +24,10 @@ pkg_check_modules(TUI_UTF8PROC REQUIRED IMPORTED_TARGET libutf8proc)
 pkg_check_modules(TUI_UV REQUIRED IMPORTED_TARGET libuv)
 add_library(pangu_tui ${PANGU_TUI_SOURCES})
 target_link_libraries(pangu_tui PUBLIC PkgConfig::TUI_UTF8PROC PkgConfig::TUI_UV)
+if(APPLE)
+  # Darwin hides SIGWINCH under strict POSIX feature selection.
+  target_compile_definitions(pangu_tui PRIVATE _DARWIN_C_SOURCE)
+endif()
 add_library(PanGu::tui ALIAS pangu_tui)
 set_target_properties(pangu_tui PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO EXPORT_NAME tui)
 target_include_directories(pangu_tui PUBLIC

@@ -37,7 +37,13 @@ try:
     os.write(master, b'installed input\r')
     until(b'installed response')
     os.write(master, b'/quit\r')
-    process.wait(timeout=8)
+    # Continue draining the final screen and reset sequences. Darwin PTY
+    # buffers can fill before the application returns from its last write.
+    deadline = time.monotonic() + 8
+    while process.poll() is None:
+        assert time.monotonic() < deadline, "presentation did not exit"
+        if select.select([master], [], [], .05)[0]:
+            output.extend(os.read(master, 65536))
     assert process.returncode == 0, (process.returncode, bytes(output[-1200:]))
     assert termios.tcgetattr(slave) == saved, 'terminal modes not restored'
 finally:

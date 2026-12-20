@@ -3,6 +3,16 @@
 #include <uv.h>
 #include <yyjson.h>
 #include <stdio.h>
+#if !defined(_WIN32) && !defined(__ANDROID__) && !defined(__APPLE__)
+#include <unistd.h>
+#define PG_TEST_FORK 1
+#elif defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_OSX
+#include <unistd.h>
+#define PG_TEST_FORK 1
+#endif
+#endif
 #include <stdlib.h>
 #include <string.h>
 #define SL(s) ((pangu_slice){s,sizeof(s)-1})
@@ -60,6 +70,18 @@ static pangu_status injected(void *ctx,pangu_core *c,const pg_process_request *r
   return emit(out,SL("mobile allowed execution"));
 }
 int main(int argc,char **argv) {
+#ifdef PG_TEST_FORK
+  if (argc == 2 && !strcmp(argv[1], "--output-peer")) {
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (child) _exit(0);
+    for (int i = 0; i < 8; ++i) {
+      uv_sleep(25);
+      if (write(STDOUT_FILENO, "tick", 4) != 4) _exit(1);
+    }
+    _exit(0);
+  }
+#endif
   int injected_only = argc == 3 && !strcmp(argv[2],"--injected-only");
   CHECK(argc==2 || (argc==3 && (injected_only || !strncmp(argv[2],"PATH=",5))));
   pg_host *host; pg_scope *scope; pg_lease *lease;
@@ -86,7 +108,7 @@ int main(int argc,char **argv) {
     yyjson_doc *d=yyjson_read(details,strlen(details),0); CHECK(d);
     const char *path=yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(d),"fullOutputPath")); CHECK(path);
     FILE *f=fopen(path,"rb"); CHECK(f); char first[10]={0}; CHECK(fread(first,1,9,f)==9); CHECK(!memcmp(first,"row000000",9)); fclose(f); yyjson_doc_free(d);
-    CHECK(invoke(s,c,"bash","{\"command\":\"exec ./peer-python output-peer.py\"}")==PANGU_OK); CHECK(!strcmp(captured,"ticktickticktickticktickticktick"));
+    CHECK(invoke(s,c,"bash","{\"command\":\"exec ./output-peer --output-peer\"}")==PANGU_OK); CHECK(!strcmp(captured,"ticktickticktickticktickticktick"));
     CHECK(invoke(s,c,"bash","{\"command\":\"sleep 10 & wait\",\"timeout\":0.1}")==PANGU_TOOL_ERROR);
     CHECK(invoke(s,c,"grep","{\"pattern\":\"needle\",\"path\":\"@搜索\\u3000空格\",\"literal\":true}")==PANGU_OK); CHECK(strstr(captured,"a.txt:1: needle")); CHECK(!strstr(captured,"ignored"));
     CHECK(invoke(s,c,"grep","{\"pattern\":\"absent-pattern\"}")==PANGU_OK); CHECK(!strcmp(captured,"No matches found"));

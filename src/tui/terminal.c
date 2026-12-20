@@ -569,7 +569,17 @@ void pangu_tui_terminal_stop(pangu_tui_terminal *terminal) {
     if (!terminal->was_raw) {
       /* nothing extra */
     }
-    tcsetattr(STDIN_FILENO, TCSANOW, &restore);
+    int restored = tcsetattr(STDIN_FILENO, TCSANOW, &restore);
+#ifdef __APPLE__
+    /* XNU sets PENDIN on return to canonical mode. FIONREAD runs the
+     * pending line discipline pass without consuming the shell's input. */
+    if (!restored && (restore.c_lflag & ICANON) && !(restore.c_lflag & PENDIN)) {
+      int available;
+      (void)ioctl(STDIN_FILENO, FIONREAD, &available);
+    }
+#else
+    (void)restored;
+#endif
     terminal->modes_saved = 0;
   }
   terminal->exit_sequence_written = 1;

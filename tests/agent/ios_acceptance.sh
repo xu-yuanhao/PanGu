@@ -3,6 +3,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
+mkdir -p "$root/build"
 work="$(mktemp -d "$root/build/agent-ios.XXXXXXXX")"
 fetch() {
   local repo="$1" ref="$2" dest="$3" sha="$4"
