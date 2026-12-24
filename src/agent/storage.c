@@ -16,6 +16,9 @@
 #define PG_RECYCLE_LOG
 #include <sys/inotify.h>
 #include <sys/statvfs.h>
+#include <sys/ioctl.h>
+#include <linux/fs.h>
+#include <poll.h>
 #include <errno.h>
 #endif
 #endif
@@ -48,7 +51,7 @@ static int load_sqlite(void) {
   LOAD(bind_text64); LOAD(blob_bytes); LOAD(blob_close); LOAD(blob_open);
   LOAD(blob_read); LOAD(blob_write); LOAD(changes); LOAD(close); LOAD(close_v2);
   LOAD(column_blob); LOAD(column_bytes); LOAD(column_int64); LOAD(exec);
-  LOAD(finalize); LOAD(get_autocommit); LOAD(open_v2); LOAD(prepare_v2); LOAD(step);
+  LOAD(finalize); LOAD(get_autocommit); LOAD(open_v2); LOAD(prepare_v2); LOAD(reset); LOAD(step);
 #undef LOAD
 #undef RESOLVE
   pg_agent_sqlite_api=&api;
@@ -87,7 +90,7 @@ static int unlinkpath(const char *p) {
   uv_fs_req_cleanup(&r);
   return n;
 }
-static int writefrom(int fd, const char *p, size_t n, size_t offset) {
+static int writeparts(int fd, const char *p, size_t n, size_t offset) {
   while (offset < n) {
     size_t chunk = n - offset;
     if (chunk > INT_MAX)
@@ -100,10 +103,17 @@ static int writefrom(int fd, const char *p, size_t n, size_t offset) {
       return -1;
     offset += (size_t)z;
   }
+  return 0;
+}
+static int syncdata(int fd) {
   uv_fs_t r;
-  int z = uv_fs_fsync(NULL, &r, fd, NULL);
+  int z = uv_fs_fdatasync(NULL, &r, fd, NULL);
   uv_fs_req_cleanup(&r);
   return z;
+}
+static int writefrom(int fd, const char *p, size_t n, size_t offset) {
+  int rc = writeparts(fd, p, n, offset);
+  return rc ? rc : syncdata(fd);
 }
 #ifdef PG_RECYCLE_LOG
 typedef struct {
@@ -306,6 +316,63 @@ static int stage_room(const char *path,size_t len) {
          fs.f_bavail/2>len/fs.f_frsize;
 }
 
+static int watch_pending(int watch) {
+  if (watch < 0) return 1;
+  struct pollfd p = {.fd = watch, .events = POLLIN};
+  int rc;
+  do rc = poll(&p, 1, 0);
+  while (rc < 0 && errno == EINTR);
+  return rc != 0;
+}
+static size_t align_up(size_t v, size_t block) {
+  return v + ((block - v % block) % block);
+}
+/* Clone only stable full filesystem blocks from the currently published
+ * generation. The continuous inotify watch plus a read lease make the source
+ * quiescent for the copy; unsupported or unaligned ranges keep the existing
+ * byte-for-byte rewrite. Verification remains the authoritative in-memory
+ * journal, while publication still happens only after fdatasync and rename. */
+static int clone_published(json_store *store, int dst, pangu_slice bytes,
+                           size_t offset, size_t *head_end,
+                           size_t *tail_start) {
+  *head_end = *tail_start = offset;
+  if (watch_pending(store->current_watch) ||
+      !same_file(store->path, &store->published))
+    return -1;
+  int src = open(store->path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+  if (src < 0)
+    return -1;
+  int rc = -1;
+  struct stat st;
+  struct statvfs fs;
+  if (!fstat(src, &st) && st.st_dev == store->published.st_dev &&
+      st.st_ino == store->published.st_ino &&
+      (uint64_t)st.st_size == (uint64_t)store->published.st_size &&
+      !fstatvfs(dst, &fs) && fs.f_bsize && fs.f_bsize <= 65536 &&
+      !fcntl(src, F_SETSIG, SIGURG) &&
+      !fcntl(src, F_SETLEASE, F_RDLCK)) {
+    size_t block = fs.f_bsize;
+    size_t start = align_up(offset, block);
+    size_t end = (uint64_t)st.st_size < bytes.len
+                     ? (size_t)st.st_size
+                     : bytes.len;
+    end -= end % block;
+    if (start < end) {
+      struct file_clone_range range = {
+          .src_fd = src, .src_offset = start,
+          .src_length = end - start, .dest_offset = start};
+      if (!ioctl(dst, FICLONERANGE, &range) &&
+          !watch_pending(store->current_watch)) {
+        *head_end = start;
+        *tail_start = end;
+        rc = 0;
+      }
+    }
+  }
+  closefd(src);
+  return rc;
+}
+
 /* A reader can pin every other revision while a model is running. Don't
  * wait for it or write to its inode. Keep one blocked candidate for at
  * most two further commits, retrying all identity, lease and byte checks.
@@ -374,6 +441,7 @@ static pg_session_status journal_open(void *ctx, const pg_session_options *o,
   else json_close(store);
   return status;
 }
+
 static pg_session_status json_write(json_store *store, pangu_slice bytes) {
   const char *path = store->path;
   /* Build a replacement log in the same directory. rename is the adoption
@@ -418,7 +486,14 @@ static pg_session_status json_write(json_store *store, pangu_slice bytes) {
       return PG_SESSION_IO;
     }
   }
-  int rc=writefrom(fd,bytes.data,bytes.len,offset);
+  size_t head_end=offset, tail_start=offset;
+#ifdef PG_RECYCLE_LOG
+  if (offset)
+    clone_published(store,fd,bytes,offset,&head_end,&tail_start);
+#endif
+  int rc=writeparts(fd,bytes.data,head_end,offset);
+  if (!rc) rc=writeparts(fd,bytes.data,bytes.len,tail_start);
+  if (!rc) rc=syncdata(fd);
 #ifdef PG_RECYCLE_LOG
   if (fstat(fd,&next)) rc=-1;
   if (watch>=0) watch=consume_event(watch,IN_MODIFY);
@@ -497,25 +572,55 @@ static pg_session_status journal_append(void *handle, pangu_slice data) {
 }
 
 #ifdef PANGU_AGENT_SQLITE
-static void sql_close(void *handle) { sqlite3_close(handle); }
+typedef struct {
+  sqlite3 *db;
+  sqlite3_stmt *insert;
+} sql_store;
+static void sql_close(void *handle) {
+  sql_store *store=handle;
+  if (store->insert) sqlite3_finalize(store->insert);
+  /* Keep the hot journal append-oriented only while the writable owner is
+   * active. A clean close checkpoints and returns the database to rollback
+   * mode, preserving dependency-free read-only opens and single-file copies. */
+  /* A schema query makes externally committed schema frames visible before
+   * the mode change; otherwise SQLite can checkpoint this connection's stale
+   * schema image over a concurrent trigger/schema update. */
+  sqlite3_exec(store->db,"PRAGMA schema_version",NULL,NULL,NULL);
+  sqlite3_exec(store->db,"PRAGMA journal_mode=DELETE",NULL,NULL,NULL);
+  sqlite3_close(store->db);
+  free(store);
+}
 static pg_session_status sql_append(void *handle, pangu_slice bytes) {
-  sqlite3 *db=handle;
-  sqlite3_stmt *q=NULL;
-  int rc=sqlite3_prepare_v2(db,"INSERT INTO pangu_journal(record) VALUES(?)",-1,&q,NULL);
+  sql_store *store=handle;
+  sqlite3 *db=store->db;
+  if (!store->insert) {
+    int rc=sqlite3_prepare_v2(db,"INSERT INTO pangu_journal(record) VALUES(?)",-1,&store->insert,NULL);
+    if (rc!=SQLITE_OK) return PG_SESSION_IO;
+  }
+  sqlite3_stmt *q=store->insert;
+  int rc=sqlite3_reset(q);
   if (rc==SQLITE_OK)
     rc=sqlite3_bind_text64(q,1,bytes.data,bytes.len,SQLITE_STATIC,SQLITE_UTF8);
   if (rc==SQLITE_OK) rc=sqlite3_step(q);
-  int result=sqlite3_finalize(q);
-  return rc==SQLITE_DONE && result==SQLITE_OK && sqlite3_changes(db)==1
+  return rc==SQLITE_DONE && sqlite3_changes(db)==1
       ? PG_SESSION_OK : PG_SESSION_IO;
 }
-static pg_session_status sql_replay(sqlite3 *db, int create, pangu_slice initial,
+static pg_session_status sql_replay(sql_store *store, int create, pangu_slice initial,
                                     pg_storage_receive receive, void *target) {
+  sqlite3 *db=store->db;
   if (sqlite3_exec(db,"PRAGMA synchronous=FULL",NULL,NULL,NULL)!=SQLITE_OK)
+    return PG_SESSION_IO;
+  /* This table is an append-only large-record journal. WAL avoids rewriting
+   * each dirty B-tree page through a rollback journal on every transaction;
+   * FULL still synchronizes every commit before success. A small page reduces
+   * frame payload amplification for the fixed revision records. */
+  if (create &&
+      (sqlite3_exec(db,"PRAGMA page_size=1024",NULL,NULL,NULL)!=SQLITE_OK ||
+       sqlite3_exec(db,"PRAGMA journal_mode=WAL",NULL,NULL,NULL)!=SQLITE_OK))
     return PG_SESSION_IO;
   if (create && (sqlite3_exec(db,"CREATE TABLE pangu_journal(id INTEGER PRIMARY KEY,"
       "record TEXT NOT NULL)",NULL,NULL,NULL)!=SQLITE_OK ||
-      sql_append(db,initial)!=PG_SESSION_OK)) return PG_SESSION_IO;
+      sql_append(store,initial)!=PG_SESSION_OK)) return PG_SESSION_IO;
   sqlite3_stmt *q=NULL;
   if (sqlite3_prepare_v2(db,"SELECT id,record FROM pangu_journal ORDER BY id",
                          -1,&q,NULL)!=SQLITE_OK) return PG_SESSION_CORRUPT;
@@ -548,6 +653,8 @@ static pg_session_status sql_journal_open(void *ctx, const pg_session_options *o
   char *path = copy_path(o->path);
   if (!path) return PG_SESSION_NOMEM;
   sqlite3 *db = NULL;
+  sql_store *store=calloc(1,sizeof(*store));
+  if (!store) { free(path); return PG_SESSION_NOMEM; }
   pg_session_status status = o->create ? create_file(path, (pangu_slice){0}, diag)
                                         : PG_SESSION_OK;
   if (status == PG_SESSION_OK) {
@@ -559,13 +666,15 @@ static pg_session_status sql_journal_open(void *ctx, const pg_session_options *o
       if (diag) diag->native_code = rc;
       status = rc == SQLITE_CANTOPEN ? PG_SESSION_NOT_FOUND : PG_SESSION_IO;
     } else {
-      status = sql_replay(db, o->create, initial, receive, target);
+      store->db=db;
+      status = sql_replay(store, o->create, initial, receive, target);
     }
     if (status != PG_SESSION_OK) {
       if (db) sqlite3_close(db);
+      free(store);
       if (o->create) unlinkpath(path);
-    } else *out = db;
-  }
+    } else *out = store;
+  } else free(store);
   free(path);
   return status;
 }
