@@ -28,16 +28,17 @@ void pg_tree_clear(pg_tree *t) {
   if (!t->shared_array) free(t->nodes);
   *t = (pg_tree){0};
 }
-pg_session_status pg_tree_append(pg_tree *t, pg_entry_kind kind,
-                                 const pangu_message *m, uint64_t kept) {
+static pg_session_status append_node(pg_tree *t, pg_entry_kind kind,
+                                     const pangu_message *m, uint64_t kept,
+                                     int retain) {
   if (t->count >= SIZE_MAX / sizeof(*t->nodes))
     return PG_SESSION_NOMEM;
   pangu_core *c = NULL;
   if (m) {
-    pangu_status z = pangu_core_create(NULL, &c);
+    pangu_status z = pangu_core_create_shared(&c);
     if (z != PANGU_OK)
       return PG_SESSION_NOMEM;
-    z = pangu_core_append(c, m);
+    z = retain ? pangu_core_retain_shared(c, m) : pangu_core_append(c, m);
     if (z != PANGU_OK) {
       pangu_core_destroy(c);
       return z == PANGU_NOMEM ? PG_SESSION_NOMEM : PG_SESSION_INVALID;
@@ -60,6 +61,15 @@ pg_session_status pg_tree_append(pg_tree *t, pg_entry_kind kind,
   t->nodes[t->count++] = (pg_tree_node){.parent=t->leaf, .first_kept=kept, .kind=kind, .value=c};
   t->leaf = t->count;
   return PG_SESSION_OK;
+}
+pg_session_status pg_tree_append(pg_tree *t, pg_entry_kind kind,
+                                 const pangu_message *m, uint64_t kept) {
+  return append_node(t, kind, m, kept, 0);
+}
+pg_session_status pg_tree_append_retain(pg_tree *t, pg_entry_kind kind,
+                                        const pangu_message *m,
+                                        uint64_t kept) {
+  return append_node(t, kind, m, kept, 1);
 }
 static pg_session_status copy_node_meta(const pg_tree_node *src,
                                         pg_tree_node *dst) {
@@ -163,7 +173,7 @@ yyjson_mut_val *pg_tree_encode(yyjson_mut_doc *d, const pg_tree *t) {
 static pg_session_status add(pangu_core *c, uint64_t *ids, uint64_t id,
                              const pangu_message *m) {
   size_t n = pangu_core_message_count(c);
-  pangu_status z = pangu_core_append(c, m);
+  pangu_status z = pangu_core_retain_shared(c, m);
   if (z == PANGU_OK)
     ids[n] = id;
   return z == PANGU_OK      ? PG_SESSION_OK
@@ -196,7 +206,7 @@ pg_session_status pg_tree_project(const pg_tree *t, pangu_core **out,
     leaf = t->nodes[leaf - 1].parent;
   }
   pangu_core *c = NULL;
-  pg_session_status z = pangu_core_create(NULL, &c) == PANGU_OK
+  pg_session_status z = pangu_core_create_shared(&c) == PANGU_OK
                             ? PG_SESSION_OK
                             : PG_SESSION_NOMEM;
   while (z == PG_SESSION_OK && count) {
@@ -228,7 +238,7 @@ pg_session_status pg_tree_project(const pg_tree *t, pangu_core **out,
         break;
       }
       pangu_core *next = NULL;
-      if (pangu_core_create(NULL, &next) != PANGU_OK) {
+      if (pangu_core_create_shared(&next) != PANGU_OK) {
         z = PG_SESSION_NOMEM;
         break;
       }
@@ -269,7 +279,7 @@ pg_session_status pg_tree_project(const pg_tree *t, pangu_core **out,
       z = PG_SESSION_CORRUPT;
       break;
     }
-    if (pangu_core_create(NULL, &prefix) != PANGU_OK) {
+    if (pangu_core_create_shared(&prefix) != PANGU_OK) {
       z = PG_SESSION_NOMEM;
       break;
     }
@@ -367,7 +377,7 @@ pg_session_status pg_tree_decode(yyjson_val *v, pg_tree *t) {
     }
     pangu_core *c = NULL;
     if (m) {
-      if (pangu_core_create(NULL, &c) != PANGU_OK) {
+      if (pangu_core_create_shared(&c) != PANGU_OK) {
         z = PG_SESSION_NOMEM;
         break;
       }
@@ -378,8 +388,8 @@ pg_session_status pg_tree_decode(yyjson_val *v, pg_tree *t) {
       }
     }
     t->leaf = yyjson_get_uint(parent);
-    z = pg_tree_append(t, k, pangu_core_message_at(c, 0),
-                       yyjson_get_uint(kept));
+    z = pg_tree_append_retain(t, k, pangu_core_message_at(c, 0),
+                              yyjson_get_uint(kept));
     pangu_core_destroy(c);
     yyjson_val *lbl = yyjson_obj_get(node, "label");
     if (z == PG_SESSION_OK && lbl) {
@@ -852,21 +862,45 @@ pg_session_status pg_session_set_route_state(pangu_session *s, pangu_slice provi
 }
 void pg_session_bind_catalog(pangu_session *s, pg_branch_catalog catalog) {
   s->catalog = catalog;
+  s->model_cache_valid = 0;
 }
 static int virtual_api(const pg_branch_catalog *catalog, pangu_slice api) {
   return api.len && api.len == catalog->virtual_api.len &&
          !memcmp(api.data, catalog->virtual_api.data, api.len);
 }
+static pg_session_model resolve_model_scan(const pangu_session *s,
+                                           pg_session_model selected,
+                                           pg_session_model response) {
+  if (!selected.model_id.len)
+    return (pg_session_model){0};
+  /* CLI and /model can store only provider + ID. A known physical selection
+   * must not be replaced by a one-request override. Catalog availability is
+   * deliberately resolved on every read; only the immutable branch scan is
+   * memoized. */
+  if (response.model_id.len && selected.provider.len &&
+      (!selected.api.len || virtual_api(&s->catalog, selected.api)))
+    return s->catalog.resolve(s->catalog.ctx, selected, response);
+  return selected;
+}
 pg_session_model pg_session_model_state(const pangu_session *s) {
-  pg_session_model out = {0};
   if (!s || s->closed)
-    return out;
+    return (pg_session_model){0};
+  if (s->model_cache_valid && s->model_cache_leaf == s->tree.leaf)
+    return resolve_model_scan(s, s->model_cache_selected, s->model_cache_response);
   /* Pi getBranchSelection / findLatestResponse. Walk only the active ancestry:
-   * the reply must follow the last selection, even across compaction. */
-  pg_session_model response = {0};
+   * the reply must follow the last selection, even across compaction. Nodes
+   * are immutable after commit, so the raw scan for a leaf is stable. */
+  pg_session_model selected = {0}, response = {0};
   uint64_t cur = s->tree.leaf;
   size_t steps = 0;
   while (cur && cur <= s->tree.count && steps++ < s->tree.count) {
+    if (s->model_cache_valid && cur == s->model_cache_leaf) {
+      if (!selected.model_id.len)
+        selected = s->model_cache_selected;
+      if (!response.model_id.len)
+        response = s->model_cache_response;
+      break;
+    }
     const pg_tree_node *n = &s->tree.nodes[cur - 1];
     if (s->catalog.resolve && !response.model_id.len && n->kind == PG_ENTRY_MESSAGE) {
       const pangu_message *m = pangu_core_message_at(n->value, 0);
@@ -876,19 +910,18 @@ pg_session_model pg_session_model_state(const pangu_session *s) {
         response = (pg_session_model){m->provider, m->model, m->api};
     }
     if (n->kind == PG_ENTRY_MODEL) {
-      out.provider = (pangu_slice){n->model_provider, n->model_provider_len};
-      out.model_id = (pangu_slice){n->model_id, n->model_id_len};
-      out.api = (pangu_slice){n->model_payload, n->model_payload_len};
-      /* CLI and /model can store only provider + ID. A known physical
-       * selection must not be replaced by a one-request override. */
-      if (response.model_id.len && out.provider.len &&
-          (!out.api.len || virtual_api(&s->catalog, out.api)))
-        return s->catalog.resolve(s->catalog.ctx, out, response);
-      return out;
+      selected.provider = (pangu_slice){n->model_provider, n->model_provider_len};
+      selected.model_id = (pangu_slice){n->model_id, n->model_id_len};
+      selected.api = (pangu_slice){n->model_payload, n->model_payload_len};
+      break;
     }
     cur = n->parent;
   }
-  return out;
+  ((pangu_session *)s)->model_cache_leaf = s->tree.leaf;
+  ((pangu_session *)s)->model_cache_selected = selected;
+  ((pangu_session *)s)->model_cache_response = response;
+  ((pangu_session *)s)->model_cache_valid = 1;
+  return resolve_model_scan(s, selected, response);
 }
 pg_session_status pg_session_set_thinking_level(pangu_session *s,
                                                 pangu_thinking_level level) {
@@ -906,25 +939,45 @@ pg_session_status pg_session_set_thinking_level(pangu_session *s,
     pg_session_rollback_internal(s);
   return z;
 }
-static const pg_tree_node *find_thinking_node(const pangu_session *s) {
+static void scan_thinking(const pangu_session *s) {
+  pangu_session *mutable_session = (pangu_session *)s;
   if (!s || s->closed)
-    return NULL;
+    return;
+  if (s->thinking_cache_valid && s->thinking_cache_leaf == s->tree.leaf)
+    return;
   uint64_t cur = s->tree.leaf;
+  uint64_t cached_leaf = s->thinking_cache_leaf;
+  int cached_present = s->thinking_cache_present;
+  pangu_thinking_level cached_value = s->thinking_cache_value;
   size_t steps = 0;
+  mutable_session->thinking_cache_present = 0;
+  mutable_session->thinking_cache_value = PANGU_THINKING_OFF;
   while (cur && cur <= s->tree.count && steps++ < s->tree.count) {
+    if (s->thinking_cache_valid && cur == cached_leaf) {
+      if (!mutable_session->thinking_cache_present) {
+        mutable_session->thinking_cache_present = cached_present;
+        mutable_session->thinking_cache_value = cached_value;
+      }
+      break;
+    }
     const pg_tree_node *n = &s->tree.nodes[cur - 1];
-    if (n->kind == PG_ENTRY_THINKING)
-      return n;
+    if (n->kind == PG_ENTRY_THINKING) {
+      mutable_session->thinking_cache_present = 1;
+      mutable_session->thinking_cache_value = n->thinking_level;
+      break;
+    }
     cur = n->parent;
   }
-  return NULL;
+  mutable_session->thinking_cache_leaf = s->tree.leaf;
+  mutable_session->thinking_cache_valid = 1;
 }
 int pg_session_has_thinking_level(const pangu_session *s) {
-  return find_thinking_node(s) != NULL;
+  scan_thinking(s);
+  return s && !s->closed && s->thinking_cache_present;
 }
 pangu_thinking_level pg_session_thinking_level(const pangu_session *s) {
-  const pg_tree_node *n = find_thinking_node(s);
-  return n ? n->thinking_level : PANGU_THINKING_OFF;
+  scan_thinking(s);
+  return s && !s->closed ? s->thinking_cache_value : PANGU_THINKING_OFF;
 }
 pg_session_status pg_session_retry(pangu_session *s,
                                    const pangu_loop_config *cfg) {

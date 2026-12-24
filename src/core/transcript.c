@@ -196,29 +196,76 @@ static pangu_status declaration_equal(pangu_allocator *a,const pangu_tool_declar
                !equal(left->sampling.openai_regex,right->sampling.openai_regex)) return PANGU_OK;
     return schema_equal(a,left->schema_json,right->schema_json,same);
 }
+static void reset_tool_cache(pangu_core *c) {
+    if (c->tool_baseline) pangu_core_destroy(c->tool_baseline);
+    c->tool_baseline=NULL;
+    c->tool_scan_count=0;
+}
+/* Maintain the folded system baseline incrementally. User/assistant traffic
+ * does not affect tool declarations, so each committed message is classified
+ * once; only newly arrived SYSTEM entries participate in replay. */
+static pangu_status scan_tool_cache(pangu_core *c) {
+    if (c->tool_scan_count>c->count) reset_tool_cache(c);
+    size_t systems=0;
+    for (size_t i=c->tool_scan_count;i<c->count;++i)
+        if (c->messages[i]->role==PANGU_SYSTEM) ++systems;
+    if (!systems) {
+        c->tool_scan_count=c->count;
+        return PANGU_OK;
+    }
+    size_t has_base=c->tool_baseline && pangu_core_message_count(c->tool_baseline);
+    if (systems+has_base>SIZE_MAX/sizeof(pangu_message *)) return PANGU_NOMEM;
+    pangu_allocator a=c->memory;
+    pangu_message **messages=a.alloc(a.ctx,(systems+has_base)*sizeof(*messages));
+    if (!messages) return PANGU_NOMEM;
+    size_t at=0;
+    if (has_base) messages[at++]=(pangu_message *)pangu_core_message_at(c->tool_baseline,0);
+    for (size_t i=c->tool_scan_count;i<c->count;++i)
+        if (c->messages[i]->role==PANGU_SYSTEM) messages[at++]=c->messages[i];
+    pangu_core virtual_context={.memory=a,.messages=messages,.count=at};
+    pangu_core_config cfg={.allocator=a};
+    pangu_core *next=NULL;
+    pangu_status status=pangu_core_create(&cfg,&next);
+    if (status==PANGU_OK) status=replay(&virtual_context,next);
+    a.free(a.ctx,messages);
+    if (status!=PANGU_OK) {
+        if (next) pangu_core_destroy(next);
+        return status;
+    }
+    if (c->tool_baseline) pangu_core_destroy(c->tool_baseline);
+    c->tool_baseline=next;
+    c->tool_scan_count=c->count;
+    return PANGU_OK;
+}
 pangu_status pangu_core_declare_tools(pangu_core *c,pangu_core *pending,const pangu_tool *tools,size_t count) {
     if (c->count>SIZE_MAX-pending->count || c->count+pending->count>SIZE_MAX/sizeof(pangu_message *)) return PANGU_NOMEM;
+    pangu_status status=scan_tool_cache(c);
+    if (status!=PANGU_OK) return status;
     pangu_allocator a=c->memory;
-    size_t total=c->count+pending->count;
-    pangu_message **messages=total?a.alloc(a.ctx,total*sizeof(*messages)):NULL;
-    if (total && !messages) return PANGU_NOMEM;
-    if (c->count) memcpy(messages,c->messages,c->count*sizeof(*messages));
-    if (pending->count) memcpy(messages+c->count,pending->messages,pending->count*sizeof(*messages));
     size_t system_index=SIZE_MAX;
     for (size_t i=0;i<pending->count;++i) if (pending->messages[i]->role==PANGU_SYSTEM) system_index=i;
-    pangu_message stripped={0};
-    if (system_index!=SIZE_MAX) {
-        stripped=*pending->messages[system_index];
+    pangu_message **messages=NULL;
+    pangu_core baseline={.memory=a};
+    const pangu_message *head=NULL;
+    pangu_tool_declaration *added=NULL;
+    pangu_slice *removed=NULL;
+    if (system_index==SIZE_MAX) {
+        head=c->tool_baseline && c->tool_baseline->count ? c->tool_baseline->messages[0] : NULL;
+    } else {
+        size_t total=c->count+pending->count;
+        messages=total?a.alloc(a.ctx,total*sizeof(*messages)):NULL;
+        if (total && !messages) return PANGU_NOMEM;
+        if (c->count) memcpy(messages,c->messages,c->count*sizeof(*messages));
+        if (pending->count) memcpy(messages+c->count,pending->messages,pending->count*sizeof(*messages));
+        pangu_message stripped=*pending->messages[system_index];
         stripped.tools_added_count=stripped.tools_removed_count=0;
         stripped.presence&=~(PANGU_MESSAGE_HAS_TOOLS_ADDED|PANGU_MESSAGE_HAS_TOOLS_REMOVED);
         messages[c->count+system_index]=&stripped;
+        pangu_core virtual_context={.memory=a,.messages=messages,.count=total};
+        status=replay(&virtual_context,&baseline);
+        if (status!=PANGU_OK) goto done;
+        head=baseline.count?baseline.messages[0]:NULL;
     }
-    pangu_core virtual_context={.memory=a,.messages=messages,.count=total};
-    pangu_core baseline={.memory=a};
-    pangu_status status=replay(&virtual_context,&baseline);
-    pangu_tool_declaration *added=NULL; pangu_slice *removed=NULL;
-    if (status!=PANGU_OK) goto done;
-    const pangu_message *head=baseline.count?baseline.messages[0]:NULL;
     size_t old_count=head?head->tools_added_count:0;
     if (count>SIZE_MAX/sizeof(*added) || old_count>SIZE_MAX/sizeof(*removed)) { status=PANGU_NOMEM; goto done; }
     added=count?a.alloc(a.ctx,count*sizeof(*added)):NULL;

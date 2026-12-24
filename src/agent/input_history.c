@@ -79,8 +79,25 @@ pg_session_status pg_input_attach(pangu_session *s,
   }
   if (!raw || !raw->content_count)
     return PG_SESSION_OK;
-  return pg_input_copy(raw,
-                       &s->draft_tree.nodes[s->draft_tree.count - 1].input);
+  pg_tree_node *node = &s->draft_tree.nodes[s->draft_tree.count - 1];
+  const pangu_message *stored = pangu_core_message_at(node->value, 0);
+  pangu_slice text = raw->content[0].data;
+  if (stored && raw->content_count == 1 &&
+      raw->content[0].kind == PANGU_TEXT && stored->content_count == 1 &&
+      stored->content[0].kind == PANGU_TEXT &&
+      text.len && stored->content[0].data.len == text.len &&
+      stored->content[0].data.data && text.data &&
+      !memcmp(stored->content[0].data.data, text.data, text.len)) {
+    pg_session_status z = mapped(pangu_core_create_shared(&node->input));
+    if (z == PG_SESSION_OK)
+      z = mapped(pangu_core_retain_shared(node->input, stored));
+    if (z != PG_SESSION_OK) {
+      pangu_core_destroy(node->input);
+      node->input = NULL;
+    }
+    return z;
+  }
+  return pg_input_copy(raw, &node->input);
 }
 pg_session_status pg_raw_queues_restore(yyjson_val *v,
                                         const pangu_core *accepted,

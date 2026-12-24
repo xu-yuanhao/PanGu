@@ -88,6 +88,9 @@ pangu_status pangu_core_replace_messages(pangu_core *c,const pangu_message *mess
     if(c->retained_error)c->memory.free(c->memory.ctx,c->retained_error);
     c->retained_error=error; c->error=(pangu_slice){error,c->error.len};
     c->messages=staged.messages; c->count=staged.count; c->capacity=staged.capacity;
+    c->tool_scan_count=0;
+    if (c->tool_baseline) pangu_core_destroy(c->tool_baseline);
+    c->tool_baseline=NULL;
     return PANGU_OK;
 fail:
     pangu_core_clear(&staged);

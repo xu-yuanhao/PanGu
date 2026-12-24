@@ -423,22 +423,31 @@ pg_session_status pg_session_begin(pangu_session *s) {
   pg_session_status z = check(s);
   return z == PG_SESSION_OK ? pg_session_begin_internal(s) : z;
 }
-pg_session_status pg_session_append_draft(pangu_session *s,
-                                          const pangu_message *m) {
+pg_session_status pg_session_append_draft_shared(pangu_session *s,
+                                                 const pangu_message *m,
+                                                 int shared) {
   uint64_t previous = s->draft_tree.leaf;
-  pg_session_status z = pg_tree_append(&s->draft_tree, PG_ENTRY_MESSAGE, m, 0);
+  pg_session_status z =
+      shared ? pg_tree_append_retain(&s->draft_tree, PG_ENTRY_MESSAGE, m, 0)
+             : pg_tree_append(&s->draft_tree, PG_ENTRY_MESSAGE, m, 0);
   if (z != PG_SESSION_OK)
     return z;
   z = pg_input_attach(s, m);
+  pg_tree_node *node = &s->draft_tree.nodes[s->draft_tree.count - 1];
   if (z == PG_SESSION_OK)
-    z = map(pangu_core_append(s->draft, m));
+    z = map(pangu_core_retain_shared(
+        s->draft, pangu_core_message_at(node->value, 0)));
   if (z != PG_SESSION_OK) {
-    pg_tree_node *node = &s->draft_tree.nodes[--s->draft_tree.count];
+    node = &s->draft_tree.nodes[--s->draft_tree.count];
     pangu_core_destroy(node->input);
     pangu_core_destroy(node->value);
     s->draft_tree.leaf = previous;
   }
   return z;
+}
+pg_session_status pg_session_append_draft(pangu_session *s,
+                                          const pangu_message *m) {
+  return pg_session_append_draft_shared(s, m, 0);
 }
 pg_session_status pg_session_append(pangu_session *s, const pangu_message *m) {
   pg_session_status z = check(s);
@@ -892,11 +901,14 @@ static void core_event(void *ctx, pangu_core *core, const pangu_event *e) {
     }
   }
   if (e->kind == PANGU_MESSAGE_END && e->message) {
+    size_t running_count = pangu_core_message_count(core);
+    int shared = running_count &&
+                 pangu_core_message_at(core, running_count - 1) == e->message;
     pg_session_status z = pg_session_begin_internal(s);
     if (z == PG_SESSION_OK)
       z = pg_queues_place(s, e->message);
     if (z == PG_SESSION_OK)
-      z = pg_session_append_draft(s, e->message);
+      z = pg_session_append_draft_shared(s, e->message, shared);
     if (z == PG_SESSION_OK)
       z = pg_session_commit_internal(s);
     if (z != PG_SESSION_OK) {

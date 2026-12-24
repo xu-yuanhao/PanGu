@@ -42,8 +42,12 @@ struct pangu_core {
     pangu_slice failure_detail; /* owned, current run only */
     void *active_tool_tasks;
     size_t active_tool_count;
+    size_t tool_scan_count;
+    pangu_core *tool_baseline;
 };
 pangu_status pangu_core_append_internal(pangu_core *, const pangu_message *);
+pangu_status pangu_core_create_shared(pangu_core **);
+pangu_status pangu_core_retain_shared(pangu_core *, const pangu_message *);
 /* Private receiver scratch only. cached is the initialized first content
  * payload in the pool's still-owned spare allocation, or an empty slice. */
 pangu_status pangu_core_append_snapshot(pangu_core *, const pangu_message *, pangu_slice cached);

@@ -7,6 +7,9 @@
 #include "model_internal.h"
 
 #include <yyjson.h>
+/* In-tree Core ownership sharing; not part of the installed public ABI. */
+pangu_status pangu_core_create_shared(pangu_core **);
+pangu_status pangu_core_retain_shared(pangu_core *, const pangu_message *);
 typedef struct {
   uint64_t id;
   pg_session_listener fn;
@@ -67,6 +70,10 @@ struct pangu_session {
   const pg_model_router *router;
   void *router_ctx;
   pg_branch_catalog catalog;
+  uint64_t model_cache_leaf, thinking_cache_leaf;
+  pg_session_model model_cache_selected, model_cache_response;
+  pangu_thinking_level thinking_cache_value;
+  int model_cache_valid, thinking_cache_valid, thinking_cache_present;
   const pg_context_classifier *classifier;
   void *classifier_ctx;
   uint64_t seq, next_listener;
@@ -126,11 +133,15 @@ void pg_tree_clear(pg_tree *);
 pg_session_status pg_tree_clone(const pg_tree *, pg_tree *);
 pg_session_status pg_tree_append(pg_tree *, pg_entry_kind,
                                  const pangu_message *, uint64_t);
+pg_session_status pg_tree_append_retain(pg_tree *, pg_entry_kind,
+                                        const pangu_message *, uint64_t);
 yyjson_mut_val *pg_tree_encode(yyjson_mut_doc *, const pg_tree *);
 pg_session_status pg_tree_decode(yyjson_val *, pg_tree *);
 pg_session_status pg_tree_project(const pg_tree *, pangu_core **, uint64_t **);
 pg_session_status pg_session_append_draft(pangu_session *,
                                           const pangu_message *);
+pg_session_status pg_session_append_draft_shared(pangu_session *,
+                                                 const pangu_message *, int);
 pangu_session *pg_driver_session(pangu_core *);
 pg_session_status pg_queues_consume(pangu_session *, pangu_queue_kind, size_t);
 pangu_status pg_driver_publish(pangu_session *, const pangu_core *, size_t,
