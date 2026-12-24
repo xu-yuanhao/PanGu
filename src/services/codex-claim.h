@@ -33,7 +33,7 @@ static inline yyjson_doc *pg_codex_claim(pangu_slice token,pangu_slice *account)
     }
     ++p;
   }
-  if (bits==6 || last-p>2 || (p!=last && ((len%4) || last-p!=bits/2 || last[-1]!='='))) {
+  if (bits==6 || last-p>2 || (p!=last && ((len%4) || (size_t)(last-p)!=bits/2 || last[-1]!='='))) {
     free(bytes);
     return NULL;
   }

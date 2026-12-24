@@ -39,6 +39,8 @@ typedef struct {
   const pg_lease *(*dependency)(const pg_scope *, size_t);
   pg_status (*event_on)(pg_scope *, pg_name, pg_event_fn, void *);
   pg_status (*event_emit)(pg_scope *, pg_name, const void *, size_t);
+  /* Optional ABI 5 tail. Check size before accessing on an older host. */
+  pg_status (*on_close)(pg_scope *, pg_cleanup_fn, void *);
 } pg_plugin_host_api;
 /* Export a const data symbol named pangu_plugin_descriptor_v1. Its factory
  * returns a process/library-lifetime pg_plugin, with no registration or other
@@ -76,6 +78,7 @@ typedef struct {
  * Same administration/callback threading rules as host.h. Do not dispose while
  * holding your own lease. No function/table pointer survives its lease/scope.
  * Missing dependencies and apply failure close the library and roll back scope.
+ * Static-only builds return PG_NOT_FOUND with a PG_DYNAMIC_OPEN diagnostic.
  * Loader cannot hot-replace an on-disk loaded binary; unload before replacing.
  */
 pg_status pg_dynamic_plugin_load(pg_scope *parent, pg_name cwd, pg_name path,

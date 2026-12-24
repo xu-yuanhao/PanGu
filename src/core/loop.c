@@ -154,6 +154,7 @@ static pangu_status receive_event(void *ctx,const pangu_message *m,const pangu_a
     r->assistant_event=NULL;
     return status;
 }
+#ifndef PANGU_CORE_TEXT_ONLY
 static pangu_status replacement(void *ctx, const pangu_message *m, int final) {
     receiver *r=ctx;
     if (r->failure!=PANGU_OK) return r->failure;
@@ -163,6 +164,7 @@ static pangu_status replacement(void *ctx, const pangu_message *m, int final) {
 static int equals(pangu_slice a, pangu_slice b) {
     return a.len == b.len && (!a.len || (a.data && b.data && !memcmp(a.data,b.data,a.len)));
 }
+#endif
 static void destroy_scratch(receiver *r) {
     pangu_core_destroy(r->scratch); r->scratch=NULL;
     if (r->snapshot_memory) {
@@ -189,6 +191,29 @@ static pangu_status scratch(receiver *r) {
 static const pangu_message *last(receiver *r) {
     return pangu_core_message_at(r->scratch, pangu_core_message_count(r->scratch)-1);
 }
+static pangu_status commit(receiver *r,const pangu_message *message) {
+    pangu_status s=pangu_core_append_internal(r->generated,message);
+    if (s!=PANGU_OK) return s;
+    s=pangu_core_append_internal(r->core,message);
+    if (s!=PANGU_OK) {
+        pangu_core *g=r->generated;
+        g->memory.free(g->memory.ctx,g->messages[--g->count]);
+    }
+    return s;
+}
+#ifdef PANGU_CORE_TEXT_ONLY
+size_t pangu_core_pending_tool_count(const pangu_core *c) { (void)c; return 0; }
+const pangu_content *pangu_core_pending_tool_at(const pangu_core *c, size_t index) {
+    (void)c; (void)index; return NULL;
+}
+pangu_status pangu_core_call_tool(pangu_core *c, const pangu_message *assistant,
+    const pangu_content *call, const pangu_loop_config *config, pangu_tool_sink updates,
+    void *update_ctx, pangu_tool_outcome *out) {
+    (void)c; (void)assistant; (void)call; (void)config; (void)updates; (void)update_ctx;
+    if (out) *out=(pangu_tool_outcome){0};
+    return PANGU_INVALID;
+}
+#else
 typedef struct {
     receiver r;
     const pangu_tool *tool;
@@ -486,16 +511,6 @@ static pangu_status await_tasks(tool_task *tasks, size_t count) {
         if (s!=PANGU_OK) return s;
     }
 }
-static pangu_status commit(receiver *r,const pangu_message *message) {
-    pangu_status s=pangu_core_append_internal(r->generated,message);
-    if (s!=PANGU_OK) return s;
-    s=pangu_core_append_internal(r->core,message);
-    if (s!=PANGU_OK) {
-        pangu_core *g=r->generated;
-        g->memory.free(g->memory.ctx,g->messages[--g->count]);
-    }
-    return s;
-}
 static pangu_message result_message(receiver *r) {
     pangu_message m=*last(r);
     if (!r->result_timestamp) r->result_timestamp=pangu_core_wallclock_ms();
@@ -602,6 +617,7 @@ pangu_status pangu_core_call_tool(pangu_core *c,const pangu_message *assistant,
     if (own_run) c->running=0;
     return status;
 }
+#endif
 static pangu_status drain(pangu_core *c,pangu_queue_kind kind,pangu_core *pending) {
     pangu_core *q=c->queues[kind];
     if (!q || !q->count) return PANGU_OK;
@@ -653,7 +669,10 @@ static pangu_status request_model(receiver *r,const char **preparation_error) {
     const pangu_loop_config *cfg=r->config;
     pangu_core transformed={.memory=r->core->memory},converted={.memory=r->core->memory};
     resolved_key key={.owner=r->core};
-    const pangu_core *input=r->core;
+    /* Own only the filtered index. The source owns immutable message blocks
+     * through provider return, even if a sink grows the owner's pointer list. */
+    pangu_core view={.memory=r->core->memory};
+    const pangu_core *input=r->core, *request=&converted;
     int modern=cfg->request || cfg->request_events;
     pangu_status status=PANGU_OK;
     if (modern) {
@@ -666,9 +685,28 @@ static pangu_status request_model(receiver *r,const char **preparation_error) {
             status=cfg->convert_to_model(cfg->ctx,r->core,input,&converted);
             if (status!=PANGU_OK) *preparation_error="Message conversion failed";
         }
-        else for (size_t i=0;i<input->count;++i) if (input->messages[i]->role!=PANGU_CUSTOM) {
-            status=pangu_core_append(&converted,input->messages[i]);
-            if (status!=PANGU_OK) break;
+        else if (input->count) {
+            size_t prefix=input->history && !input->history->has_custom
+                          ? input->history->count : 0;
+            if (input->share_index && (!input->history || !input->history->has_custom))
+                while (prefix<input->count && input->messages[prefix]->role!=PANGU_CUSTOM)
+                    ++prefix;
+            if (prefix==input->count && input->share_index && input->share_index(input,0)) {
+                /* Pin the index across sink-driven growth. The owner retains
+                 * message lifetimes through provider return. */
+                view.messages=input->messages;
+                view.count=prefix;
+            } else {
+                size_t bytes=input->count*sizeof(*view.messages);
+                view.messages=view.memory.alloc(view.memory.ctx,bytes);
+                if (!view.messages) { status=PANGU_NOMEM; goto done; }
+                if (prefix) memcpy(view.messages,input->messages,prefix*sizeof(*view.messages));
+                view.count=prefix;
+                for (size_t i=prefix;i<input->count;++i)
+                    if (input->messages[i]->role!=PANGU_CUSTOM)
+                        view.messages[view.count++]=input->messages[i];
+            }
+            request=&view;
         }
     }
     if (status!=PANGU_OK) goto done;
@@ -681,12 +719,13 @@ static pangu_status request_model(receiver *r,const char **preparation_error) {
     if (!modern) status=cfg->model(cfg->ctx,r->core,receive,r);
     else {
         void *ctx=cfg->has_request_ctx?cfg->request_ctx:cfg->ctx;
-        status=cfg->request_events?cfg->request_events(ctx,r->core,&converted,receive_event,r):
-            cfg->request(ctx,r->core,&converted,receive,r);
+        status=cfg->request_events?cfg->request_events(ctx,r->core,request,receive_event,r):
+            cfg->request(ctx,r->core,request,receive,r);
     }
 done:
     r->core->active_api_key=(pangu_slice){0};
     release_api_key(&key);
+    if (view.messages) view.memory.free(view.memory.ctx,view.messages);
     pangu_core_clear(&transformed); pangu_core_clear(&converted);
     if (transformed.messages) r->core->memory.free(r->core->memory.ctx,transformed.messages);
     if (converted.messages) r->core->memory.free(r->core->memory.ctx,converted.messages);
@@ -721,6 +760,9 @@ static pangu_status receive_update(void *ctx,const pangu_request_update *update)
         if (status!=PANGU_OK) return u->failure=status;
     }
     if (update->fields&PANGU_UPDATE_TOOLS) {
+#ifdef PANGU_CORE_TEXT_ONLY
+        if (update->tool_count) return u->failure=PANGU_INVALID;
+#endif
         if (update->tool_count>SIZE_MAX/sizeof(*u->tools)) return u->failure=PANGU_NOMEM;
         if (update->tool_count) {
             u->tools=u->copy.memory.alloc(u->copy.memory.ctx,update->tool_count*sizeof(*u->tools));
@@ -758,6 +800,7 @@ static pangu_status prepare_update(pangu_core *c,pangu_loop_config *config,pangu
         if (u.update.fields&PANGU_UPDATE_CONTEXT) {
             pangu_message **old=c->messages; size_t old_count=c->count,old_capacity=c->capacity;
             c->messages=u.copy.messages; c->count=u.copy.count; c->capacity=u.copy.capacity;
+            u.copy.history=c->history; c->history=NULL;
             u.copy.messages=old; u.copy.count=old_count; u.copy.capacity=old_capacity;
             c->streaming=NULL; c->error=(pangu_slice){0};
         }
@@ -875,6 +918,9 @@ static pangu_status run(pangu_core *c, const pangu_message *prompts, size_t coun
     if ((unsigned)cfg->thinking_level>PANGU_THINKING_MAX) return PANGU_INVALID;
     if ((!cfg->model && !cfg->request && !cfg->request_events) || ((cfg->transform_context || cfg->convert_to_model) && !cfg->request && !cfg->request_events) || (count && !prompts) || (cfg->tool_count && !cfg->tools)) return PANGU_INVALID;
     if (c->running) return PANGU_BUSY;
+#ifdef PANGU_CORE_TEXT_ONLY
+    if (cfg->tool_count) return PANGU_INVALID;
+#endif
     for (size_t i=0;i<cfg->tool_count;++i) {
         if (!pangu_sampling_valid(cfg->tools[i].sampling)) return PANGU_INVALID;
         const pangu_tool *t=&cfg->tools[i];
@@ -910,7 +956,9 @@ static pangu_status run(pangu_core *c, const pangu_message *prompts, size_t coun
         status=pangu_core_append_internal(&initial,&prompts[i]); if (status!=PANGU_OK) goto done;
     }
     if (count || entry==1) {
+#ifndef PANGU_CORE_TEXT_ONLY
         status=pangu_core_declare_tools(c,&initial,cfg->tools,cfg->tool_count); if (status!=PANGU_OK) goto done;
+#endif
         status=pending_artifacts(&r,&initial); if (status!=PANGU_OK) goto done;
     }
     int skip_initial_steer=0;
@@ -928,7 +976,11 @@ static pangu_status run(pangu_core *c, const pangu_message *prompts, size_t coun
             status=pangu_core_move_prefix(&pending,&prepared,pending.count); if (status!=PANGU_OK) goto done;
             pangu_core swap=pending; pending=prepared; prepared=swap;
         }
+#ifdef PANGU_CORE_TEXT_ONLY
+        if (cfg->tool_count) { status=PANGU_INVALID; goto done; }
+#else
         status=pangu_core_declare_tools(c,&pending,cfg->tools,cfg->tool_count); if (status!=PANGU_OK) goto done;
+#endif
         status=pending_artifacts(&r,&pending); if (status!=PANGU_OK) goto done;
         if (cfg->prepare_request_update) {
             status=prepare_update(c,&resolved,cfg->prepare_request_update,NULL,&tool_declarations,&owned_tools,&model_state); if (status!=PANGU_OK) { preparation_failed=1; goto done; }
@@ -974,10 +1026,12 @@ static pangu_status run(pangu_core *c, const pangu_message *prompts, size_t coun
         int hard=assistant->stop_reason==PANGU_ERROR || assistant->stop_reason==PANGU_ABORTED;
         size_t results_begin=c->count;
         size_t calls=0; int all_terminate=1;
+#ifndef PANGU_CORE_TEXT_ONLY
         if (!hard) {
             status=batch(&r,assistant,&calls,&all_terminate);
             if (status!=PANGU_OK) goto done;
         }
+#endif
         r.call=NULL;
         pangu_core results={.messages=c->messages+results_begin,.count=c->count-results_begin};
         pangu_turn_context turn={.assistant=assistant,.tool_results=&results,.new_messages=&generated};

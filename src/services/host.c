@@ -33,7 +33,7 @@ struct pg_scope {
   pg_scope *parent, *next, *publication, *excluded;
   int state;
   size_t users;
-  effect *effects;
+  effect *effects, *signals;
   pg_lease **deps;
   size_t dep_count;
 };
@@ -117,7 +117,7 @@ pg_status pg_scope_create(pg_scope *p, pg_scope **out) {
   *out = s;
   return PG_OK;
 }
-pg_status pg_scope_defer(pg_scope *s, pg_cleanup_fn fn, void *ctx) {
+static pg_status add_effect(pg_scope *s, pg_cleanup_fn fn, void *ctx, int early) {
   if (!s || !fn)
     return PG_INVALID;
   if (!active(s))
@@ -125,9 +125,24 @@ pg_status pg_scope_defer(pg_scope *s, pg_cleanup_fn fn, void *ctx) {
   effect *e = malloc(sizeof(*e));
   if (!e)
     return PG_NOMEM;
-  *e = (effect){s->effects, fn, ctx};
-  s->effects = e;
+  effect **list = early ? &s->signals : &s->effects;
+  *e = (effect){*list, fn, ctx};
+  *list = e;
   return PG_OK;
+}
+pg_status pg_scope_defer(pg_scope *s, pg_cleanup_fn fn, void *ctx) {
+  return add_effect(s, fn, ctx, 0);
+}
+pg_status pg_scope_on_close(pg_scope *s, pg_cleanup_fn fn, void *ctx) {
+  return add_effect(s, fn, ctx, 1);
+}
+static void run_effects(effect **list) {
+  while (*list) {
+    effect *e = *list;
+    *list = e->next;
+    e->fn(e->ctx);
+    free(e);
+  }
 }
 /* A candidate generation is private until every plugin has applied. It
  * must not acquire an old generation's services or keep it alive at commit. */
@@ -229,6 +244,7 @@ pg_status pg_scope_dispose(pg_scope *s) {
   if (s->state == 1 || s->host->dispatches)
     return PG_FAILED;
   s->state = 1;
+  run_effects(&s->signals);
   /* Drain injected consumers before the resources they borrow. */
   for (pg_scope *c = s->host->scopes; c; c = c->next) {
     if (c->state || within(c, s))
@@ -246,12 +262,7 @@ pg_status pg_scope_dispose(pg_scope *s) {
   while (s->users)
     uv_cond_wait(&s->host->cond, &s->host->mutex);
   uv_mutex_unlock(&s->host->mutex);
-  while (s->effects) {
-    effect *e = s->effects;
-    s->effects = e->next;
-    e->fn(e->ctx);
-    free(e);
-  }
+  run_effects(&s->effects);
   for (size_t i = s->dep_count; i; i--)
     pg_lease_release(s->deps[i - 1]);
   free(s->deps);
@@ -294,6 +305,9 @@ pg_status pg_plugin_install(pg_scope *p, const pg_plugin *d, const void *cfg,
   if (!p || !d || d->size < sizeof(*d) || !d->apply || !valid(d->name) ||
       (!cfg && len) || (!d->dependencies && d->dependency_count))
     return PG_INVALID;
+  /* Failed apply must always be able to roll back before returning. */
+  if (p->host->dispatches)
+    return PG_FAILED;
   if (d->abi != PANGU_SERVICES_ABI)
     return PG_ABI;
   pg_scope *s = NULL;

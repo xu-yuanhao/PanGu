@@ -2,7 +2,9 @@
  * fromTokenFile and AssumeRoleWithWebIdentity. Resolve anew for each model
  * request: a rotated file or expired identity is never cached between runs. */
 #include "bedrock-role.h"
-#ifdef PG_BEDROCK_STS
+#ifdef PG_STS_EXPAT
+#include <expat.h>
+#elif defined(PG_BEDROCK_STS)
 #include <libxml/parser.h>
 #endif
 #include <limits.h>
@@ -193,7 +195,73 @@ static pangu_status from_json(pg_bedrock_role *r,const buffer *response) {
   return st;
 }
 
-#ifdef PG_BEDROCK_STS
+#ifdef PG_STS_EXPAT
+/* Match direct children by local name, exactly once, like the DOM adapter.
+ * A character reference can split one text node across several callbacks. */
+typedef struct {
+  unsigned depth, matched, seen, active;
+  buffer fields[4];
+  pangu_status error;
+} sts_xml;
+
+static void XMLCALL sts_open(void *ctx,const char *name,const char **attrs) {
+  static const char *const path[]={"AssumeRoleWithWebIdentityResponse",
+    "AssumeRoleWithWebIdentityResult","Credentials",
+    "AccessKeyId","SecretAccessKey","SessionToken","Expiration"};
+  sts_xml *x=ctx;
+  (void)attrs;
+  const char *local=strrchr(name,'\x1f');
+  if (local) name=local+1;
+  unsigned parent=x->depth++;
+  if (x->error) return;
+  if (x->active) { x->error=PANGU_MODEL_ERROR; return; }
+  if (parent!=x->matched || parent>3) return;
+  for (unsigned i=parent;i<(parent==3 ? 7 : parent+1);++i) {
+    if (strcmp(name,path[i])) continue;
+    if (x->seen & (1u<<i)) { x->error=PANGU_MODEL_ERROR; return; }
+    x->seen|=1u<<i;
+    if (i<3) x->matched++;
+    else x->active=i-2;
+    break;
+  }
+}
+static void XMLCALL sts_close(void *ctx,const char *name) {
+  sts_xml *x=ctx;
+  (void)name;
+  if (x->depth==4) x->active=0;
+  if (x->depth==x->matched) x->matched--;
+  x->depth--;
+}
+static void XMLCALL sts_text(void *ctx,const char *text,int len) {
+  sts_xml *x=ctx;
+  if (!x->error && x->active && !pg_chat_append(&x->fields[x->active-1],text,(size_t)len))
+    x->error=PANGU_NOMEM;
+}
+static void XMLCALL sts_instruction(void *ctx,const char *target,const char *data) {
+  sts_xml *x=ctx;
+  (void)target; (void)data;
+  if (x->active) x->error=PANGU_MODEL_ERROR;
+}
+static pangu_status from_xml(pg_bedrock_role *r,const buffer *response) {
+  if (!response->data || response->len>LIMIT || memchr(response->data,0,response->len) ||
+      strstr(response->data,"<!")) return PANGU_MODEL_ERROR;
+  XML_Parser parser=XML_ParserCreateNS("UTF-8",'\x1f');
+  if (!parser) return PANGU_NOMEM;
+  sts_xml x={0};
+  XML_SetUserData(parser,&x);
+  XML_SetElementHandler(parser,sts_open,sts_close);
+  XML_SetCharacterDataHandler(parser,sts_text);
+  XML_SetProcessingInstructionHandler(parser,sts_instruction);
+  if (XML_Parse(parser,response->data,(int)response->len,1)!=XML_STATUS_OK)
+    x.error=XML_GetErrorCode(parser)==XML_ERROR_NO_MEMORY ? PANGU_NOMEM : PANGU_MODEL_ERROR;
+  XML_ParserFree(parser);
+  pangu_status status=x.error;
+  if (!status) status=x.seen==127 ? accept_role(r,x.fields[0].data,x.fields[1].data,
+                       x.fields[2].data,x.fields[3].data) : PANGU_MODEL_ERROR;
+  for (unsigned i=0;i<4;++i) wipe(&x.fields[i]);
+  return status;
+}
+#elif defined(PG_BEDROCK_STS)
 static xmlNode *child(xmlNode *parent,const char *name) {
   xmlNode *found=NULL;
   for (xmlNode *n=parent ? parent->children : NULL;n;n=n->next) {

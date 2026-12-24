@@ -1,11 +1,17 @@
 #ifndef PANGU_AGENT_APP_H
 #define PANGU_AGENT_APP_H
 #include <pangu/agent/plugin.h>
+#include <pangu/services/composition.h>
 #include <pangu/services/dynamic.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
 typedef struct pg_agent_app pg_agent_app;
+/* Owner thread, between runs. Persist a branch through the selected storage
+ * service and close its handle before returning. Source remains active.
+ * Options and optional diagnostic borrowed for this synchronous call. */
+pg_session_status pg_agent_app_fork(pg_agent_app *, const pg_session_fork_options *,
+                                    pg_session_diagnostic *);
 /* App owns host, installed scopes and leases. Additional model/tool plugins
  * are installed on root before the session plugin; presentation installs after
  * it. Descriptors/configs remain alive through open return; each plugin defines
@@ -19,6 +25,25 @@ typedef struct {
 } pg_app_plugin;
 pg_status pg_agent_app_open(const pg_session_options *, const pg_app_plugin *,
                             size_t, pg_agent_app **);
+/* Populate the three standard slots on the caller thread without allocation.
+ * out and options must be non-null. Storage borrows options->backend through
+ * install. Replace slots by index before passing them to open_composed. */
+enum { PG_APP_DRIVER, PG_APP_STORAGE, PG_APP_COMPACTION, PG_APP_DEFAULT_COUNT };
+pg_status pg_agent_app_defaults(const pg_session_options *, pg_component *out);
+/* Extended product defaults, writing exactly PG_APP_DEFAULT_COUNT_V2 slots.
+ * The original helper writes only three. Explicit compositions without a
+ * classifier keep numeric-only recovery. Ownership follows the original helper. */
+enum { PG_APP_CLASSIFIER = PG_APP_DEFAULT_COUNT, PG_APP_DEFAULT_COUNT_V2 };
+pg_status pg_agent_app_defaults_v2(const pg_session_options *, pg_component *out);
+/* Explicit composition requires PG_DRIVER_SERVICE and PG_STORAGE_SERVICE.
+ * Missing PG_COMPACTION_SERVICE disables compaction. No implicit
+ * fallback. Components, count and failed_index follow composition.h. Session
+ * creation errors leave failed_index at SIZE_MAX. Same lifetime as app_open. */
+pg_status pg_agent_app_open_composed(const pg_session_options *,
+    const pg_component *, size_t count, size_t *failed_index, pg_agent_app **);
+/* Owner thread while idle. Empty path reopens current persistent session.
+ * Borrow path for call only. Failure leaves the current session installed. */
+pg_status pg_agent_app_switch(pg_agent_app *, pangu_slice path, int create);
 pangu_session *
 pg_agent_app_session(pg_agent_app *); /* borrowed until TUI session switch or close */
 pg_scope *
@@ -109,6 +134,11 @@ typedef struct {
   void *poll_ctx;
 } pg_app_codemode;
 pg_status pg_agent_app_set_codemode(pg_agent_app *, const pg_app_codemode *);
+/* Same owner-thread contract. Set plugin to NULL. Nonempty cwd and path are
+ * borrowed until close. The trusted library receives pg_codemode_config on
+ * first use per session. A load or service failure aborts that run. */
+pg_status pg_agent_app_set_native_codemode(pg_agent_app *, const pg_app_codemode *,
+                                           pg_name cwd, pg_name path);
 
 pg_session_status pg_agent_app_run(pg_agent_app *, const pangu_message *,
                                    size_t, const pangu_loop_config *);
@@ -126,7 +156,58 @@ pg_session_status pg_agent_app_compact(pg_agent_app *,
 /* Retry the last turn through app's model/tools/resources/approval resolution. */
 pg_session_status pg_agent_app_retry(pg_agent_app *,
                                      const pangu_loop_config *);
-/* Install a presentation plugin after session creation. Config ABI is owned by
+#define PG_PRESENTATION_SERVICE "pangu.presentation"
+#define PG_PRESENTATION_ABI 1u
+typedef pg_status (*pg_view_output)(void *, pangu_slice);
+/* Owner thread, borrowed inputs through synchronous return. Use these actions
+ * during run only. enqueue may also run during poll. A successful switch
+ * stages the new session: return PG_OK from run to adopt it after cleanup,
+ * or an error to discard it. command returns PG_NOT_FOUND for unknown input. */
+typedef struct {
+  size_t size;
+  pg_session_status (*run)(void *, const pangu_message *, size_t, const pangu_loop_config *);
+  pg_session_status (*enqueue)(void *, pangu_queue_kind, const pangu_message *);
+  pg_status (*reload_resources)(void *);
+  pg_session_status (*compact)(void *, size_t, const pangu_loop_config *);
+  pg_status (*command)(void *, pangu_slice, const pangu_loop_config *, pg_view_output, void *);
+  pg_status (*switch_session)(void *, pangu_slice, int);
+} pg_view_actions;
+/* The plugin receives this structure during apply. All referenced values
+ * remain valid until scope cleanup. Subscribe to committed/live events and
+ * read original input history via session, cancel with pg_session_cancel.
+ * Register a scoped PG_APPROVAL_SERVICE for interactive approval if needed.
+ * Unsubscribe and release resources during stop or scope cleanup. */
+typedef struct {
+  const pg_view_actions *actions;
+  void *actions_ctx;
+  pangu_session *session;
+  const void *config;
+  size_t config_size;
+} pg_view_config;
+typedef struct {
+  size_t size;
+  pg_status (*start)(void *);
+  pg_status (*run)(void *);
+  void (*poll)(void *);
+  void (*stop)(void *);
+} pg_view_service;
+/* Installs a plugin providing PG_PRESENTATION_SERVICE ABI1. Owner thread only.
+ * Borrow plugin and config bytes (NULL allowed for size zero) through return.
+ * One stop per attempted start, even on failure. No nested present or close.
+ * A switch reinstalls the plugin with fresh session state and the same config.
+ * Provider progress pumps pg_agent_app_poll on this thread for cancellation. */
+pg_status pg_agent_app_present_view(pg_agent_app *, const pg_plugin *,
+                                    const void *, size_t);
+/* Explicit trusted native library, never project discovery. Same synchronous
+ * contract as present_view. UTF-8 paths, lengths and optional loader diagnostic
+ * follow dynamic.h. Reloads the same library on session switch; no fallback.
+ * The CLI passes a borrowed pangu_loop_config as pg_view_config.config.
+ * Static-only hosts return PG_NOT_FOUND. */
+pg_status pg_agent_app_present_native(pg_agent_app *, pg_name cwd, pg_name path,
+                                      const void *config, size_t size,
+                                      pg_dynamic_diagnostic *);
+/* Legacy terminal adapter (PG_NOT_FOUND when built without TUI).
+ * Install a presentation plugin after session creation. Config ABI is owned by
  * that plugin. Service must provide pangu.tui ABI1; starts, runs, stops and
  * disposes before return. Config and loop contexts live through return.
  * The pg_tui_config legacy prefix ending before actions is accepted, as are

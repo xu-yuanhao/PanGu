@@ -254,6 +254,36 @@ int main(int argc, char **argv) {
       CHECK(pg_scope_dispose(scope) == PG_OK);
     }
   }
+  snprintf(url, sizeof(url), "%s/unload", argv[1]);
+  cfg = config_http(url, &p);
+  tools = install_http(host, &cfg, &scope, &lease);
+  close_barrier barrier;
+  arm_close(&barrier, scope);
+  p.closing = &barrier;
+  loop.tools = tools->tools;
+  loop.tool_count = tools->count;
+  f = (model_context){.cancel = 1, .polling = &p};
+  CHECK(pangu_core_run(core, &user, 1, &loop) == PANGU_CANCELLED);
+  finish_close(&barrier, lease);
+  p.closing = NULL;
+  p.armed = 0;
+#ifdef PG_LIVE_MODULE
+  for (int round=0; round<2; ++round) {
+    live_probe probe = {.root=pg_host_root(host), .provider=&pg_mcp_http_plugin, .name=cfg.service_name};
+    load_live(&probe,(live_config){NULL,&cfg,sizeof(cfg),&cfg.poll,&cfg.poll_ctx},
+              &scope,&lease);
+    tools = pg_lease_table(lease);
+    loop.tools = tools->tools;
+    loop.tool_count = tools->count;
+    arm_live(&barrier, scope, &probe);
+    p.closing = &barrier;
+    f = (model_context){.cancel = 1, .polling = &p};
+    CHECK(pangu_core_run(core, &user, 1, &loop) == PANGU_CANCELLED);
+    finish_live(&barrier, lease, &probe, scope);
+    p.closing = NULL;
+    p.armed = 0;
+  }
+#endif
   /* A token callback cancellation must prevent tools/call dispatch. */
   pangu_core_destroy(core);
   CHECK(pangu_core_create(NULL, &core) == PANGU_OK);

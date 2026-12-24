@@ -14,11 +14,10 @@ cli, peer = [str(Path(p).resolve()) for p in sys.argv[1:3]]
 http_enabled = len(sys.argv) > 3 and sys.argv[3] == "1"
 resources_enabled = len(sys.argv) > 4 and sys.argv[4] == "1"
 
+from journal_fixture import journal_tree
+
 def snapshot(path, sqlite):
-    if sqlite:
-        with sqlite3.connect(path) as db:
-            return json.loads(db.execute('SELECT snapshot FROM pangu_session WHERE id=1').fetchone()[0])
-    return json.loads(path.read_text().splitlines()[-1])
+    return journal_tree(path, 'sqlite' if sqlite else 'jsonl')
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):

@@ -3,9 +3,38 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>
+#include <inttypes.h>
+
+uint64_t pangu_profile_payload_bytes(void);
+#if defined(_MSC_VER) && !defined(__clang__)
+typedef struct { size_t bytes; unsigned char padding[sizeof(void *)]; } header;
+#else
+typedef union { max_align_t alignment; size_t bytes; } header;
+#endif
+typedef struct { size_t live, peak, calls, limit; } meter;
+static void *reserve(void *ctx, size_t n) {
+    meter *m=ctx;
+    if (n>m->limit-m->live || n>SIZE_MAX-sizeof(header)) return NULL;
+    header *h=malloc(sizeof(*h)+n);
+    if (!h) return NULL;
+    h->bytes=n;
+    m->calls++;
+    m->live+=n;
+    if (m->live>m->peak) m->peak=m->live;
+    return h+1;
+}
+static void release(void *ctx, void *ptr) {
+    if (!ptr) return;
+    header *h=(header *)ptr-1;
+    ((meter *)ctx)->live-=h->bytes;
+    free(h);
+}
 typedef struct { char *text; size_t chunks, bytes, events; } workload;
+static int mark_first;
 static void event(void *ctx,pangu_core *owner,const pangu_event *e) {
-    (void)owner; (void)e; ++((workload *)ctx)->events;
+    (void)owner; (void)e;
+    if (!((workload *)ctx)->events++ && mark_first) { puts("{\"first\":true}"); fflush(stdout); }
 }
 static pangu_status model(void *ctx,pangu_core *owner,const pangu_core *input,pangu_model_sink sink,void *target) {
     (void)owner; (void)input; workload *w=ctx;
@@ -25,6 +54,7 @@ static size_t number(const char *s) {
     return !s[0] || *end || n>10000000?0:(size_t)n;
 }
 int main(int argc,char **argv) {
+    mark_first = getenv("PANGU_PROFILE_FIRST") != NULL;
     if (argc!=5) return 1;
     size_t instances=number(argv[1]),turns=number(argv[2]),chunks=number(argv[3]),bytes=number(argv[4]);
     if (!instances || !turns || !chunks || !bytes || chunks>SIZE_MAX/bytes) return 2;
@@ -33,8 +63,12 @@ int main(int argc,char **argv) {
     pangu_core **cores=calloc(instances,sizeof(*cores));
     if (!w.text || !cores) { free(w.text); free(cores); return 3; }
     memset(w.text,'x',chunks*bytes);
+    meter stats={.limit=SIZE_MAX};
+    const char *budget=getenv("PANGU_PROFILE_HEAP_LIMIT");
+    if (budget) stats.limit=number(budget);
+    pangu_core_config options={.allocator={&stats,reserve,release}};
     size_t made=0; int failed=0;
-    for (;made<instances;++made) if (pangu_core_create(NULL,&cores[made])!=PANGU_OK) { failed=1; break; }
+    for (;made<instances;++made) if (pangu_core_create(&options,&cores[made])!=PANGU_OK) { failed=1; break; }
     if (!failed) {
         puts("{\"ready\":true}"); fflush(stdout);
         if (getchar()!='\n') failed=1;
@@ -58,5 +92,7 @@ int main(int argc,char **argv) {
         if (getchar()!='\n') failed=1;
     }
     for (size_t i=0;i<made;++i) pangu_core_destroy(cores[i]);
-    free(cores); free(w.text); return failed;
+    fprintf(stderr,"{\"allocations\":%zu,\"peak_heap\":%zu,\"live_heap\":%zu,\"payload_copied\":%" PRIu64 "}\n",
+            stats.calls,stats.peak,stats.live,pangu_profile_payload_bytes());
+    free(cores); free(w.text); return stats.live ? 4 : failed;
 }

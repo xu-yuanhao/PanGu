@@ -1,15 +1,16 @@
 """Exercise the services-owned native UI module through the shipped CLI."""
 import json
+import os
 from pathlib import Path
 import platform
 import shutil
 import sys
 import tempfile
-from session_pty import Terminal
+from session_pty import Terminal, backends
 
 exe = str(Path(sys.argv[1]).resolve())
 module = Path(sys.argv[2]).resolve()
-for flags in ((), ('--sqlite',)):
+for flags in [() if b == 'jsonl' else ('--sqlite',) for b in backends]:
     with tempfile.TemporaryDirectory(prefix='pangu UI 扩展 ') as directory:
         root = Path(directory)
         agent = root / 'user'
@@ -25,7 +26,7 @@ for flags in ((), ('--sqlite',)):
         (pkg / 'pangu.json').write_text(json.dumps(manifest))
         session = root / '会话.db'
         args = (*flags, '--agent-dir', str(agent), '--extensions-dir', str(trusted),
-                '--cwd', str(root), '--tui')
+                '--cwd', str(root), '--tui' if os.getenv('PG_TEST_REAL', '1') == '1' else '--tui-demo')
         env = dict(DEEPSEEK_API_KEY='synthetic', PANGU_DEEPSEEK_ENDPOINT='http://127.0.0.1:1')
         t = Terminal('create',str(session),args,executable=exe,environment=env)
         try:

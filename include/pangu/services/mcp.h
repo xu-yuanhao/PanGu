@@ -66,6 +66,10 @@ typedef struct {
  * validate and poll contexts must outlive the scope. All IO/callbacks execute
  * synchronously on the installing/Core caller thread using a private uv loop.
  * Calls on one scope must be serialized; poll must not re-enter this scope.
+ * Both stdio and HTTP signal active leased requests on scope withdrawal.
+ * The transport loop observes this on its own thread, cancels the supplied
+ * Core (if any), and returns CANCELLED. User callbacks must return for the
+ * loop to make progress. Cleanup waits for lease release.
  * Hold a service lease throughout use of the returned array and callbacks.
  * Cancel Core, wait for the call to return, release leases, then dispose.
  * Cancellation/timeout sends notifications/cancelled (never for initialize);

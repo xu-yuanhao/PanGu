@@ -1,5 +1,12 @@
 /* Native JSON/borrowed-header adaptation of Pi ProviderRequestOptions. */
 #include "internal.h"
+#ifdef PANGU_CORE_TEXT_ONLY
+pangu_status pangu_core_prepare_payload_override(pangu_core *owner,pangu_slice input,pangu_core **out) {
+    (void)owner; (void)input;
+    if (out) *out = NULL;
+    return PANGU_INVALID;
+}
+#else
 #include "yyjson.h"
 #include <string.h>
 typedef struct { pangu_core *owner,*result; int submitted; pangu_status failure; } payload;
@@ -36,7 +43,7 @@ static pangu_status replace(void *ctx,pangu_slice bytes) {
     if (status==PANGU_OK) status=hold(p->owner,bytes,&p->result);
     return p->failure=status;
 }
-pangu_status pangu_core_prepare_payload(pangu_core *owner,pangu_slice input,pangu_core **out) {
+pangu_status pangu_core_prepare_payload_override(pangu_core *owner,pangu_slice input,pangu_core **out) {
     if (!out) return PANGU_INVALID;
     *out=NULL;
     if (!owner || !owner->active_config) return PANGU_INVALID;
@@ -46,9 +53,16 @@ pangu_status pangu_core_prepare_payload(pangu_core *owner,pangu_slice input,pang
     payload p={.owner=owner};
     if (cfg->on_payload) status=cfg->on_payload(cfg->ctx,owner,&cfg->model_config,input,replace,&p);
     if (p.failure!=PANGU_OK) status=p.failure;
-    if (status==PANGU_OK && !p.submitted) status=hold(owner,input,&p.result);
     if (status==PANGU_OK) *out=p.result;
     else pangu_core_destroy(p.result);
+    return status;
+}
+#endif
+pangu_status pangu_core_prepare_payload(pangu_core *owner,pangu_slice input,pangu_core **out) {
+    pangu_status status=pangu_core_prepare_payload_override(owner,input,out);
+#ifndef PANGU_CORE_TEXT_ONLY
+    if (status==PANGU_OK && !*out) return hold(owner,input,out);
+#endif
     return status;
 }
 pangu_status pangu_core_observe_response(pangu_core *owner,const pangu_provider_response *response) {

@@ -1,5 +1,5 @@
-/* Session-owned accepted queues. This is default-driver durability, not the
- * Durable task/submission/inbox scheduler or requestId deduplication. */
+/* Both drivers commit the session mailbox here. Durable keeps its task inbox
+ * and request IDs separately and consumes selected prefixes on publication. */
 #include "internal.h"
 const pangu_core *pg_queue_source(const pangu_session *s) {
   return s->queue_override ? s->queue_override : s->accepted;
@@ -218,6 +218,14 @@ pg_session_status pg_queues_place(pangu_session *s,
   s->placed_queue = 1;
   s->placed_input =
       pangu_core_queue_at(s->raw_queues, (pangu_queue_kind)selected, 0);
+  return pg_queues_consume(s, (pangu_queue_kind)selected, 1);
+}
+
+pg_session_status pg_queues_consume(pangu_session *s, pangu_queue_kind selected,
+                                    size_t count) {
+  if (count > pangu_core_queue_count(s->draft_queues,selected) ||
+      count > pangu_core_queue_count(s->draft_raw_queues,selected))
+    return PG_SESSION_INVALID;
   pangu_core *next_raw = NULL;
   pg_session_status rz = pg_queues_clone(s->draft_raw_queues, &next_raw);
   if (rz != PG_SESSION_OK)
@@ -225,7 +233,7 @@ pg_session_status pg_queues_place(pangu_session *s,
   pangu_status pop = PANGU_OK;
   /* Rebuild the selected raw queue without its delivered head. */
   pop = pangu_core_clear_queue(next_raw, (pangu_queue_kind)selected);
-  for (size_t i = 1; pop == PANGU_OK &&
+  for (size_t i = count; pop == PANGU_OK &&
                      i < pangu_core_queue_count(s->draft_raw_queues,
                                                 (pangu_queue_kind)selected);
        i++)
@@ -247,7 +255,7 @@ pg_session_status pg_queues_place(pangu_session *s,
     pangu_queue_mode mode = PANGU_QUEUE_ONE;
     pangu_core_get_queue_mode(s->running, kind, &mode);
     pangu_core_queue_mode(next, kind, mode);
-    for (size_t i = k == selected ? 1 : 0;
+    for (size_t i = kind == selected ? count : 0;
          i < pangu_core_queue_count(s->draft_queues, kind); i++) {
       pangu_status z = pangu_core_enqueue(
           next, kind, pangu_core_queue_at(s->draft_queues, kind, i));

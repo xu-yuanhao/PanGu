@@ -272,7 +272,7 @@ static void raw_failure(pg_session_backend backend) {
     assert(sqlite3_open(path, &db) == SQLITE_OK);
     assert(
         sqlite3_exec(db,
-                     "CREATE TRIGGER fail_raw BEFORE INSERT ON pangu_session "
+                     "CREATE TRIGGER fail_raw BEFORE INSERT ON pangu_journal "
                      "BEGIN SELECT RAISE(ABORT,'fixture'); END",
                      NULL, NULL, NULL) == SQLITE_OK);
   }
@@ -387,7 +387,41 @@ static void provenance(pg_session_backend backend) {
   pg_session_destroy(s);
   remove(path);
 }
+/* Rejecting a small edit after a large message must preserve the journal. */
+static void large_journal_failure(void) {
+  const char *path="large-reject.db";
+  remove(path);
+  pg_session_options opts={{path,strlen(path)},PG_STORE_SQLITE,1,0};
+  pangu_session *s=NULL;
+  assert(pg_session_open(&opts,&s,NULL)==PG_SESSION_OK);
+  char body[20001];
+  memset(body,'a',sizeof body-1);
+  body[sizeof body-1]=0;
+  pangu_content content;
+  pangu_message m=user(body,&content);
+  assert(pg_session_begin(s)==PG_SESSION_OK);
+  assert(pg_session_append(s,&m)==PG_SESSION_OK);
+  assert(pg_session_commit(s)==PG_SESSION_OK);
+  uint64_t seq=pg_session_sequence(s);
+  sqlite3 *db=NULL;
+  assert(sqlite3_open(path,&db)==SQLITE_OK);
+  assert(sqlite3_exec(db,"CREATE TRIGGER reject_large BEFORE INSERT ON pangu_journal "
+      "BEGIN SELECT RAISE(ABORT,'fixture'); END",NULL,NULL,NULL)==SQLITE_OK);
+  assert(pg_session_set_label(s,1,S("new"))==PG_SESSION_IO);
+  assert(pg_session_sequence(s)==seq);
+  pg_session_destroy(s);
+  opts.create=0;
+  assert(pg_session_open(&opts,&s,NULL)==PG_SESSION_OK);
+  assert(pg_session_sequence(s)==seq);
+  assert(sqlite3_exec(db,"DROP TRIGGER reject_large",NULL,NULL,NULL)==SQLITE_OK);
+  assert(sqlite3_close(db)==SQLITE_OK);
+  assert(pg_session_set_label(s,1,S("new"))==PG_SESSION_OK);
+  pg_session_destroy(s);
+  assert(!remove(path));
+}
+
 int main(void) {
+  large_journal_failure();
   raw_failure(PG_STORE_JSONL);
   raw_failure(PG_STORE_SQLITE);
   provenance(PG_STORE_JSONL);

@@ -527,6 +527,31 @@ static pg_durable_status gen_run_phase(void *ctx,
     yyjson_doc_free(cp);
     /* Check steering inbox items at tool-round boundary */
     pg_d_conv *conv = pg_d_find_conv(d, cid);
+    if (conv && d->driver_session && d->driver_conversation == cid &&
+        !d->driver_session->cancel_requested) {
+      /* Delivery and its absolute positions share the prepare checkpoint.
+       * The session mailbox remains committed until the whole turn publishes. */
+      const pangu_core *queue = d->driver_session->accepted;
+      size_t first = d->driver_initial_steering + conv->steering_count;
+      size_t end = pangu_core_queue_count(queue,PANGU_STEERING);
+      pangu_queue_mode mode = PANGU_QUEUE_ONE;
+      pangu_core_get_queue_mode(queue,PANGU_STEERING,&mode);
+      if (first < end) {
+        if (mode == PANGU_QUEUE_ONE) end = first+1;
+        size_t total = end - d->driver_initial_steering;
+        if (total > SIZE_MAX / sizeof(size_t)) return PG_DURABLE_NOMEM;
+        size_t *positions = realloc(conv->steered,total*sizeof(size_t));
+        if (!positions) return PG_DURABLE_NOMEM;
+        conv->steered = positions;
+        for (size_t j=first;j<end;++j) {
+          size_t pos = pangu_core_message_count(conv->messages);
+          if (pangu_core_append(conv->messages,
+              pangu_core_queue_at(queue,PANGU_STEERING,j)) != PANGU_OK)
+            return PG_DURABLE_NOMEM;
+          positions[conv->steering_count++] = pos;
+        }
+      }
+    }
     if (conv) {
       size_t k = 0;
       while (k < conv->inbox_count) {
@@ -1900,6 +1925,8 @@ static const pg_durable_service durable_service_table = {
     .set_output_schemas = pg_durable_set_output_schemas,
     .set_telemetry = pg_durable_set_telemetry,
     .task_create_with_policy = pg_durable_task_create_with_policy};
+
+int pg_d_is_native(const void *table) { return table == &durable_service_table; }
 
 static pg_status durable_plugin_apply(pg_scope *scope, const void *config,
                                       size_t size) {

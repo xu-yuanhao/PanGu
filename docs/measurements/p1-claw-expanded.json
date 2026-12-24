@@ -1,0 +1,4571 @@
+{
+  "cli": {
+    "platform": "x86_64 Ubuntu 24.04.5 LTS 6.18.58.1-microsoft-standard-WSL2 7827 MiB",
+    "builds": "PanGu full CLI Release via claw-release.sh (private libcurl, static libgit2), NullClaw ReleaseSmall, ZeroClaw locked Release defaults",
+    "workload": "One warmup, nine rotations per case, clean HOME per process. CLI help and one loopback chat completion, no tool calls. Not a TUI, hardware cold boot or model inference benchmark.",
+    "prompt": "Reply with the benchmark response only.",
+    "model": "deepseek-chat",
+    "timing": "Monotonic fork to server POST header read and process exit.",
+    "memory": "Linux wait4 ru_maxrss KiB, not simultaneous sum of descendants.",
+    "size": "Stripped executable, plus ldd files, plus separately probed curl and its additional libraries. Excludes CA, SDK and other external tools.",
+    "beats_both": {
+      "binary_bytes": true,
+      "elf_bytes": false,
+      "elf_plus_curl_bytes": true,
+      "help_median.elapsed_ms": false,
+      "help_median.peak_kib": false,
+      "turn_median.request_ms": true,
+      "turn_median.elapsed_ms": true,
+      "turn_median.peak_kib": false
+    },
+    "all_metrics_pass": false,
+    "samples": {
+      "pangu": {
+        "commit": null,
+        "sha256": "8e804339cf8fccecfc4a96b613b7ec2ec16e1f620f576ef789eb771e21e6f420",
+        "binary_bytes": 3037424,
+        "elf_bytes": 20409048,
+        "libraries": {
+          "libcurl.so.4.8.0": 828224,
+          "ld-linux-x86-64.so.2": 236616,
+          "libbrotlicommon.so.1.1.0": 141640,
+          "libbrotlidec.so.1.1.0": 51512,
+          "libc.so.6": 2125328,
+          "libcom_err.so.2.1": 18504,
+          "libcrypto.so.3": 5309400,
+          "libexpat.so.1.9.1": 190728,
+          "libgcc_s.so.1": 183024,
+          "libgssapi_krb5.so.2.2": 338696,
+          "libidn2.so.0.4.0": 133192,
+          "libk5crypto.so.3.1": 178648,
+          "libkeyutils.so.1.10": 22600,
+          "libkrb5.so.3.3": 823488,
+          "libkrb5support.so.0.1": 47904,
+          "libm.so.6": 952616,
+          "libnghttp2.so.14.26.0": 170352,
+          "libpsl.so.5.3.4": 75768,
+          "libresolv.so.2": 64008,
+          "libsqlite3.so.0.8.6": 1468440,
+          "libssl.so.3": 696512,
+          "libunistring.so.5.0.0": 1755312,
+          "libutf8proc.so.3.0.0": 350200,
+          "libuv.so.1.0.0": 211032,
+          "libyaml-0.so.2.0.9": 129016,
+          "libz.so.1.3": 113000,
+          "libzstd.so.1.5.5": 755864
+        },
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 2.968941,
+            "peak_kib": 7984
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 3.884456,
+            "peak_kib": 7952
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 3.24804,
+            "peak_kib": 8024
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 3.255531,
+            "peak_kib": 7832
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 3.227129,
+            "peak_kib": 7936
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 4.59858,
+            "peak_kib": 8280
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 4.100036,
+            "peak_kib": 8088
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.957948,
+            "peak_kib": 7968
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 3.120366,
+            "peak_kib": 7344
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 20.17203,
+            "peak_kib": 12416,
+            "request_ms": 15.424477
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 19.899036,
+            "peak_kib": 12400,
+            "request_ms": 15.194803
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 20.198687,
+            "peak_kib": 12076,
+            "request_ms": 15.625431
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 20.268582,
+            "peak_kib": 12424,
+            "request_ms": 15.358324
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 21.350509,
+            "peak_kib": 12532,
+            "request_ms": 16.153989
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 20.846726,
+            "peak_kib": 12492,
+            "request_ms": 16.480455
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 20.264793,
+            "peak_kib": 12508,
+            "request_ms": 15.76123
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 19.434731,
+            "peak_kib": 12160,
+            "request_ms": 14.569196
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 18.918536,
+            "peak_kib": 12472,
+            "request_ms": 14.779806
+          }
+        ],
+        "exec_curl": false,
+        "elf_plus_curl_bytes": 20409048,
+        "help_median": {
+          "exit": 0,
+          "elapsed_ms": 3.24804,
+          "peak_kib": 7968
+        },
+        "turn_median": {
+          "exit": 0,
+          "elapsed_ms": 20.198687,
+          "peak_kib": 12424,
+          "request_ms": 15.424477
+        }
+      },
+      "nullclaw": {
+        "commit": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+        "sha256": "a0fed27028028d5c7a24a9ca8969e56a318fda5d63e7a6a9b45071e672533783",
+        "binary_bytes": 5505272,
+        "elf_bytes": 7867216,
+        "libraries": {
+          "ld-linux-x86-64.so.2": 236616,
+          "libc.so.6": 2125328
+        },
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 1.300326,
+            "peak_kib": 4344
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.891397,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.983637,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.06495,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.183409,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.752568,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.441875,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.738666,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.87214,
+            "peak_kib": 4348
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 21.185643,
+            "peak_kib": 12080,
+            "request_ms": 19.601884
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 20.996109,
+            "peak_kib": 11948,
+            "request_ms": 19.366104
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.204074,
+            "peak_kib": 12208,
+            "request_ms": 23.459037
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 23.718156,
+            "peak_kib": 12060,
+            "request_ms": 21.742189
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 23.493608,
+            "peak_kib": 11948,
+            "request_ms": 21.573859
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.535615,
+            "peak_kib": 12180,
+            "request_ms": 25.445403
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.96218,
+            "peak_kib": 12176,
+            "request_ms": 26.012159
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 22.7734,
+            "peak_kib": 12140,
+            "request_ms": 21.199855
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 22.361295,
+            "peak_kib": 12132,
+            "request_ms": 20.680631
+          }
+        ],
+        "exec_curl": true,
+        "elf_plus_curl_bytes": 25846752,
+        "help_median": {
+          "exit": 0,
+          "elapsed_ms": 0.983637,
+          "peak_kib": 4348
+        },
+        "turn_median": {
+          "exit": 0,
+          "elapsed_ms": 23.493608,
+          "peak_kib": 12132,
+          "request_ms": 21.573859
+        }
+      },
+      "zeroclaw": {
+        "commit": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb",
+        "sha256": "fed4afac7d04401d39738da5546613067c212d69de8c298415978e0587d41be8",
+        "binary_bytes": 55656560,
+        "elf_bytes": 59154144,
+        "libraries": {
+          "ld-linux-x86-64.so.2": 236616,
+          "libc.so.6": 2125328,
+          "libgcc_s.so.1": 183024,
+          "libm.so.6": 952616
+        },
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 7.949457,
+            "peak_kib": 19900
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 10.996782,
+            "peak_kib": 19840
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 14.118228,
+            "peak_kib": 19512
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 7.990879,
+            "peak_kib": 19288
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 8.114942,
+            "peak_kib": 19932
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 8.15506,
+            "peak_kib": 19576
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 9.146879,
+            "peak_kib": 19176
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 7.544068,
+            "peak_kib": 19888
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 9.333736,
+            "peak_kib": 19356
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 89.058915,
+            "peak_kib": 38784,
+            "request_ms": 66.772556
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 101.955356,
+            "peak_kib": 39324,
+            "request_ms": 75.900806
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 108.06715,
+            "peak_kib": 38688,
+            "request_ms": 83.361508
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 105.096664,
+            "peak_kib": 38884,
+            "request_ms": 81.459172
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 104.913489,
+            "peak_kib": 39380,
+            "request_ms": 80.313325
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 102.1802,
+            "peak_kib": 39544,
+            "request_ms": 78.739363
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 101.901446,
+            "peak_kib": 38844,
+            "request_ms": 78.386473
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 101.133179,
+            "peak_kib": 38640,
+            "request_ms": 71.14974
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 85.626131,
+            "peak_kib": 38936,
+            "request_ms": 64.523032
+          }
+        ],
+        "exec_curl": false,
+        "elf_plus_curl_bytes": 59154144,
+        "help_median": {
+          "exit": 0,
+          "elapsed_ms": 8.15506,
+          "peak_kib": 19576
+        },
+        "turn_median": {
+          "exit": 0,
+          "elapsed_ms": 101.955356,
+          "peak_kib": 38884,
+          "request_ms": 78.386473
+        }
+      }
+    }
+  },
+  "linux": {
+    "missing": [],
+    "median": {
+      "read.elapsed_ms": {
+        "pangu": 31.972735,
+        "nullclaw": 59.340452,
+        "zeroclaw": 112.227208
+      },
+      "read.peak_kib": {
+        "pangu": 12488,
+        "nullclaw": 12036,
+        "zeroclaw": 39136
+      },
+      "parallel.elapsed_ms": {
+        "pangu": 38.382877,
+        "nullclaw": 79.240627,
+        "zeroclaw": 145.154509
+      },
+      "parallel.peak_kib": {
+        "pangu": 12432,
+        "nullclaw": 12112,
+        "zeroclaw": 39208
+      },
+      "history.elapsed_ms": {
+        "pangu": 796.350734,
+        "nullclaw": 190702.448013,
+        "zeroclaw": 900.878467
+      },
+      "history.peak_kib": {
+        "pangu": 14268,
+        "nullclaw": 12112,
+        "zeroclaw": 43744
+      }
+    },
+    "beats_both": {
+      "read.elapsed_ms": true,
+      "read.peak_kib": false,
+      "parallel.elapsed_ms": true,
+      "parallel.peak_kib": false,
+      "history.elapsed_ms": true,
+      "history.peak_kib": false
+    },
+    "raw": [
+      {
+        "name": "pangu",
+        "mode": "read",
+        "trial": 0,
+        "elapsed_ms": 27.869174,
+        "peak_kib": 12564
+      },
+      {
+        "name": "nullclaw",
+        "mode": "read",
+        "trial": 0,
+        "elapsed_ms": 61.167673,
+        "peak_kib": 12012
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "read",
+        "trial": 0,
+        "elapsed_ms": 113.829803,
+        "peak_kib": 39536
+      },
+      {
+        "name": "nullclaw",
+        "mode": "read",
+        "trial": 1,
+        "elapsed_ms": 59.340452,
+        "peak_kib": 12036
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "read",
+        "trial": 1,
+        "elapsed_ms": 122.280462,
+        "peak_kib": 38908
+      },
+      {
+        "name": "pangu",
+        "mode": "read",
+        "trial": 1,
+        "elapsed_ms": 28.419217,
+        "peak_kib": 12648
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "read",
+        "trial": 2,
+        "elapsed_ms": 112.227208,
+        "peak_kib": 39328
+      },
+      {
+        "name": "pangu",
+        "mode": "read",
+        "trial": 2,
+        "elapsed_ms": 33.220537,
+        "peak_kib": 12080
+      },
+      {
+        "name": "nullclaw",
+        "mode": "read",
+        "trial": 2,
+        "elapsed_ms": 64.925347,
+        "peak_kib": 11952
+      },
+      {
+        "name": "pangu",
+        "mode": "read",
+        "trial": 3,
+        "elapsed_ms": 31.972735,
+        "peak_kib": 12488
+      },
+      {
+        "name": "nullclaw",
+        "mode": "read",
+        "trial": 3,
+        "elapsed_ms": 56.48764,
+        "peak_kib": 12060
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "read",
+        "trial": 3,
+        "elapsed_ms": 103.492547,
+        "peak_kib": 39136
+      },
+      {
+        "name": "pangu",
+        "mode": "parallel",
+        "trial": 0,
+        "elapsed_ms": 38.16349,
+        "peak_kib": 12624
+      },
+      {
+        "name": "nullclaw",
+        "mode": "parallel",
+        "trial": 0,
+        "elapsed_ms": 78.109597,
+        "peak_kib": 12148
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "trial": 0,
+        "elapsed_ms": 157.693377,
+        "peak_kib": 39096
+      },
+      {
+        "name": "nullclaw",
+        "mode": "parallel",
+        "trial": 1,
+        "elapsed_ms": 79.240627,
+        "peak_kib": 11996
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "trial": 1,
+        "elapsed_ms": 144.517744,
+        "peak_kib": 39120
+      },
+      {
+        "name": "pangu",
+        "mode": "parallel",
+        "trial": 1,
+        "elapsed_ms": 37.865494,
+        "peak_kib": 12432
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "trial": 2,
+        "elapsed_ms": 145.154509,
+        "peak_kib": 39208
+      },
+      {
+        "name": "pangu",
+        "mode": "parallel",
+        "trial": 2,
+        "elapsed_ms": 38.382877,
+        "peak_kib": 12588
+      },
+      {
+        "name": "nullclaw",
+        "mode": "parallel",
+        "trial": 2,
+        "elapsed_ms": 77.683516,
+        "peak_kib": 12144
+      },
+      {
+        "name": "pangu",
+        "mode": "parallel",
+        "trial": 3,
+        "elapsed_ms": 42.05215,
+        "peak_kib": 12428
+      },
+      {
+        "name": "nullclaw",
+        "mode": "parallel",
+        "trial": 3,
+        "elapsed_ms": 92.812585,
+        "peak_kib": 12112
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "trial": 3,
+        "elapsed_ms": 159.58299,
+        "peak_kib": 39280
+      },
+      {
+        "name": "pangu",
+        "mode": "history",
+        "trial": 0,
+        "elapsed_ms": 675.850154,
+        "peak_kib": 14612
+      },
+      {
+        "name": "nullclaw",
+        "mode": "history",
+        "trial": 0,
+        "elapsed_ms": 191521.472004,
+        "peak_kib": 12012
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "history",
+        "trial": 0,
+        "elapsed_ms": 1030.065709,
+        "peak_kib": 43968
+      },
+      {
+        "name": "nullclaw",
+        "mode": "history",
+        "trial": 1,
+        "elapsed_ms": 188774.412811,
+        "peak_kib": 12208
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "history",
+        "trial": 1,
+        "elapsed_ms": 900.878467,
+        "peak_kib": 43684
+      },
+      {
+        "name": "pangu",
+        "mode": "history",
+        "trial": 1,
+        "elapsed_ms": 796.350734,
+        "peak_kib": 14140
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "history",
+        "trial": 2,
+        "elapsed_ms": 794.577519,
+        "peak_kib": 44448
+      },
+      {
+        "name": "pangu",
+        "mode": "history",
+        "trial": 2,
+        "elapsed_ms": 686.235597,
+        "peak_kib": 14304
+      },
+      {
+        "name": "nullclaw",
+        "mode": "history",
+        "trial": 2,
+        "elapsed_ms": 191850.397501,
+        "peak_kib": 12112
+      },
+      {
+        "name": "pangu",
+        "mode": "history",
+        "trial": 3,
+        "elapsed_ms": 1081.415128,
+        "peak_kib": 14268
+      },
+      {
+        "name": "nullclaw",
+        "mode": "history",
+        "trial": 3,
+        "elapsed_ms": 190702.448013,
+        "peak_kib": 11928
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "history",
+        "trial": 3,
+        "elapsed_ms": 1316.964991,
+        "peak_kib": 43744
+      }
+    ]
+  },
+  "arm64": {
+    "missing": [],
+    "median": {
+      "read.elapsed_ms": {
+        "pangu": 525.743568,
+        "nullclaw": 1319.357664,
+        "zeroclaw": 4190.9964
+      },
+      "read.peak_kib": {
+        "pangu": 11612,
+        "nullclaw": 5892,
+        "zeroclaw": 25800
+      },
+      "parallel.elapsed_ms": {
+        "pangu": 1520.214992,
+        "nullclaw": 4493.64488,
+        "zeroclaw": 9906.60872
+      },
+      "parallel.peak_kib": {
+        "pangu": 11792,
+        "nullclaw": 5972,
+        "zeroclaw": 25992
+      },
+      "history.elapsed_ms": {
+        "pangu": 4603.489568,
+        "nullclaw": 220074.861392,
+        "zeroclaw": 15007.698912
+      },
+      "history.peak_kib": {
+        "pangu": 13132,
+        "nullclaw": 6172,
+        "zeroclaw": 27080
+      }
+    },
+    "beats_both": {
+      "read.elapsed_ms": true,
+      "read.peak_kib": false,
+      "parallel.elapsed_ms": true,
+      "parallel.peak_kib": false,
+      "history.elapsed_ms": true,
+      "history.peak_kib": false
+    },
+    "raw": [
+      {
+        "arch": "arm64",
+        "trial": 1,
+        "mode": "boot",
+        "seconds": 3.6759358290582895,
+        "usable_kib": 249732,
+        "sha256": {
+          "observer": "568ea4571cb724fbd229214dcf45edd483c888d0409eff55f05e59f8a5ebf713",
+          "pangu": "72f3fa6d6f3eb3d8ca40f0bd08c258654c3a484b3b96b5e739fb6e1bd10c7246",
+          "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+          "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+        }
+      },
+      {
+        "arch": "arm64",
+        "trial": 1,
+        "name": "pangu",
+        "mode": "read",
+        "elapsed_ms": 646.769344,
+        "peak_kib": 11612,
+        "processes": [
+          [
+            3262503296,
+            3909272640,
+            11612
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 1,
+        "name": "nullclaw",
+        "mode": "read",
+        "elapsed_ms": 1303.649968,
+        "peak_kib": 5988,
+        "processes": [
+          [
+            4063141184,
+            5366791152,
+            5988
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 1,
+        "name": "zeroclaw",
+        "mode": "read",
+        "elapsed_ms": 4523.741216,
+        "peak_kib": 25800,
+        "processes": [
+          [
+            5497330096,
+            10021071312,
+            25800
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 1,
+        "name": "pangu",
+        "mode": "parallel",
+        "elapsed_ms": 1520.214992,
+        "peak_kib": 11788,
+        "processes": [
+          [
+            10372526256,
+            11829826688,
+            11604
+          ],
+          [
+            10350059504,
+            11838928976,
+            11548
+          ],
+          [
+            10318713984,
+            11819117936,
+            11788
+          ],
+          [
+            10357223200,
+            11743929952,
+            11488
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 1,
+        "name": "nullclaw",
+        "mode": "parallel",
+        "elapsed_ms": 6103.164176,
+        "peak_kib": 5980,
+        "processes": [
+          [
+            12313373952,
+            18097494688,
+            5936
+          ],
+          [
+            12311824480,
+            18094028208,
+            5964
+          ],
+          [
+            12322966064,
+            18101554000,
+            5964
+          ],
+          [
+            12339437696,
+            18414988656,
+            5980
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 1,
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "elapsed_ms": 10665.094576,
+        "peak_kib": 25992,
+        "processes": [
+          [
+            18823229712,
+            29456768512,
+            25984
+          ],
+          [
+            18837742640,
+            29300050480,
+            25984
+          ],
+          [
+            18791673936,
+            29362817904,
+            25984
+          ],
+          [
+            18793857728,
+            29397112496,
+            25992
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 1,
+        "name": "pangu",
+        "mode": "history",
+        "elapsed_ms": 4603.489568,
+        "peak_kib": 13132,
+        "processes": [
+          [
+            29762389808,
+            34365879376,
+            13132
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 1,
+        "name": "nullclaw",
+        "mode": "history",
+        "elapsed_ms": 220074.861392,
+        "peak_kib": 6172,
+        "processes": [
+          [
+            34479069776,
+            254553931168,
+            6172
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 1,
+        "name": "zeroclaw",
+        "mode": "history",
+        "elapsed_ms": 15407.472224,
+        "peak_kib": 27196,
+        "processes": [
+          [
+            254680957808,
+            270088430032,
+            27196
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 2,
+        "mode": "boot",
+        "seconds": 3.3687940599629655,
+        "usable_kib": 249732,
+        "sha256": {
+          "observer": "568ea4571cb724fbd229214dcf45edd483c888d0409eff55f05e59f8a5ebf713",
+          "pangu": "72f3fa6d6f3eb3d8ca40f0bd08c258654c3a484b3b96b5e739fb6e1bd10c7246",
+          "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+          "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+        }
+      },
+      {
+        "arch": "arm64",
+        "trial": 2,
+        "name": "nullclaw",
+        "mode": "read",
+        "elapsed_ms": 1541.443264,
+        "peak_kib": 5892,
+        "processes": [
+          [
+            3063274864,
+            4604718128,
+            5892
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 2,
+        "name": "zeroclaw",
+        "mode": "read",
+        "elapsed_ms": 4190.9964,
+        "peak_kib": 25772,
+        "processes": [
+          [
+            4739075008,
+            8930071408,
+            25772
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 2,
+        "name": "pangu",
+        "mode": "read",
+        "elapsed_ms": 469.313152,
+        "peak_kib": 11440,
+        "processes": [
+          [
+            9056686368,
+            9525999520,
+            11440
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 2,
+        "name": "nullclaw",
+        "mode": "parallel",
+        "elapsed_ms": 4095.03448,
+        "peak_kib": 5964,
+        "processes": [
+          [
+            9811876352,
+            13897091456,
+            5948
+          ],
+          [
+            9802056976,
+            13802244432,
+            5964
+          ],
+          [
+            9815991824,
+            13876570832,
+            5936
+          ],
+          [
+            9852889168,
+            13853972240,
+            5964
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 2,
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "elapsed_ms": 9851.55528,
+        "peak_kib": 25992,
+        "processes": [
+          [
+            14550747328,
+            24313486240,
+            25992
+          ],
+          [
+            14539568112,
+            24391123392,
+            25984
+          ],
+          [
+            14552850080,
+            24286613968,
+            25992
+          ],
+          [
+            14540665024,
+            24309126560,
+            25984
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 2,
+        "name": "pangu",
+        "mode": "parallel",
+        "elapsed_ms": 1674.219552,
+        "peak_kib": 11872,
+        "processes": [
+          [
+            24821759776,
+            26252984336,
+            11600
+          ],
+          [
+            24807662368,
+            26217435360,
+            11872
+          ],
+          [
+            24830518128,
+            26244907184,
+            11604
+          ],
+          [
+            24828712416,
+            26481881920,
+            11784
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 2,
+        "name": "nullclaw",
+        "mode": "history",
+        "elapsed_ms": 223039.29656,
+        "peak_kib": 6172,
+        "processes": [
+          [
+            26705397328,
+            249744693888,
+            6172
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 2,
+        "name": "zeroclaw",
+        "mode": "history",
+        "elapsed_ms": 15007.698912,
+        "peak_kib": 27072,
+        "processes": [
+          [
+            249895072608,
+            264902771520,
+            27072
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 2,
+        "name": "pangu",
+        "mode": "history",
+        "elapsed_ms": 4997.092848,
+        "peak_kib": 13212,
+        "processes": [
+          [
+            265029753328,
+            270026846176,
+            13212
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 3,
+        "mode": "boot",
+        "seconds": 3.2418595229974017,
+        "usable_kib": 249732,
+        "sha256": {
+          "observer": "568ea4571cb724fbd229214dcf45edd483c888d0409eff55f05e59f8a5ebf713",
+          "pangu": "72f3fa6d6f3eb3d8ca40f0bd08c258654c3a484b3b96b5e739fb6e1bd10c7246",
+          "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+          "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+        }
+      },
+      {
+        "arch": "arm64",
+        "trial": 3,
+        "name": "zeroclaw",
+        "mode": "read",
+        "elapsed_ms": 4059.982016,
+        "peak_kib": 25820,
+        "processes": [
+          [
+            2971596992,
+            7031579008,
+            25820
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 3,
+        "name": "pangu",
+        "mode": "read",
+        "elapsed_ms": 525.743568,
+        "peak_kib": 11680,
+        "processes": [
+          [
+            7237377712,
+            7763121280,
+            11680
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 3,
+        "name": "nullclaw",
+        "mode": "read",
+        "elapsed_ms": 1319.357664,
+        "peak_kib": 5832,
+        "processes": [
+          [
+            7899755952,
+            9219113616,
+            5832
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 3,
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "elapsed_ms": 9906.60872,
+        "peak_kib": 26004,
+        "processes": [
+          [
+            9544979024,
+            19229208048,
+            25976
+          ],
+          [
+            9521831136,
+            19233126224,
+            25988
+          ],
+          [
+            9519575632,
+            19225308480,
+            26004
+          ],
+          [
+            9534794256,
+            19426184352,
+            25964
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 3,
+        "name": "pangu",
+        "mode": "parallel",
+        "elapsed_ms": 1476.342,
+        "peak_kib": 11792,
+        "processes": [
+          [
+            19849803312,
+            21241586624,
+            11688
+          ],
+          [
+            19863009104,
+            21326145312,
+            11576
+          ],
+          [
+            19889085072,
+            21292445984,
+            11776
+          ],
+          [
+            19865025040,
+            21246639120,
+            11792
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 3,
+        "name": "nullclaw",
+        "mode": "parallel",
+        "elapsed_ms": 4493.64488,
+        "peak_kib": 5972,
+        "processes": [
+          [
+            21773308688,
+            26266953568,
+            5896
+          ],
+          [
+            21779229376,
+            26079823552,
+            5972
+          ],
+          [
+            21804720832,
+            26238385488,
+            5956
+          ],
+          [
+            21811646928,
+            26227221904,
+            5916
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 3,
+        "name": "zeroclaw",
+        "mode": "history",
+        "elapsed_ms": 13249.313168,
+        "peak_kib": 27080,
+        "processes": [
+          [
+            26562710240,
+            39812023408,
+            27080
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 3,
+        "name": "pangu",
+        "mode": "history",
+        "elapsed_ms": 4368.776688,
+        "peak_kib": 12968,
+        "processes": [
+          [
+            39931693616,
+            44300470304,
+            12968
+          ]
+        ]
+      },
+      {
+        "arch": "arm64",
+        "trial": 3,
+        "name": "nullclaw",
+        "mode": "history",
+        "elapsed_ms": 218892.391152,
+        "peak_kib": 6172,
+        "processes": [
+          [
+            44431491200,
+            263323882352,
+            6172
+          ]
+        ]
+      }
+    ],
+    "binary_bytes": {
+      "pangu": 2822840,
+      "zeroclaw": 36842144,
+      "nullclaw": 4396064
+    }
+  },
+  "arm32": {
+    "missing": [
+      "nullclaw"
+    ],
+    "median": {
+      "read.elapsed_ms": {
+        "pangu": 9696.492,
+        "zeroclaw": 31642.229
+      },
+      "read.peak_kib": {
+        "pangu": 8544,
+        "zeroclaw": 28348
+      },
+      "parallel.elapsed_ms": {
+        "pangu": 2616.751,
+        "zeroclaw": 11647.048
+      },
+      "parallel.peak_kib": {
+        "pangu": 8708,
+        "zeroclaw": 28812
+      },
+      "history.elapsed_ms": {
+        "pangu": 33567.955,
+        "zeroclaw": 17742.804
+      },
+      "history.peak_kib": {
+        "pangu": 9844,
+        "zeroclaw": 29380
+      }
+    },
+    "beats_both": {
+      "read.elapsed_ms": null,
+      "read.peak_kib": null,
+      "parallel.elapsed_ms": null,
+      "parallel.peak_kib": null,
+      "history.elapsed_ms": null,
+      "history.peak_kib": null
+    },
+    "raw": [
+      {
+        "arch": "arm32",
+        "trial": 1,
+        "mode": "boot",
+        "seconds": 5.831295234966092,
+        "usable_kib": 253840,
+        "sha256": {
+          "observer": "d0422f0a3462b584517b7612e81208fd3ef84247dac46cc452cf003a8ccb6054",
+          "pangu": "09f0d9d6807aaef9c7690a864790d029e8102b20af56b2d469be370a8a54efd4",
+          "zeroclaw": "5b1d097684a8f6ab69fe5d2f7a897b9532e4a50d0a4ad24e490f8cb8b275ee85"
+        }
+      },
+      {
+        "arch": "arm32",
+        "trial": 1,
+        "name": "pangu",
+        "mode": "read",
+        "elapsed_ms": 9486.552,
+        "peak_kib": 8576,
+        "processes": [
+          [
+            5677813000,
+            15164365000,
+            8576
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 1,
+        "name": "zeroclaw",
+        "mode": "read",
+        "elapsed_ms": 32324.854,
+        "peak_kib": 28348,
+        "processes": [
+          [
+            15341744000,
+            47666598000,
+            28348
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 1,
+        "name": "pangu",
+        "mode": "parallel",
+        "elapsed_ms": 2616.751,
+        "peak_kib": 8700,
+        "processes": [
+          [
+            48016058000,
+            50333997000,
+            8700
+          ],
+          [
+            48163238000,
+            50542585000,
+            8660
+          ],
+          [
+            48079950000,
+            50493995000,
+            8640
+          ],
+          [
+            48145776000,
+            50632809000,
+            8480
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 1,
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "elapsed_ms": 11647.048,
+        "peak_kib": 28812,
+        "processes": [
+          [
+            51172681000,
+            62774819000,
+            28804
+          ],
+          [
+            51162874000,
+            62488170000,
+            28812
+          ],
+          [
+            51180335000,
+            62483530000,
+            28800
+          ],
+          [
+            51127771000,
+            62480549000,
+            28804
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 1,
+        "name": "pangu",
+        "mode": "history",
+        "elapsed_ms": 32619.55,
+        "peak_kib": 9844,
+        "processes": [
+          [
+            63057640000,
+            95677190000,
+            9844
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 1,
+        "name": "zeroclaw",
+        "mode": "history",
+        "elapsed_ms": 15517.614,
+        "peak_kib": 29372,
+        "processes": [
+          [
+            95810262000,
+            111327876000,
+            29372
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 2,
+        "mode": "boot",
+        "seconds": 5.659033425967209,
+        "usable_kib": 253840,
+        "sha256": {
+          "observer": "d0422f0a3462b584517b7612e81208fd3ef84247dac46cc452cf003a8ccb6054",
+          "pangu": "09f0d9d6807aaef9c7690a864790d029e8102b20af56b2d469be370a8a54efd4",
+          "zeroclaw": "5b1d097684a8f6ab69fe5d2f7a897b9532e4a50d0a4ad24e490f8cb8b275ee85"
+        }
+      },
+      {
+        "arch": "arm32",
+        "trial": 2,
+        "name": "zeroclaw",
+        "mode": "read",
+        "elapsed_ms": 31639.795,
+        "peak_kib": 28348,
+        "processes": [
+          [
+            5617571000,
+            37257366000,
+            28348
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 2,
+        "name": "pangu",
+        "mode": "read",
+        "elapsed_ms": 10593.223,
+        "peak_kib": 8484,
+        "processes": [
+          [
+            37455856000,
+            48049079000,
+            8484
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 2,
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "elapsed_ms": 23292.46,
+        "peak_kib": 28804,
+        "processes": [
+          [
+            48515090000,
+            71429364000,
+            28800
+          ],
+          [
+            48489270000,
+            71659493000,
+            28804
+          ],
+          [
+            48611927000,
+            71453569000,
+            28804
+          ],
+          [
+            48457040000,
+            71749500000,
+            28792
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 2,
+        "name": "pangu",
+        "mode": "parallel",
+        "elapsed_ms": 3122.781,
+        "peak_kib": 8836,
+        "processes": [
+          [
+            72571463000,
+            75560079000,
+            8528
+          ],
+          [
+            72548608000,
+            75483516000,
+            8836
+          ],
+          [
+            72468932000,
+            75436164000,
+            8528
+          ],
+          [
+            72518892000,
+            75591713000,
+            8700
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 2,
+        "name": "zeroclaw",
+        "mode": "history",
+        "elapsed_ms": 17742.804,
+        "peak_kib": 29380,
+        "processes": [
+          [
+            76136655000,
+            93879459000,
+            29380
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 2,
+        "name": "pangu",
+        "mode": "history",
+        "elapsed_ms": 33567.955,
+        "peak_kib": 9856,
+        "processes": [
+          [
+            94042943000,
+            127610898000,
+            9856
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 3,
+        "mode": "boot",
+        "seconds": 5.920443722046912,
+        "usable_kib": 253840,
+        "sha256": {
+          "observer": "d0422f0a3462b584517b7612e81208fd3ef84247dac46cc452cf003a8ccb6054",
+          "pangu": "09f0d9d6807aaef9c7690a864790d029e8102b20af56b2d469be370a8a54efd4",
+          "zeroclaw": "5b1d097684a8f6ab69fe5d2f7a897b9532e4a50d0a4ad24e490f8cb8b275ee85"
+        }
+      },
+      {
+        "arch": "arm32",
+        "trial": 3,
+        "name": "pangu",
+        "mode": "read",
+        "elapsed_ms": 9696.492,
+        "peak_kib": 8544,
+        "processes": [
+          [
+            5921915000,
+            15618407000,
+            8544
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 3,
+        "name": "zeroclaw",
+        "mode": "read",
+        "elapsed_ms": 31642.229,
+        "peak_kib": 28348,
+        "processes": [
+          [
+            15793564000,
+            47435793000,
+            28348
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 3,
+        "name": "pangu",
+        "mode": "parallel",
+        "elapsed_ms": 2132.155,
+        "peak_kib": 8708,
+        "processes": [
+          [
+            47865202000,
+            49971626000,
+            8704
+          ],
+          [
+            47845179000,
+            49900381000,
+            8708
+          ],
+          [
+            47858531000,
+            49912385000,
+            8552
+          ],
+          [
+            47839471000,
+            49951364000,
+            8596
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 3,
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "elapsed_ms": 10936.783,
+        "peak_kib": 28812,
+        "processes": [
+          [
+            50607212000,
+            61304021000,
+            28812
+          ],
+          [
+            50588830000,
+            61454047000,
+            28796
+          ],
+          [
+            50553668000,
+            61135424000,
+            28796
+          ],
+          [
+            50517264000,
+            61270688000,
+            28812
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 3,
+        "name": "pangu",
+        "mode": "history",
+        "elapsed_ms": 33628.285,
+        "peak_kib": 9620,
+        "processes": [
+          [
+            61772455000,
+            95400740000,
+            9620
+          ]
+        ]
+      },
+      {
+        "arch": "arm32",
+        "trial": 3,
+        "name": "zeroclaw",
+        "mode": "history",
+        "elapsed_ms": 22742.325,
+        "peak_kib": 29400,
+        "processes": [
+          [
+            95541718000,
+            118284043000,
+            29400
+          ]
+        ]
+      }
+    ],
+    "binary_bytes": {
+      "pangu": 2480936,
+      "zeroclaw": 43278792
+    }
+  },
+  "all_metrics_pass": false,
+  "installed_bytes": {
+    "cli": 3037424,
+    "cli_elf": 20409048,
+    "install": 8938510,
+    "install_elf": 25481910
+  },
+  "regression": "Linux x86_64 Release 112/112, including forced JSONL rename failure, retry and byte-for-byte comparison",
+  "arm64_pangu_bytes": {
+    "cli": 2822840,
+    "shared": 14072200,
+    "ca": 167431,
+    "runtime": 17062471
+  },
+  "arm32_pangu_bytes": {
+    "cli": 2480936,
+    "shared": 11454976,
+    "ca": 167431,
+    "runtime": 14103343
+  },
+  "conditions": [
+    "Final run after compiler exit and removal of temporary host swap. Linux timing separate from virtual boards. Some independent diagnostic runs overlapped ARM64. Same guest RAM and no swap throughout.",
+    "Tools require actual file proof. Four CLI processes overlap, peak is max individual wait4. Local model only.",
+    "Trial 0 excluded. 64 replies x 16 x 64 B, verified prefix each turn. ZeroClaw native tools. Both references use 256 history entries and 131072 context for long runs. Default configurations failed at request 52. NullClaw debounce included, original controller timeout at 180 seconds.",
+    "ARM32 NullClaw Zig 0.16.0 build fails on 64-bit atomic in channels/qq.zig. No reduced build substituted.",
+    "No physical board or real provider in this comparison."
+  ],
+  "reopen": {
+    "bytes": 20959095,
+    "samples": {
+      "before": [
+        {
+          "elapsed_ms": 115.925898,
+          "peak_kib": 52696
+        },
+        {
+          "elapsed_ms": 88.583997,
+          "peak_kib": 52760
+        },
+        {
+          "elapsed_ms": 105.377271,
+          "peak_kib": 52616
+        }
+      ],
+      "after": [
+        {
+          "elapsed_ms": 112.539655,
+          "peak_kib": 30332
+        },
+        {
+          "elapsed_ms": 91.414496,
+          "peak_kib": 30400
+        },
+        {
+          "elapsed_ms": 103.923044,
+          "peak_kib": 30408
+        }
+      ]
+    },
+    "medians": {
+      "before": {
+        "elapsed_ms": 105.377271,
+        "peak_kib": 52696
+      },
+      "after": {
+        "elapsed_ms": 103.923044,
+        "peak_kib": 30400
+      }
+    },
+    "passed": true,
+    "sha256": {
+      "before": "9197aa60ddbcbce7094970e286a0a9139c7f5d1ff35670eeb0c8098c0a50ed90",
+      "pangu_agent_cli": "1b241777c42d6dd75bbe326679f70f2623194c2c91087400fb50e8c4d72fb061"
+    }
+  },
+  "paired_history": {
+    "raw": [
+      {
+        "build": "stage",
+        "trial": 0,
+        "elapsed_ms": 2070.100917,
+        "peak_kib": 34644
+      },
+      {
+        "build": "new",
+        "trial": 0,
+        "elapsed_ms": 1601.260443,
+        "peak_kib": 14164
+      },
+      {
+        "build": "new",
+        "trial": 1,
+        "elapsed_ms": 1523.774062,
+        "peak_kib": 14252
+      },
+      {
+        "build": "stage",
+        "trial": 1,
+        "elapsed_ms": 2010.680336,
+        "peak_kib": 34664
+      },
+      {
+        "build": "stage",
+        "trial": 2,
+        "elapsed_ms": 1678.427661,
+        "peak_kib": 34712
+      },
+      {
+        "build": "new",
+        "trial": 2,
+        "elapsed_ms": 1327.237922,
+        "peak_kib": 14056
+      },
+      {
+        "build": "new",
+        "trial": 3,
+        "elapsed_ms": 1398.139779,
+        "peak_kib": 14036
+      },
+      {
+        "build": "stage",
+        "trial": 3,
+        "elapsed_ms": 1535.307455,
+        "peak_kib": 34564
+      }
+    ],
+    "median": {
+      "stage": {
+        "sha256": "64772bc09da74b508c8539103766fb3fdcc8a331b04b7c94745a8c55d8ebeb83",
+        "elapsed_ms": 1678.427661,
+        "peak_kib": 34664
+      },
+      "new": {
+        "sha256": "0c8f70c4190fb02182a48e3839345d3caec0580bbd579dac8bd40cc512481e61",
+        "elapsed_ms": 1398.139779,
+        "peak_kib": 14056
+      }
+    },
+    "stage": "before spans, identical release packaging",
+    "note": "Isolated storage comparison before deferring short-log watches. Not the final binary."
+  },
+  "early_watch": {
+    "note": "Superseded samples retained for diagnosis. The first matrix overlapped cross compilation on Linux and ARM64, then a desktop repeat without cross compilation confirmed a short-session regression. The simulation forces inotify_init1 failure only as a diagnostic.",
+    "first_matrix": {
+      "cli": {
+        "platform": "x86_64 Ubuntu 24.04.5 LTS 6.18.58.1-microsoft-standard-WSL2 7827 MiB",
+        "builds": "PanGu default Release, NullClaw ReleaseSmall, ZeroClaw cargo --locked --release defaults",
+        "workload": "One warmup, nine rotations per case, clean HOME per process. CLI help and one loopback chat completion, no tool calls. Not a TUI, hardware cold boot or model inference benchmark.",
+        "prompt": "Reply with the benchmark response only.",
+        "model": "deepseek-chat",
+        "timing": "Monotonic fork to server POST header read and process exit.",
+        "memory": "Linux wait4 ru_maxrss KiB, not simultaneous sum of descendants.",
+        "size": "Stripped executable, plus ldd files, plus separately probed curl and its additional libraries. Excludes CA, SDK and other external tools.",
+        "beats_both": {
+          "binary_bytes": true,
+          "elf_bytes": false,
+          "elf_plus_curl_bytes": true,
+          "help_median.elapsed_ms": false,
+          "help_median.peak_kib": false,
+          "turn_median.request_ms": true,
+          "turn_median.elapsed_ms": false,
+          "turn_median.peak_kib": false
+        },
+        "all_metrics_pass": false,
+        "samples": {
+          "pangu": {
+            "commit": null,
+            "sha256": "0c8f70c4190fb02182a48e3839345d3caec0580bbd579dac8bd40cc512481e61",
+            "binary_bytes": 3037424,
+            "elf_bytes": 20409048,
+            "libraries": {
+              "libcurl.so.4.8.0": 828224,
+              "ld-linux-x86-64.so.2": 236616,
+              "libbrotlicommon.so.1.1.0": 141640,
+              "libbrotlidec.so.1.1.0": 51512,
+              "libc.so.6": 2125328,
+              "libcom_err.so.2.1": 18504,
+              "libcrypto.so.3": 5309400,
+              "libexpat.so.1.9.1": 190728,
+              "libgcc_s.so.1": 183024,
+              "libgssapi_krb5.so.2.2": 338696,
+              "libidn2.so.0.4.0": 133192,
+              "libk5crypto.so.3.1": 178648,
+              "libkeyutils.so.1.10": 22600,
+              "libkrb5.so.3.3": 823488,
+              "libkrb5support.so.0.1": 47904,
+              "libm.so.6": 952616,
+              "libnghttp2.so.14.26.0": 170352,
+              "libpsl.so.5.3.4": 75768,
+              "libresolv.so.2": 64008,
+              "libsqlite3.so.0.8.6": 1468440,
+              "libssl.so.3": 696512,
+              "libunistring.so.5.0.0": 1755312,
+              "libutf8proc.so.3.0.0": 350200,
+              "libuv.so.1.0.0": 211032,
+              "libyaml-0.so.2.0.9": 129016,
+              "libz.so.1.3": 113000,
+              "libzstd.so.1.5.5": 755864
+            },
+            "help": [
+              {
+                "exit": 0,
+                "elapsed_ms": 6.039021,
+                "peak_kib": 7672
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 11.412574,
+                "peak_kib": 7756
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 6.390886,
+                "peak_kib": 7448
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 8.690214,
+                "peak_kib": 7828
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 6.877065,
+                "peak_kib": 7720
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 5.986177,
+                "peak_kib": 7920
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 6.896169,
+                "peak_kib": 7668
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 12.175466,
+                "peak_kib": 7980
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 7.88304,
+                "peak_kib": 8012
+              }
+            ],
+            "turn": [
+              {
+                "exit": 0,
+                "elapsed_ms": 63.22699,
+                "peak_kib": 12208,
+                "request_ms": 35.161829
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 79.035087,
+                "peak_kib": 12356,
+                "request_ms": 44.181723
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 136.673701,
+                "peak_kib": 12380,
+                "request_ms": 54.535465
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 56.314863,
+                "peak_kib": 12292,
+                "request_ms": 45.306312
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 49.343045,
+                "peak_kib": 12484,
+                "request_ms": 37.923913
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 52.36447,
+                "peak_kib": 12400,
+                "request_ms": 42.108849
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 69.559155,
+                "peak_kib": 11920,
+                "request_ms": 46.070416
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 80.421057,
+                "peak_kib": 12016,
+                "request_ms": 50.944571
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 79.840563,
+                "peak_kib": 12516,
+                "request_ms": 35.762136
+              }
+            ],
+            "exec_curl": false,
+            "elf_plus_curl_bytes": 20409048,
+            "help_median": {
+              "exit": 0,
+              "elapsed_ms": 6.896169,
+              "peak_kib": 7756
+            },
+            "turn_median": {
+              "exit": 0,
+              "elapsed_ms": 69.559155,
+              "peak_kib": 12356,
+              "request_ms": 44.181723
+            }
+          },
+          "nullclaw": {
+            "commit": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+            "sha256": "a0fed27028028d5c7a24a9ca8969e56a318fda5d63e7a6a9b45071e672533783",
+            "binary_bytes": 5505272,
+            "elf_bytes": 7867216,
+            "libraries": {
+              "ld-linux-x86-64.so.2": 236616,
+              "libc.so.6": 2125328
+            },
+            "help": [
+              {
+                "exit": 0,
+                "elapsed_ms": 1.541196,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 1.680188,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 1.581141,
+                "peak_kib": 4344
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 2.414153,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 1.446871,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 2.684196,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 4.058613,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 5.291778,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 1.906295,
+                "peak_kib": 4348
+              }
+            ],
+            "turn": [
+              {
+                "exit": 0,
+                "elapsed_ms": 52.221424,
+                "peak_kib": 12188,
+                "request_ms": 49.375208
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 55.486313,
+                "peak_kib": 12004,
+                "request_ms": 52.064339
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 52.90955,
+                "peak_kib": 11980,
+                "request_ms": 49.930513
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 84.659665,
+                "peak_kib": 11976,
+                "request_ms": 79.826645
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 91.00572,
+                "peak_kib": 12188,
+                "request_ms": 87.542828
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 66.50486,
+                "peak_kib": 11924,
+                "request_ms": 62.393637
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 64.997072,
+                "peak_kib": 11920,
+                "request_ms": 61.599227
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 74.3497,
+                "peak_kib": 12020,
+                "request_ms": 71.016599
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 61.255106,
+                "peak_kib": 11936,
+                "request_ms": 50.416104
+              }
+            ],
+            "exec_curl": true,
+            "elf_plus_curl_bytes": 25846752,
+            "help_median": {
+              "exit": 0,
+              "elapsed_ms": 1.906295,
+              "peak_kib": 4348
+            },
+            "turn_median": {
+              "exit": 0,
+              "elapsed_ms": 64.997072,
+              "peak_kib": 11980,
+              "request_ms": 61.599227
+            }
+          },
+          "zeroclaw": {
+            "commit": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb",
+            "sha256": "fed4afac7d04401d39738da5546613067c212d69de8c298415978e0587d41be8",
+            "binary_bytes": 55656560,
+            "elf_bytes": 59154144,
+            "libraries": {
+              "ld-linux-x86-64.so.2": 236616,
+              "libc.so.6": 2125328,
+              "libgcc_s.so.1": 183024,
+              "libm.so.6": 952616
+            },
+            "help": [
+              {
+                "exit": 0,
+                "elapsed_ms": 17.955865,
+                "peak_kib": 19792
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 21.800264,
+                "peak_kib": 19092
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 26.010782,
+                "peak_kib": 19740
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 35.703802,
+                "peak_kib": 19452
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 47.298398,
+                "peak_kib": 19724
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 24.731677,
+                "peak_kib": 19968
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 33.4624,
+                "peak_kib": 19768
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 20.401791,
+                "peak_kib": 19552
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 21.902627,
+                "peak_kib": 19296
+              }
+            ],
+            "turn": [
+              {
+                "exit": 0,
+                "elapsed_ms": 284.059657,
+                "peak_kib": 39068,
+                "request_ms": 213.694472
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 280.609479,
+                "peak_kib": 38952,
+                "request_ms": 209.056576
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 282.374392,
+                "peak_kib": 39036,
+                "request_ms": 220.431203
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 383.293742,
+                "peak_kib": 38388,
+                "request_ms": 267.059104
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 314.863782,
+                "peak_kib": 38924,
+                "request_ms": 243.950053
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 281.070658,
+                "peak_kib": 39192,
+                "request_ms": 215.963699
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 290.08653,
+                "peak_kib": 38940,
+                "request_ms": 222.489266
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 332.739946,
+                "peak_kib": 38704,
+                "request_ms": 272.026536
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 299.094122,
+                "peak_kib": 39028,
+                "request_ms": 228.828847
+              }
+            ],
+            "exec_curl": false,
+            "elf_plus_curl_bytes": 59154144,
+            "help_median": {
+              "exit": 0,
+              "elapsed_ms": 24.731677,
+              "peak_kib": 19724
+            },
+            "turn_median": {
+              "exit": 0,
+              "elapsed_ms": 290.08653,
+              "peak_kib": 38952,
+              "request_ms": 222.489266
+            }
+          }
+        }
+      },
+      "linux": {
+        "missing": [],
+        "median": {
+          "read.elapsed_ms": {
+            "pangu": 82.861333,
+            "nullclaw": 160.935388,
+            "zeroclaw": 235.203704
+          },
+          "read.peak_kib": {
+            "pangu": 12200,
+            "nullclaw": 11980,
+            "zeroclaw": 38708
+          },
+          "parallel.elapsed_ms": {
+            "pangu": 281.523167,
+            "nullclaw": 406.384625,
+            "zeroclaw": 856.147376
+          },
+          "parallel.peak_kib": {
+            "pangu": 12324,
+            "nullclaw": 12128,
+            "zeroclaw": 39204
+          },
+          "history.elapsed_ms": {
+            "pangu": 1527.566788,
+            "nullclaw": 190676.894062,
+            "zeroclaw": 1512.685605
+          },
+          "history.peak_kib": {
+            "pangu": 14068,
+            "nullclaw": 12016,
+            "zeroclaw": 44048
+          }
+        },
+        "beats_both": {
+          "read.elapsed_ms": true,
+          "read.peak_kib": false,
+          "parallel.elapsed_ms": true,
+          "parallel.peak_kib": false,
+          "history.elapsed_ms": false,
+          "history.peak_kib": false
+        },
+        "raw": [
+          {
+            "name": "pangu",
+            "mode": "read",
+            "trial": 0,
+            "elapsed_ms": 77.827628,
+            "peak_kib": 12392
+          },
+          {
+            "name": "nullclaw",
+            "mode": "read",
+            "trial": 0,
+            "elapsed_ms": 125.648364,
+            "peak_kib": 11788
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "read",
+            "trial": 0,
+            "elapsed_ms": 242.560629,
+            "peak_kib": 39144
+          },
+          {
+            "name": "nullclaw",
+            "mode": "read",
+            "trial": 1,
+            "elapsed_ms": 117.048315,
+            "peak_kib": 11996
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "read",
+            "trial": 1,
+            "elapsed_ms": 234.210491,
+            "peak_kib": 38880
+          },
+          {
+            "name": "pangu",
+            "mode": "read",
+            "trial": 1,
+            "elapsed_ms": 81.365518,
+            "peak_kib": 12184
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "read",
+            "trial": 2,
+            "elapsed_ms": 235.203704,
+            "peak_kib": 38708
+          },
+          {
+            "name": "pangu",
+            "mode": "read",
+            "trial": 2,
+            "elapsed_ms": 82.861333,
+            "peak_kib": 12200
+          },
+          {
+            "name": "nullclaw",
+            "mode": "read",
+            "trial": 2,
+            "elapsed_ms": 171.449359,
+            "peak_kib": 11980
+          },
+          {
+            "name": "pangu",
+            "mode": "read",
+            "trial": 3,
+            "elapsed_ms": 98.588153,
+            "peak_kib": 12476
+          },
+          {
+            "name": "nullclaw",
+            "mode": "read",
+            "trial": 3,
+            "elapsed_ms": 160.935388,
+            "peak_kib": 11948
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "read",
+            "trial": 3,
+            "elapsed_ms": 262.285197,
+            "peak_kib": 38576
+          },
+          {
+            "name": "pangu",
+            "mode": "parallel",
+            "trial": 0,
+            "elapsed_ms": 135.870009,
+            "peak_kib": 12464
+          },
+          {
+            "name": "nullclaw",
+            "mode": "parallel",
+            "trial": 0,
+            "elapsed_ms": 197.321271,
+            "peak_kib": 12076
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "trial": 0,
+            "elapsed_ms": 377.421235,
+            "peak_kib": 38980
+          },
+          {
+            "name": "nullclaw",
+            "mode": "parallel",
+            "trial": 1,
+            "elapsed_ms": 226.256066,
+            "peak_kib": 12128
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "trial": 1,
+            "elapsed_ms": 536.853224,
+            "peak_kib": 39204
+          },
+          {
+            "name": "pangu",
+            "mode": "parallel",
+            "trial": 1,
+            "elapsed_ms": 215.51379,
+            "peak_kib": 12380
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "trial": 2,
+            "elapsed_ms": 961.741975,
+            "peak_kib": 38796
+          },
+          {
+            "name": "pangu",
+            "mode": "parallel",
+            "trial": 2,
+            "elapsed_ms": 407.31613,
+            "peak_kib": 12324
+          },
+          {
+            "name": "nullclaw",
+            "mode": "parallel",
+            "trial": 2,
+            "elapsed_ms": 406.384625,
+            "peak_kib": 12108
+          },
+          {
+            "name": "pangu",
+            "mode": "parallel",
+            "trial": 3,
+            "elapsed_ms": 281.523167,
+            "peak_kib": 12264
+          },
+          {
+            "name": "nullclaw",
+            "mode": "parallel",
+            "trial": 3,
+            "elapsed_ms": 783.285068,
+            "peak_kib": 12176
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "trial": 3,
+            "elapsed_ms": 856.147376,
+            "peak_kib": 39528
+          },
+          {
+            "name": "pangu",
+            "mode": "history",
+            "trial": 0,
+            "elapsed_ms": 3425.738363,
+            "peak_kib": 14232
+          },
+          {
+            "name": "nullclaw",
+            "mode": "history",
+            "trial": 0,
+            "elapsed_ms": 227933.532228,
+            "peak_kib": 12060
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "history",
+            "trial": 0,
+            "elapsed_ms": 8927.769748,
+            "peak_kib": 43884
+          },
+          {
+            "name": "nullclaw",
+            "mode": "history",
+            "trial": 1,
+            "elapsed_ms": 190676.894062,
+            "peak_kib": 12016
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "history",
+            "trial": 1,
+            "elapsed_ms": 1532.830377,
+            "peak_kib": 44048
+          },
+          {
+            "name": "pangu",
+            "mode": "history",
+            "trial": 1,
+            "elapsed_ms": 2013.228958,
+            "peak_kib": 14068
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "history",
+            "trial": 2,
+            "elapsed_ms": 1512.685605,
+            "peak_kib": 44376
+          },
+          {
+            "name": "pangu",
+            "mode": "history",
+            "trial": 2,
+            "elapsed_ms": 1323.089174,
+            "peak_kib": 14124
+          },
+          {
+            "name": "nullclaw",
+            "mode": "history",
+            "trial": 2,
+            "elapsed_ms": 191724.046843,
+            "peak_kib": 12112
+          },
+          {
+            "name": "pangu",
+            "mode": "history",
+            "trial": 3,
+            "elapsed_ms": 1527.566788,
+            "peak_kib": 14056
+          },
+          {
+            "name": "nullclaw",
+            "mode": "history",
+            "trial": 3,
+            "elapsed_ms": 190405.198681,
+            "peak_kib": 12012
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "history",
+            "trial": 3,
+            "elapsed_ms": 1193.816516,
+            "peak_kib": 43856
+          }
+        ]
+      },
+      "arm64": {
+        "missing": [],
+        "median": {
+          "read.elapsed_ms": {
+            "pangu": 820.9668,
+            "nullclaw": 3081.474144,
+            "zeroclaw": 6516.516096
+          },
+          "read.peak_kib": {
+            "pangu": 11528,
+            "nullclaw": 5964,
+            "zeroclaw": 25848
+          },
+          "parallel.elapsed_ms": {
+            "pangu": 4572.485808,
+            "nullclaw": 11156.999696,
+            "zeroclaw": 23068.430592
+          },
+          "parallel.peak_kib": {
+            "pangu": 12004,
+            "nullclaw": 6028,
+            "zeroclaw": 26000
+          },
+          "history.elapsed_ms": {
+            "pangu": 8556.117696,
+            "nullclaw": 243015.479152,
+            "zeroclaw": 26543.57216
+          },
+          "history.peak_kib": {
+            "pangu": 13172,
+            "nullclaw": 6172,
+            "zeroclaw": 27128
+          }
+        },
+        "beats_both": {
+          "read.elapsed_ms": true,
+          "read.peak_kib": false,
+          "parallel.elapsed_ms": true,
+          "parallel.peak_kib": false,
+          "history.elapsed_ms": true,
+          "history.peak_kib": false
+        },
+        "raw": [
+          {
+            "arch": "arm64",
+            "trial": 1,
+            "mode": "boot",
+            "seconds": 11.487950988928787,
+            "usable_kib": 249732,
+            "sha256": {
+              "observer": "568ea4571cb724fbd229214dcf45edd483c888d0409eff55f05e59f8a5ebf713",
+              "pangu": "f7a99fc365a8b56580b90fbb6e967267bdd1285b02e6dbca9933238eb2f90eaf",
+              "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+              "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+            }
+          },
+          {
+            "arch": "arm64",
+            "trial": 1,
+            "name": "pangu",
+            "mode": "read",
+            "elapsed_ms": 2637.000768,
+            "peak_kib": 11528,
+            "processes": [
+              [
+                11349633392,
+                13986634160,
+                11528
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 1,
+            "name": "nullclaw",
+            "mode": "read",
+            "elapsed_ms": 6803.775088,
+            "peak_kib": 5964,
+            "processes": [
+              [
+                14629244704,
+                21433019792,
+                5964
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 1,
+            "name": "zeroclaw",
+            "mode": "read",
+            "elapsed_ms": 20068.417184,
+            "peak_kib": 25848,
+            "processes": [
+              [
+                22291155232,
+                42359572416,
+                25848
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 1,
+            "name": "pangu",
+            "mode": "parallel",
+            "elapsed_ms": 9695.959344,
+            "peak_kib": 12004,
+            "processes": [
+              [
+                43657053536,
+                52733878800,
+                12004
+              ],
+              [
+                43603692944,
+                52935159888,
+                11908
+              ],
+              [
+                43613547952,
+                52745812096,
+                11872
+              ],
+              [
+                43553416032,
+                53249375376,
+                11884
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 1,
+            "name": "nullclaw",
+            "mode": "parallel",
+            "elapsed_ms": 12931.426544,
+            "peak_kib": 6028,
+            "processes": [
+              [
+                55244969248,
+                67815634208,
+                5912
+              ],
+              [
+                55364001408,
+                67506653296,
+                6028
+              ],
+              [
+                55183955648,
+                67859867888,
+                5936
+              ],
+              [
+                55351324800,
+                68115382192,
+                5916
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 1,
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "elapsed_ms": 26015.747184,
+            "peak_kib": 26000,
+            "processes": [
+              [
+                69001353056,
+                94985437216,
+                25972
+              ],
+              [
+                69063236320,
+                94729678496,
+                25996
+              ],
+              [
+                68969690032,
+                94969162016,
+                25996
+              ],
+              [
+                69006714096,
+                94802915952,
+                26000
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 1,
+            "name": "pangu",
+            "mode": "history",
+            "elapsed_ms": 9853.119616,
+            "peak_kib": 13172,
+            "processes": [
+              [
+                95584804656,
+                105437924272,
+                13172
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 1,
+            "name": "nullclaw",
+            "mode": "history",
+            "elapsed_ms": 243015.479152,
+            "peak_kib": 6188,
+            "processes": [
+              [
+                105631490080,
+                348646969232,
+                6188
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 1,
+            "name": "zeroclaw",
+            "mode": "history",
+            "elapsed_ms": 25666.72296,
+            "peak_kib": 27152,
+            "processes": [
+              [
+                348922112032,
+                374588834992,
+                27152
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 2,
+            "mode": "boot",
+            "seconds": 6.414866934996098,
+            "usable_kib": 249732,
+            "sha256": {
+              "observer": "568ea4571cb724fbd229214dcf45edd483c888d0409eff55f05e59f8a5ebf713",
+              "pangu": "f7a99fc365a8b56580b90fbb6e967267bdd1285b02e6dbca9933238eb2f90eaf",
+              "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+              "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+            }
+          },
+          {
+            "arch": "arm64",
+            "trial": 2,
+            "name": "nullclaw",
+            "mode": "read",
+            "elapsed_ms": 2160.857376,
+            "peak_kib": 5860,
+            "processes": [
+              [
+                5707015552,
+                7867872928,
+                5860
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 2,
+            "name": "zeroclaw",
+            "mode": "read",
+            "elapsed_ms": 5557.127632,
+            "peak_kib": 25848,
+            "processes": [
+              [
+                8063787744,
+                13620915376,
+                25848
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 2,
+            "name": "pangu",
+            "mode": "read",
+            "elapsed_ms": 820.9668,
+            "peak_kib": 11872,
+            "processes": [
+              [
+                13843051296,
+                14664018096,
+                11872
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 2,
+            "name": "nullclaw",
+            "mode": "parallel",
+            "elapsed_ms": 11156.999696,
+            "peak_kib": 6044,
+            "processes": [
+              [
+                15177841632,
+                25707253488,
+                6044
+              ],
+              [
+                15157855168,
+                25950199344,
+                5912
+              ],
+              [
+                15237116384,
+                26314854864,
+                5848
+              ],
+              [
+                15274356384,
+                25968796144,
+                5888
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 2,
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "elapsed_ms": 23068.430592,
+            "peak_kib": 26016,
+            "processes": [
+              [
+                26987114832,
+                50051205152,
+                26016
+              ],
+              [
+                26982774560,
+                50028907616,
+                25984
+              ],
+              [
+                27097290288,
+                49963422736,
+                25988
+              ],
+              [
+                27099373760,
+                49998085760,
+                25980
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 2,
+            "name": "pangu",
+            "mode": "parallel",
+            "elapsed_ms": 4572.485808,
+            "peak_kib": 11968,
+            "processes": [
+              [
+                51171520096,
+                55744005904,
+                11664
+              ],
+              [
+                51177702720,
+                55545067040,
+                11968
+              ],
+              [
+                51301073040,
+                55553325776,
+                11544
+              ],
+              [
+                51174396336,
+                55460977168,
+                11444
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 2,
+            "name": "nullclaw",
+            "mode": "history",
+            "elapsed_ms": 414928.187872,
+            "peak_kib": 6120,
+            "processes": [
+              [
+                56319345312,
+                471247533184,
+                6120
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 2,
+            "name": "zeroclaw",
+            "mode": "history",
+            "elapsed_ms": 57019.380224,
+            "peak_kib": 27128,
+            "processes": [
+              [
+                472578445488,
+                529597825712,
+                27128
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 2,
+            "name": "pangu",
+            "mode": "history",
+            "elapsed_ms": 8556.117696,
+            "peak_kib": 12868,
+            "processes": [
+              [
+                529827219984,
+                538383337680,
+                12868
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 3,
+            "mode": "boot",
+            "seconds": 5.559135376941413,
+            "usable_kib": 249732,
+            "sha256": {
+              "observer": "568ea4571cb724fbd229214dcf45edd483c888d0409eff55f05e59f8a5ebf713",
+              "pangu": "f7a99fc365a8b56580b90fbb6e967267bdd1285b02e6dbca9933238eb2f90eaf",
+              "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+              "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+            }
+          },
+          {
+            "arch": "arm64",
+            "trial": 3,
+            "name": "zeroclaw",
+            "mode": "read",
+            "elapsed_ms": 6516.516096,
+            "peak_kib": 25784,
+            "processes": [
+              [
+                4556008256,
+                11072524352,
+                25784
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 3,
+            "name": "pangu",
+            "mode": "read",
+            "elapsed_ms": 789.984464,
+            "peak_kib": 11340,
+            "processes": [
+              [
+                11364841696,
+                12154826160,
+                11340
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 3,
+            "name": "nullclaw",
+            "mode": "read",
+            "elapsed_ms": 3081.474144,
+            "peak_kib": 6044,
+            "processes": [
+              [
+                12378111472,
+                15459585616,
+                6044
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 3,
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "elapsed_ms": 21140.237536,
+            "peak_kib": 25984,
+            "processes": [
+              [
+                16199431088,
+                36466683216,
+                25984
+              ],
+              [
+                16178380400,
+                37318617936,
+                25968
+              ],
+              [
+                16250586048,
+                35457432400,
+                25980
+              ],
+              [
+                16301135136,
+                36818768416,
+                25972
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 3,
+            "name": "pangu",
+            "mode": "parallel",
+            "elapsed_ms": 3518.029696,
+            "peak_kib": 12036,
+            "processes": [
+              [
+                38148986208,
+                41457499616,
+                11900
+              ],
+              [
+                38025898400,
+                40842537088,
+                11900
+              ],
+              [
+                38079778640,
+                41251487984,
+                12036
+              ],
+              [
+                38265628048,
+                41543928096,
+                11648
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 3,
+            "name": "nullclaw",
+            "mode": "parallel",
+            "elapsed_ms": 8038.98664,
+            "peak_kib": 5984,
+            "processes": [
+              [
+                42263150656,
+                50005604560,
+                5964
+              ],
+              [
+                42247327872,
+                50286314512,
+                5888
+              ],
+              [
+                42290664496,
+                49874416496,
+                5984
+              ],
+              [
+                42317602080,
+                49949751168,
+                5964
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 3,
+            "name": "zeroclaw",
+            "mode": "history",
+            "elapsed_ms": 26543.57216,
+            "peak_kib": 27096,
+            "processes": [
+              [
+                50611652672,
+                77155224832,
+                27096
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 3,
+            "name": "pangu",
+            "mode": "history",
+            "elapsed_ms": 8096.557328,
+            "peak_kib": 13184,
+            "processes": [
+              [
+                77327314208,
+                85423871536,
+                13184
+              ]
+            ]
+          },
+          {
+            "arch": "arm64",
+            "trial": 3,
+            "name": "nullclaw",
+            "mode": "history",
+            "elapsed_ms": 232801.858192,
+            "peak_kib": 6172,
+            "processes": [
+              [
+                85594635728,
+                318396493920,
+                6172
+              ]
+            ]
+          }
+        ]
+      },
+      "arm32": {
+        "missing": [
+          "nullclaw"
+        ],
+        "median": {
+          "read.elapsed_ms": {
+            "pangu": 14859.281,
+            "zeroclaw": 41635.434
+          },
+          "read.peak_kib": {
+            "pangu": 8456,
+            "zeroclaw": 28348
+          },
+          "parallel.elapsed_ms": {
+            "pangu": 2381.502,
+            "zeroclaw": 13059.637
+          },
+          "parallel.peak_kib": {
+            "pangu": 8792,
+            "zeroclaw": 28804
+          },
+          "history.elapsed_ms": {
+            "pangu": 35325.554,
+            "zeroclaw": 17258.353
+          },
+          "history.peak_kib": {
+            "pangu": 9908,
+            "zeroclaw": 29348
+          }
+        },
+        "beats_both": {
+          "read.elapsed_ms": null,
+          "read.peak_kib": null,
+          "parallel.elapsed_ms": null,
+          "parallel.peak_kib": null,
+          "history.elapsed_ms": null,
+          "history.peak_kib": null
+        },
+        "raw": [
+          {
+            "arch": "arm32",
+            "trial": 1,
+            "mode": "boot",
+            "seconds": 12.042868916061707,
+            "usable_kib": 253840,
+            "sha256": {
+              "observer": "d0422f0a3462b584517b7612e81208fd3ef84247dac46cc452cf003a8ccb6054",
+              "pangu": "ba703c1ca601ca259d682839fc9d2e15a421eaf5f37ffc529a5c018a667d19fd",
+              "zeroclaw": "5b1d097684a8f6ab69fe5d2f7a897b9532e4a50d0a4ad24e490f8cb8b275ee85"
+            }
+          },
+          {
+            "arch": "arm32",
+            "trial": 1,
+            "name": "pangu",
+            "mode": "read",
+            "elapsed_ms": 14859.281,
+            "peak_kib": 8324,
+            "processes": [
+              [
+                11334546000,
+                26193827000,
+                8324
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 1,
+            "name": "zeroclaw",
+            "mode": "read",
+            "elapsed_ms": 58803.182,
+            "peak_kib": 28360,
+            "processes": [
+              [
+                26757681000,
+                85560863000,
+                28360
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 1,
+            "name": "pangu",
+            "mode": "parallel",
+            "elapsed_ms": 4838.687,
+            "peak_kib": 8792,
+            "processes": [
+              [
+                87001786000,
+                91729885000,
+                8704
+              ],
+              [
+                86966077000,
+                91494509000,
+                8792
+              ],
+              [
+                86891198000,
+                91463066000,
+                8584
+              ],
+              [
+                87013134000,
+                91544816000,
+                8792
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 1,
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "elapsed_ms": 18528.873,
+            "peak_kib": 28868,
+            "processes": [
+              [
+                92279897000,
+                110544608000,
+                28800
+              ],
+              [
+                92290760000,
+                110808770000,
+                28788
+              ],
+              [
+                92332631000,
+                110788726000,
+                28868
+              ],
+              [
+                92336193000,
+                110238713000,
+                28788
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 1,
+            "name": "pangu",
+            "mode": "history",
+            "elapsed_ms": 104929.85,
+            "peak_kib": 9772,
+            "processes": [
+              [
+                111875799000,
+                216805649000,
+                9772
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 1,
+            "name": "zeroclaw",
+            "mode": "history",
+            "elapsed_ms": 31496.065,
+            "peak_kib": 29400,
+            "processes": [
+              [
+                217360406000,
+                248856471000,
+                29400
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 2,
+            "mode": "boot",
+            "seconds": 10.886389478924684,
+            "usable_kib": 253840,
+            "sha256": {
+              "observer": "d0422f0a3462b584517b7612e81208fd3ef84247dac46cc452cf003a8ccb6054",
+              "pangu": "ba703c1ca601ca259d682839fc9d2e15a421eaf5f37ffc529a5c018a667d19fd",
+              "zeroclaw": "5b1d097684a8f6ab69fe5d2f7a897b9532e4a50d0a4ad24e490f8cb8b275ee85"
+            }
+          },
+          {
+            "arch": "arm32",
+            "trial": 2,
+            "name": "zeroclaw",
+            "mode": "read",
+            "elapsed_ms": 41635.434,
+            "peak_kib": 28348,
+            "processes": [
+              [
+                9970602000,
+                51606036000,
+                28348
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 2,
+            "name": "pangu",
+            "mode": "read",
+            "elapsed_ms": 15187.611,
+            "peak_kib": 8456,
+            "processes": [
+              [
+                51998638000,
+                67186249000,
+                8456
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 2,
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "elapsed_ms": 13059.637,
+            "peak_kib": 28804,
+            "processes": [
+              [
+                67637937000,
+                80480490000,
+                28780
+              ],
+              [
+                67583100000,
+                80642737000,
+                28792
+              ],
+              [
+                67635220000,
+                80572769000,
+                28796
+              ],
+              [
+                67631080000,
+                80484124000,
+                28804
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 2,
+            "name": "pangu",
+            "mode": "parallel",
+            "elapsed_ms": 2381.502,
+            "peak_kib": 9004,
+            "processes": [
+              [
+                81206113000,
+                83349270000,
+                8556
+              ],
+              [
+                81242237000,
+                83433216000,
+                9004
+              ],
+              [
+                81177892000,
+                83396374000,
+                8792
+              ],
+              [
+                81157748000,
+                83539250000,
+                8632
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 2,
+            "name": "zeroclaw",
+            "mode": "history",
+            "elapsed_ms": 17258.353,
+            "peak_kib": 29348,
+            "processes": [
+              [
+                83832138000,
+                101090491000,
+                29348
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 2,
+            "name": "pangu",
+            "mode": "history",
+            "elapsed_ms": 35325.554,
+            "peak_kib": 9936,
+            "processes": [
+              [
+                101249636000,
+                136575190000,
+                9936
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 3,
+            "mode": "boot",
+            "seconds": 6.111671676044352,
+            "usable_kib": 253840,
+            "sha256": {
+              "observer": "d0422f0a3462b584517b7612e81208fd3ef84247dac46cc452cf003a8ccb6054",
+              "pangu": "ba703c1ca601ca259d682839fc9d2e15a421eaf5f37ffc529a5c018a667d19fd",
+              "zeroclaw": "5b1d097684a8f6ab69fe5d2f7a897b9532e4a50d0a4ad24e490f8cb8b275ee85"
+            }
+          },
+          {
+            "arch": "arm32",
+            "trial": 3,
+            "name": "pangu",
+            "mode": "read",
+            "elapsed_ms": 9647.742,
+            "peak_kib": 8536,
+            "processes": [
+              [
+                6020088000,
+                15667830000,
+                8536
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 3,
+            "name": "zeroclaw",
+            "mode": "read",
+            "elapsed_ms": 32250.532,
+            "peak_kib": 28348,
+            "processes": [
+              [
+                15838323000,
+                48088855000,
+                28348
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 3,
+            "name": "pangu",
+            "mode": "parallel",
+            "elapsed_ms": 2282.797,
+            "peak_kib": 8792,
+            "processes": [
+              [
+                48464040000,
+                50738409000,
+                8792
+              ],
+              [
+                48503696000,
+                50604976000,
+                8784
+              ],
+              [
+                48455612000,
+                50691691000,
+                8680
+              ],
+              [
+                48531538000,
+                50696399000,
+                8516
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 3,
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "elapsed_ms": 12369.074,
+            "peak_kib": 28796,
+            "processes": [
+              [
+                51291922000,
+                63494079000,
+                28796
+              ],
+              [
+                51311249000,
+                63422928000,
+                28788
+              ],
+              [
+                51282800000,
+                63651874000,
+                28788
+              ],
+              [
+                51362338000,
+                63426512000,
+                28796
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 3,
+            "name": "pangu",
+            "mode": "history",
+            "elapsed_ms": 33980.638,
+            "peak_kib": 9908,
+            "processes": [
+              [
+                63979178000,
+                97959816000,
+                9908
+              ]
+            ]
+          },
+          {
+            "arch": "arm32",
+            "trial": 3,
+            "name": "zeroclaw",
+            "mode": "history",
+            "elapsed_ms": 16655.87,
+            "peak_kib": 29340,
+            "processes": [
+              [
+                98092925000,
+                114748795000,
+                29340
+              ]
+            ]
+          }
+        ]
+      },
+      "all_metrics_pass": false
+    },
+    "desktop_repeat": {
+      "linux": {
+        "missing": [],
+        "median": {
+          "read.elapsed_ms": {
+            "pangu": 50.260538,
+            "nullclaw": 68.987887,
+            "zeroclaw": 109.824181
+          },
+          "read.peak_kib": {
+            "pangu": 12488,
+            "nullclaw": 12076,
+            "zeroclaw": 39096
+          },
+          "parallel.elapsed_ms": {
+            "pangu": 80.51531,
+            "nullclaw": 97.731027,
+            "zeroclaw": 173.796786
+          },
+          "parallel.peak_kib": {
+            "pangu": 12528,
+            "nullclaw": 12108,
+            "zeroclaw": 39248
+          },
+          "history.elapsed_ms": {
+            "pangu": 824.220968,
+            "nullclaw": 191118.889683,
+            "zeroclaw": 969.084862
+          },
+          "history.peak_kib": {
+            "pangu": 14356,
+            "nullclaw": 11976,
+            "zeroclaw": 44296
+          }
+        },
+        "beats_both": {
+          "read.elapsed_ms": true,
+          "read.peak_kib": false,
+          "parallel.elapsed_ms": true,
+          "parallel.peak_kib": false,
+          "history.elapsed_ms": true,
+          "history.peak_kib": false
+        },
+        "raw": [
+          {
+            "name": "pangu",
+            "mode": "read",
+            "trial": 0,
+            "elapsed_ms": 45.084113,
+            "peak_kib": 12600
+          },
+          {
+            "name": "nullclaw",
+            "mode": "read",
+            "trial": 0,
+            "elapsed_ms": 67.595464,
+            "peak_kib": 12080
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "read",
+            "trial": 0,
+            "elapsed_ms": 120.86569,
+            "peak_kib": 38892
+          },
+          {
+            "name": "nullclaw",
+            "mode": "read",
+            "trial": 1,
+            "elapsed_ms": 69.721326,
+            "peak_kib": 11952
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "read",
+            "trial": 1,
+            "elapsed_ms": 107.870377,
+            "peak_kib": 39196
+          },
+          {
+            "name": "pangu",
+            "mode": "read",
+            "trial": 1,
+            "elapsed_ms": 54.351177,
+            "peak_kib": 12432
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "read",
+            "trial": 2,
+            "elapsed_ms": 114.812083,
+            "peak_kib": 39096
+          },
+          {
+            "name": "pangu",
+            "mode": "read",
+            "trial": 2,
+            "elapsed_ms": 32.415848,
+            "peak_kib": 12488
+          },
+          {
+            "name": "nullclaw",
+            "mode": "read",
+            "trial": 2,
+            "elapsed_ms": 68.987887,
+            "peak_kib": 12076
+          },
+          {
+            "name": "pangu",
+            "mode": "read",
+            "trial": 3,
+            "elapsed_ms": 50.260538,
+            "peak_kib": 12556
+          },
+          {
+            "name": "nullclaw",
+            "mode": "read",
+            "trial": 3,
+            "elapsed_ms": 64.573221,
+            "peak_kib": 12092
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "read",
+            "trial": 3,
+            "elapsed_ms": 109.824181,
+            "peak_kib": 39008
+          },
+          {
+            "name": "pangu",
+            "mode": "parallel",
+            "trial": 0,
+            "elapsed_ms": 88.649035,
+            "peak_kib": 12456
+          },
+          {
+            "name": "nullclaw",
+            "mode": "parallel",
+            "trial": 0,
+            "elapsed_ms": 91.766965,
+            "peak_kib": 11988
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "trial": 0,
+            "elapsed_ms": 166.051084,
+            "peak_kib": 39172
+          },
+          {
+            "name": "nullclaw",
+            "mode": "parallel",
+            "trial": 1,
+            "elapsed_ms": 104.389997,
+            "peak_kib": 12108
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "trial": 1,
+            "elapsed_ms": 176.251217,
+            "peak_kib": 39312
+          },
+          {
+            "name": "pangu",
+            "mode": "parallel",
+            "trial": 1,
+            "elapsed_ms": 80.51531,
+            "peak_kib": 12680
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "trial": 2,
+            "elapsed_ms": 173.796786,
+            "peak_kib": 39248
+          },
+          {
+            "name": "pangu",
+            "mode": "parallel",
+            "trial": 2,
+            "elapsed_ms": 64.793892,
+            "peak_kib": 12528
+          },
+          {
+            "name": "nullclaw",
+            "mode": "parallel",
+            "trial": 2,
+            "elapsed_ms": 97.731027,
+            "peak_kib": 12148
+          },
+          {
+            "name": "pangu",
+            "mode": "parallel",
+            "trial": 3,
+            "elapsed_ms": 87.546609,
+            "peak_kib": 12356
+          },
+          {
+            "name": "nullclaw",
+            "mode": "parallel",
+            "trial": 3,
+            "elapsed_ms": 91.46373,
+            "peak_kib": 12004
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "parallel",
+            "trial": 3,
+            "elapsed_ms": 165.754504,
+            "peak_kib": 39132
+          },
+          {
+            "name": "pangu",
+            "mode": "history",
+            "trial": 0,
+            "elapsed_ms": 1102.266679,
+            "peak_kib": 14616
+          },
+          {
+            "name": "nullclaw",
+            "mode": "history",
+            "trial": 0,
+            "elapsed_ms": 189636.367875,
+            "peak_kib": 12108
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "history",
+            "trial": 0,
+            "elapsed_ms": 1232.487453,
+            "peak_kib": 44160
+          },
+          {
+            "name": "nullclaw",
+            "mode": "history",
+            "trial": 1,
+            "elapsed_ms": 190694.219367,
+            "peak_kib": 11960
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "history",
+            "trial": 1,
+            "elapsed_ms": 999.443993,
+            "peak_kib": 44036
+          },
+          {
+            "name": "pangu",
+            "mode": "history",
+            "trial": 1,
+            "elapsed_ms": 958.896187,
+            "peak_kib": 14156
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "history",
+            "trial": 2,
+            "elapsed_ms": 969.084862,
+            "peak_kib": 44296
+          },
+          {
+            "name": "pangu",
+            "mode": "history",
+            "trial": 2,
+            "elapsed_ms": 824.220968,
+            "peak_kib": 14356
+          },
+          {
+            "name": "nullclaw",
+            "mode": "history",
+            "trial": 2,
+            "elapsed_ms": 191118.889683,
+            "peak_kib": 12064
+          },
+          {
+            "name": "pangu",
+            "mode": "history",
+            "trial": 3,
+            "elapsed_ms": 699.01501,
+            "peak_kib": 14388
+          },
+          {
+            "name": "nullclaw",
+            "mode": "history",
+            "trial": 3,
+            "elapsed_ms": 191243.492739,
+            "peak_kib": 11976
+          },
+          {
+            "name": "zeroclaw",
+            "mode": "history",
+            "trial": 3,
+            "elapsed_ms": 900.228253,
+            "peak_kib": 44364
+          }
+        ]
+      },
+      "cli": {
+        "platform": "x86_64 Ubuntu 24.04.5 LTS 6.18.58.1-microsoft-standard-WSL2 7827 MiB",
+        "builds": "PanGu default Release, NullClaw ReleaseSmall, ZeroClaw cargo --locked --release defaults",
+        "workload": "One warmup, nine rotations per case, clean HOME per process. CLI help and one loopback chat completion, no tool calls. Not a TUI, hardware cold boot or model inference benchmark.",
+        "prompt": "Reply with the benchmark response only.",
+        "model": "deepseek-chat",
+        "timing": "Monotonic fork to server POST header read and process exit.",
+        "memory": "Linux wait4 ru_maxrss KiB, not simultaneous sum of descendants.",
+        "size": "Stripped executable, plus ldd files, plus separately probed curl and its additional libraries. Excludes CA, SDK and other external tools.",
+        "beats_both": {
+          "binary_bytes": true,
+          "elf_bytes": false,
+          "elf_plus_curl_bytes": true,
+          "help_median.elapsed_ms": false,
+          "help_median.peak_kib": false,
+          "turn_median.request_ms": true,
+          "turn_median.elapsed_ms": false,
+          "turn_median.peak_kib": false
+        },
+        "all_metrics_pass": false,
+        "samples": {
+          "pangu": {
+            "commit": null,
+            "sha256": "0c8f70c4190fb02182a48e3839345d3caec0580bbd579dac8bd40cc512481e61",
+            "binary_bytes": 3037424,
+            "elf_bytes": 20409048,
+            "libraries": {
+              "libcurl.so.4.8.0": 828224,
+              "ld-linux-x86-64.so.2": 236616,
+              "libbrotlicommon.so.1.1.0": 141640,
+              "libbrotlidec.so.1.1.0": 51512,
+              "libc.so.6": 2125328,
+              "libcom_err.so.2.1": 18504,
+              "libcrypto.so.3": 5309400,
+              "libexpat.so.1.9.1": 190728,
+              "libgcc_s.so.1": 183024,
+              "libgssapi_krb5.so.2.2": 338696,
+              "libidn2.so.0.4.0": 133192,
+              "libk5crypto.so.3.1": 178648,
+              "libkeyutils.so.1.10": 22600,
+              "libkrb5.so.3.3": 823488,
+              "libkrb5support.so.0.1": 47904,
+              "libm.so.6": 952616,
+              "libnghttp2.so.14.26.0": 170352,
+              "libpsl.so.5.3.4": 75768,
+              "libresolv.so.2": 64008,
+              "libsqlite3.so.0.8.6": 1468440,
+              "libssl.so.3": 696512,
+              "libunistring.so.5.0.0": 1755312,
+              "libutf8proc.so.3.0.0": 350200,
+              "libuv.so.1.0.0": 211032,
+              "libyaml-0.so.2.0.9": 129016,
+              "libz.so.1.3": 113000,
+              "libzstd.so.1.5.5": 755864
+            },
+            "help": [
+              {
+                "exit": 0,
+                "elapsed_ms": 5.385437,
+                "peak_kib": 7848
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 5.127651,
+                "peak_kib": 8088
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 3.513731,
+                "peak_kib": 7788
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 5.118503,
+                "peak_kib": 7500
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 3.801009,
+                "peak_kib": 8000
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 3.473991,
+                "peak_kib": 7988
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 3.925691,
+                "peak_kib": 7968
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 16.709704,
+                "peak_kib": 7704
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 3.281798,
+                "peak_kib": 7344
+              }
+            ],
+            "turn": [
+              {
+                "exit": 0,
+                "elapsed_ms": 56.758869,
+                "peak_kib": 11976,
+                "request_ms": 16.295776
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 47.074392,
+                "peak_kib": 12224,
+                "request_ms": 20.517173
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 40.909493,
+                "peak_kib": 12444,
+                "request_ms": 17.987093
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 48.199547,
+                "peak_kib": 12396,
+                "request_ms": 19.214666
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 36.952115,
+                "peak_kib": 12184,
+                "request_ms": 15.85465
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 51.66782,
+                "peak_kib": 12456,
+                "request_ms": 17.499002
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 31.458168,
+                "peak_kib": 12652,
+                "request_ms": 24.402207
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 39.503248,
+                "peak_kib": 12188,
+                "request_ms": 16.366473
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 42.71123,
+                "peak_kib": 12356,
+                "request_ms": 18.087973
+              }
+            ],
+            "exec_curl": false,
+            "elf_plus_curl_bytes": 20409048,
+            "help_median": {
+              "exit": 0,
+              "elapsed_ms": 3.925691,
+              "peak_kib": 7848
+            },
+            "turn_median": {
+              "exit": 0,
+              "elapsed_ms": 42.71123,
+              "peak_kib": 12356,
+              "request_ms": 17.987093
+            }
+          },
+          "nullclaw": {
+            "commit": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+            "sha256": "a0fed27028028d5c7a24a9ca8969e56a318fda5d63e7a6a9b45071e672533783",
+            "binary_bytes": 5505272,
+            "elf_bytes": 7867216,
+            "libraries": {
+              "ld-linux-x86-64.so.2": 236616,
+              "libc.so.6": 2125328
+            },
+            "help": [
+              {
+                "exit": 0,
+                "elapsed_ms": 1.344916,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 1.244661,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 1.06002,
+                "peak_kib": 4344
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 1.098782,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 1.130682,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 0.888327,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 1.174216,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 1.329793,
+                "peak_kib": 4348
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 0.876523,
+                "peak_kib": 4348
+              }
+            ],
+            "turn": [
+              {
+                "exit": 0,
+                "elapsed_ms": 25.893089,
+                "peak_kib": 11924,
+                "request_ms": 24.161112
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 22.707318,
+                "peak_kib": 12040,
+                "request_ms": 19.872416
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 23.831139,
+                "peak_kib": 12048,
+                "request_ms": 21.987244
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 23.343563,
+                "peak_kib": 12060,
+                "request_ms": 21.872708
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 22.658109,
+                "peak_kib": 11952,
+                "request_ms": 20.986953
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 22.895405,
+                "peak_kib": 11912,
+                "request_ms": 21.248642
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 22.933604,
+                "peak_kib": 11972,
+                "request_ms": 21.225372
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 21.282334,
+                "peak_kib": 12124,
+                "request_ms": 19.461588
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 21.183786,
+                "peak_kib": 12016,
+                "request_ms": 19.369402
+              }
+            ],
+            "exec_curl": true,
+            "elf_plus_curl_bytes": 25846752,
+            "help_median": {
+              "exit": 0,
+              "elapsed_ms": 1.130682,
+              "peak_kib": 4348
+            },
+            "turn_median": {
+              "exit": 0,
+              "elapsed_ms": 22.895405,
+              "peak_kib": 12016,
+              "request_ms": 21.225372
+            }
+          },
+          "zeroclaw": {
+            "commit": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb",
+            "sha256": "fed4afac7d04401d39738da5546613067c212d69de8c298415978e0587d41be8",
+            "binary_bytes": 55656560,
+            "elf_bytes": 59154144,
+            "libraries": {
+              "ld-linux-x86-64.so.2": 236616,
+              "libc.so.6": 2125328,
+              "libgcc_s.so.1": 183024,
+              "libm.so.6": 952616
+            },
+            "help": [
+              {
+                "exit": 0,
+                "elapsed_ms": 11.898183,
+                "peak_kib": 20196
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 10.862579,
+                "peak_kib": 19884
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 10.783609,
+                "peak_kib": 20080
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 9.281128,
+                "peak_kib": 19704
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 8.647069,
+                "peak_kib": 19260
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 9.257253,
+                "peak_kib": 19624
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 7.604831,
+                "peak_kib": 19896
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 9.248987,
+                "peak_kib": 19888
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 8.065002,
+                "peak_kib": 19132
+              }
+            ],
+            "turn": [
+              {
+                "exit": 0,
+                "elapsed_ms": 102.312315,
+                "peak_kib": 38680,
+                "request_ms": 75.996837
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 107.884437,
+                "peak_kib": 38928,
+                "request_ms": 79.874666
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 107.841955,
+                "peak_kib": 39208,
+                "request_ms": 80.630158
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 107.419817,
+                "peak_kib": 38832,
+                "request_ms": 78.250458
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 99.282438,
+                "peak_kib": 38856,
+                "request_ms": 75.821485
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 116.232876,
+                "peak_kib": 39008,
+                "request_ms": 82.65716
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 113.146794,
+                "peak_kib": 39196,
+                "request_ms": 82.937341
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 116.593303,
+                "peak_kib": 39100,
+                "request_ms": 84.386149
+              },
+              {
+                "exit": 0,
+                "elapsed_ms": 117.843155,
+                "peak_kib": 38956,
+                "request_ms": 83.179249
+              }
+            ],
+            "exec_curl": false,
+            "elf_plus_curl_bytes": 59154144,
+            "help_median": {
+              "exit": 0,
+              "elapsed_ms": 9.257253,
+              "peak_kib": 19884
+            },
+            "turn_median": {
+              "exit": 0,
+              "elapsed_ms": 107.884437,
+              "peak_kib": 38956,
+              "request_ms": 80.630158
+            }
+          }
+        }
+      }
+    },
+    "inotify_probe": {
+      "early": [
+        {
+          "exit": 0,
+          "elapsed_ms": 39.408201,
+          "peak_kib": 11864,
+          "request_ms": 14.638727
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 41.054363,
+          "peak_kib": 11868,
+          "request_ms": 16.318006
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 43.837568,
+          "peak_kib": 11928,
+          "request_ms": 15.733068
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 42.082233,
+          "peak_kib": 12080,
+          "request_ms": 14.748754
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 39.962279,
+          "peak_kib": 11824,
+          "request_ms": 15.832402
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 42.208588,
+          "peak_kib": 11988,
+          "request_ms": 17.889635
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 39.796578,
+          "peak_kib": 11908,
+          "request_ms": 21.03222
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 38.813739,
+          "peak_kib": 11852,
+          "request_ms": 18.588399
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 38.577054,
+          "peak_kib": 11860,
+          "request_ms": 15.973585
+        }
+      ],
+      "deferred": [
+        {
+          "exit": 0,
+          "elapsed_ms": 20.53698,
+          "peak_kib": 11940,
+          "request_ms": 15.653979
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 21.650308,
+          "peak_kib": 11956,
+          "request_ms": 17.219084
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 19.811148,
+          "peak_kib": 12148,
+          "request_ms": 15.468852
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 21.159578,
+          "peak_kib": 11964,
+          "request_ms": 16.683793
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 21.230307,
+          "peak_kib": 12156,
+          "request_ms": 16.594364
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 25.146551,
+          "peak_kib": 12128,
+          "request_ms": 19.240072
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 22.324022,
+          "peak_kib": 11952,
+          "request_ms": 17.531502
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 25.63814,
+          "peak_kib": 11908,
+          "request_ms": 19.504754
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 22.366098,
+          "peak_kib": 11968,
+          "request_ms": 17.161921
+        }
+      ]
+    }
+  }
+}

@@ -1,6 +1,7 @@
+#include "scope-stop.h"
 #include "tool-path.h"
 #include <pangu/services/execution.h>
-#include <pangu/services/schema.h>
+#include "tool-schema.h"
 #include <uv.h>
 #include <yyjson.h>
 #include <fcntl.h>
@@ -10,6 +11,7 @@
 #define SL(s) ((pangu_slice){s,sizeof(s)-1})
 #define MAX_BYTES 51200u
 typedef struct {
+  atomic_int stop;
   pg_execution_tools_config config;
   pg_tools_service service;
   pangu_tool tools[4];
@@ -74,7 +76,7 @@ static pangu_status validate_arguments(void *ctx,pangu_slice schema,pangu_slice 
   execution *e=ctx;
   return e->config.validate_arguments ?
     e->config.validate_arguments(e->config.validator_ctx,schema,args,sink,sc) :
-    pg_schema_normalize(NULL,schema,args,sink,sc);
+    pg_tool_normalize(schema,args,sink,sc);
 }
 static const char *string(yyjson_val *root,const char *key,const char *fallback) {
   yyjson_val *v=yyjson_obj_get(root,key);
@@ -210,9 +212,20 @@ static pangu_status run_shell(execution *e, pangu_core *owner, pg_process_reques
   free(script);
   return st;
 }
+typedef struct {
+  execution *service;
+  pangu_core *core;
+} execution_poll;
+static void poll_execution(void *ctx) {
+  execution_poll *p = ctx;
+  pg_execution_tools_config *cfg = &p->service->config;
+  if (cfg->poll) cfg->poll(cfg->poll_ctx);
+  if (atomic_load(&p->service->stop)) pangu_core_cancel(p->core);
+}
 static pangu_status execute(void *ctx,pangu_core *owner,const pangu_content *call,
                             pangu_tool_sink sink,void *sink_ctx) {
   execution *e=ctx;
+  if (atomic_load(&e->stop)) pangu_core_cancel(owner);
   if (pangu_core_is_cancelled(owner)) return PANGU_CANCELLED;
   yyjson_doc *d=yyjson_read(call->data.data,call->data.len,0);
   if (!d) return PANGU_TOOL_ERROR;
@@ -223,8 +236,9 @@ static pangu_status execute(void *ctx,pangu_core *owner,const pangu_content *cal
   int ls=call->name.len==2&&!memcmp(call->name.data,"ls",2);
   const char *path=string(root,"path",".");
   const char *pattern=string(root,"pattern",NULL), *command=string(root,"command",NULL);
+  execution_poll dispatch = {e, owner};
   pg_process_request request={.cwd=e->config.cwd,.env=e->config.env,
-    .poll=e->config.poll,.poll_ctx=e->config.poll_ctx};
+    .poll=poll_execution,.poll_ctx=&dispatch};
   int code=0; pangu_status st=PANGU_OK;
   char *absolute=NULL;
   if (!shell && path) {
@@ -342,13 +356,15 @@ static pg_status install(pg_scope *scope,const void *cfg,size_t size) {
     "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"limit\":{\"type\":\"integer\",\"minimum\":1}},\"additionalProperties\":false}"};
   for (size_t i=0;i<4;++i) e->tools[i]=(pangu_tool){.name={names[i],strlen(names[i])},
     .description=SL("Native execution/search: bash tail 2000 lines/50KB with full spill; searches head 50KB with result limits"),
-    .schema_json={schemas[i],strlen(schemas[i])},.ctx=e,.validate=c->validate?validate:NULL,.validate_call=(!c->validate_arguments && c->validate==pg_schema_validate)?pg_schema_normalize_tool:NULL,.validate_arguments=(c->validate_arguments || c->validate==pg_schema_validate)?validate_arguments:NULL,.execute=execute};
+    .schema_json={schemas[i],strlen(schemas[i])},.ctx=e,.validate=c->validate?validate:NULL,.validate_call=PG_TOOL_NORMALIZER(c),.validate_arguments=PG_TOOL_ARGUMENTS(c)?validate_arguments:NULL,.execute=execute};
   if (powershell_program(c->shell)) {
     e->tools[0].name=SL("powershell");
     e->tools[0].description=SL("Execute a PowerShell command in the current working directory. Returns combined stdout and stderr, retaining the last 2000 lines or 50KB and saving overflow to a temp file. Optional timeout in seconds.");
   }
   e->service=(pg_tools_service){e->tools,4};
   pg_status st=pg_scope_defer(scope,destroy,e); if (st) { free(e); return st; }
+  st = watch_scope_stop(scope, &e->stop);
+  if (st) return st;
   return pg_service_register(scope,PG_NAME(PG_EXECUTION_TOOLS_SERVICE),1,&e->service,e);
 }
 const pg_plugin pg_execution_tools_plugin={1,sizeof(pg_plugin),{"pangu.tools.execution",sizeof("pangu.tools.execution")-1},NULL,0,install};

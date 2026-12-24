@@ -1,8 +1,10 @@
-"""Linux PTY comparison with an identical file, SSE model and verified reopen."""
+"""Linux PTY or headless comparison with the same file, SSE model and verified reopen."""
 import argparse
 import hashlib
 import platform
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from concurrent.futures import ThreadPoolExecutor
+import select
 import base64, re, os, json, pty, subprocess, sys, tempfile, termios, threading,time,statistics
 from pathlib import Path
 root=Path(__file__).resolve().parents[2]
@@ -10,21 +12,34 @@ sys.path[:0]=[str(root/'tests/tui'),str(root/'tools/integration')]
 from session_pty import Terminal
 from resource_sampling import proc
 parser = argparse.ArgumentParser(description=__doc__)
-for option in ('default-cli', 'code-cli', 'node', 'pi-cli', 'output'):
+comparison = parser.add_mutually_exclusive_group(required=True)
+comparison.add_argument('--code-cli', type=Path)
+comparison.add_argument('--baseline-cli', type=Path)
+parser.add_argument('--long-pty', action='store_true')
+parser.add_argument('--headless', action='store_true')
+parser.add_argument('--parallel', type=int, choices=(1,4), default=1)
+for option in ('default-cli', 'node', 'pi-cli', 'output'):
     parser.add_argument('--' + option, type=Path, required=True)
 parser.add_argument('--repeats', type=int, default=6)
 options = parser.parse_args()
 if platform.system() != 'Linux' or options.repeats not in range(3, 31, 3):
     parser.error('Linux /proc and a multiple of three repeats (3..30) are required')
+if options.headless and options.long_pty:
+    parser.error('long PTY workload needs an interactive terminal')
+if options.parallel != 1 and not options.headless:
+    parser.error('parallel runs require headless mode')
+other = 'baseline' if options.baseline_cli else 'code'
 binaries = {name: getattr(options, name).resolve() for name in
-            ('default_cli', 'code_cli', 'node', 'pi_cli')}
+            ('default_cli', other+'_cli', 'node', 'pi_cli')}
 prompt='C06 fixed input'
-answer='fixture streaming reply'
+pieces = [f'part-{i:03d} ' + 'x'*54 + '\n' for i in range(64)] if options.long_pty else ['fixture ', 'streaming ', 'reply']
+answer=''.join(pieces)
 file_text='C06 deterministic file content'
-requests=[]
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def do_POST(self):
+        self.server.timestamps.append(time.perf_counter())
         req=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         assert self.path=='/v1/chat/completions',self.path
         assert req['model']=='deepseek-chat',req['model']
@@ -36,16 +51,18 @@ class Handler(BaseHTTPRequestHandler):
             assert ('codemode' in names)==(self.server.host=='code'), names
             name='codemode' if self.server.host=='code' else 'read'
             args={'code':"text(await tools.read({path:'fixture.txt'}))"} if name=='codemode' else {'path':'fixture.txt'}
-            requests.append('request')
+            self.server.steps.append('request')
             chunks=[{'tool_calls':[{'index':0,'id':'fixture-read','type':'function','function':{'name':name,'arguments':json.dumps(args)}}]}]
         else:
             assert last['role']=='tool' and last['tool_call_id']=='fixture-read' and file_text in str(last['content']), last
-            requests.append('result')
-            chunks=[{'content':text} for text in ('fixture ','streaming ','reply')]
+            self.server.steps.append('result')
+            chunks=[{'content':text} for text in pieces]
         self.send_response(200)
         self.send_header('Content-Type','text/event-stream')
         self.end_headers()
         for i,delta in enumerate(chunks):
+            if options.long_pty and i:
+                time.sleep(.02)
             final=i==len(chunks)-1
             chunk={'id':'fixture-response','object':'chat.completion.chunk','model':'deepseek-chat','created':1,
                    'choices':[{'index':0,'delta':{'role':'assistant',**delta},'finish_reason':('tool_calls' if len(chunks)==1 else 'stop') if final else None}]}
@@ -54,7 +71,30 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
         self.wfile.write(b'data: [DONE]\n\n')
 
-def sample(host,url):
+def reopen(host,entry,session,wd,agent,env):
+    if host=='pi':
+        html=wd/'record.html'
+        subprocess.run([*entry,'--export',session,html],env=env,cwd=wd,capture_output=True,check=True,timeout=15)
+        saved=base64.b64decode(re.search(r'<script[^>]*id="session-data"[^>]*>([^<]+)</script>',html.read_text())[1]).decode()
+    else:
+        saved=subprocess.check_output([*entry,'open',session,'--agent-dir',agent],env=env,cwd=wd,text=True,timeout=15)
+    return saved
+
+def single(host):
+    with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
+        server.steps, server.timestamps, server.host = [], [], host
+        worker=threading.Thread(target=server.serve_forever,args=(.01,),daemon=True)
+        worker.start()
+        try:
+            row=sample(host,f'http://127.0.0.1:{server.server_port}',server)
+            if server.steps != ['request','result']:
+                raise RuntimeError(server.steps)
+            return row
+        finally:
+            server.shutdown()
+            worker.join()
+
+def sample(host,url,server):
     with tempfile.TemporaryDirectory() as d:
         wd=Path(d)
         session=wd/'record.jsonl'
@@ -70,13 +110,45 @@ def sample(host,url):
             cmd=[*entry,'--session',session,'--provider','fixture','--model','deepseek-chat','--tools','read','--no-extensions','--no-mcp','--no-skills','--no-context-files']
             ready=b'deepseek-chat'
         else:
-            entry=[binaries['code_cli' if host=='code' else 'default_cli']]
+            entry=[binaries[other+'_cli' if host==other else 'default_cli']]
             names=['read','codemode'] if host=='code' else ['read']
             (agent/'settings.json').write_text(json.dumps({'defaultTools':names}))
             cmd=[*entry,'create',session,'--agent-dir',agent,'--cwd',wd,'--tui']
             ready=b'Current leaf:'
+        if options.headless:
+            if host=='pi':
+                cmd += ['--print',prompt]
+            else:
+                cmd = cmd[:-1]+['--prompt',prompt]
+            begin=time.perf_counter()
+            with tempfile.TemporaryFile() as capture, subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=capture,
+                                  stderr=subprocess.STDOUT,cwd=wd,env=env) as child:
+                try:
+                    fd=os.pidfd_open(child.pid)
+                    try:
+                        if not select.select([fd],[],[],30)[0]:
+                            raise TimeoutError(host)
+                    finally:
+                        os.close(fd)
+                    _,status,usage=os.wait4(child.pid,0)
+                    child.returncode=os.waitstatus_to_exitcode(status)
+                    elapsed=(time.perf_counter()-begin)*1000
+                    capture.seek(0)
+                    output=capture.read()
+                    if child.returncode or answer.encode() not in output:
+                        raise RuntimeError((host,child.returncode,output[-300:]))
+                finally:
+                    if child.returncode is None:
+                        child.kill()
+            saved=reopen(host,entry,session,wd,agent,env)
+            assert prompt in saved and answer in saved and file_text in saved
+            return dict(first_request_ms=(server.timestamps[0]-begin)*1000,
+                        process_ms=elapsed,peak_rss_kib=usage.ru_maxrss,
+                        cpu_ms=1000*(usage.ru_utime+usage.ru_stime))
         t=Terminal.__new__(Terminal)
         t.master,t.slave=pty.openpty()
+        if options.long_pty:
+            termios.tcsetwinsize(t.slave,(32,100))
         t.saved=termios.tcgetattr(t.slave)
         t.output,t.cursor=bytearray(),0
         t.proc=None
@@ -88,9 +160,22 @@ def sample(host,url):
             ticks,rss,_=proc(t.proc.pid)
             time.sleep(.5)
             after_idle,_,_=proc(t.proc.pid)
+            if options.long_pty:
+                key_start=time.perf_counter()
+                t.send(prompt.encode())
+                t.until(prompt.encode())
+                echo_ms=(time.perf_counter()-key_start)*1000
             start=time.perf_counter()
-            t.send(prompt.encode()+b'\r')
-            t.until(answer.encode())
+            t.send(b'\r' if options.long_pty else prompt.encode()+b'\r')
+            extra={}
+            if options.long_pty:
+                t.until(b'part-000')
+                extra['first_chunk_ms']=(time.perf_counter()-start)*1000
+                t.until(b'part-063')
+                extra['echo_ms']=echo_ms
+                extra['output_bytes']=len(t.output)
+            else:
+                t.until(answer.encode())
             elapsed=(time.perf_counter()-start)*1000
             after_turn,_,peak=proc(t.proc.pid)
             if host=='pi':
@@ -98,15 +183,15 @@ def sample(host,url):
                 t.proc.wait(timeout=10)
                 assert t.proc.returncode==0,t.proc.returncode
                 assert termios.tcgetattr(t.slave)==t.saved
-                html=wd/'record.html'
-                subprocess.run([*entry,'--export',session,html],env=env,cwd=wd,capture_output=True,check=True,timeout=15)
-                saved=base64.b64decode(re.search(r'<script[^>]*id="session-data"[^>]*>([^<]+)</script>',html.read_text())[1]).decode()
             else:
                 t.close()
-                saved=subprocess.check_output([*entry,'open',session,'--agent-dir',agent],env=env,cwd=wd,text=True,timeout=15)
-            assert prompt in saved and answer in saved and file_text in saved,(host,saved[:200])
+            saved=reopen(host,entry,session,wd,agent,env)
+            expected = answer.rstrip('\n')
+            if host=='pi':
+                expected = json.dumps(expected)[1:-1]
+            assert prompt in saved and expected in saved and file_text in saved,(host,saved[:200])
             scale=1000/os.sysconf('SC_CLK_TCK')
-            return {'startup_ms':startup,'turn_ms':elapsed,'idle_rss_kib':rss,'peak_rss_kib':peak,
+            return {**extra,'first_request_ms':(server.timestamps[0]-start)*1000,'startup_ms':startup,'turn_ms':elapsed,'idle_rss_kib':rss,'peak_rss_kib':peak,
                     'idle_cpu_ms':(after_idle-ticks)*scale,'turn_cpu_ms':(after_turn-after_idle)*scale}
         finally:
             if t.proc is not None:
@@ -115,29 +200,29 @@ def sample(host,url):
                 os.close(t.master)
                 os.close(t.slave)
 
-with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
-    worker=threading.Thread(target=server.serve_forever,daemon=True)
-    worker.start()
-    url=f'http://127.0.0.1:{server.server_port}'
-    results={host:[] for host in ('pangu','code','pi')}
-    try:
-        for i in range(options.repeats):
-            order=list(results)
-            for host in order[i%3:]+order[:i%3]:
-                server.host=host
-                row=sample(host,url)
+with ThreadPoolExecutor(max_workers=options.parallel) as pool:
+    results={host:[] for host in ('pangu',other,'pi')}
+    for i in range(options.repeats):
+        order=list(results)
+        for host in order[i%3:]+order[:i%3]:
+            begin=time.perf_counter()
+            rows=list(pool.map(single,[host]*options.parallel))
+            wall=(time.perf_counter()-begin)*1000
+            for row in rows:
+                row['batch_with_reopen_ms']=wall
                 results[host].append(row)
-                print(host,row,flush=True)
-        assert requests==['request','result']*(3*options.repeats),requests
-    finally:
-        server.shutdown()
-        worker.join()
+            print(host,rows,flush=True)
     report={'samples':results,'median':{host:{k:statistics.median(x[k] for x in rows) for k in rows[0]} for host,rows in results.items()}}
     report['inputs'] = {k: {'path': str(p), 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()}
                         for k, p in binaries.items()}
     report['scope'] = ('Local HTTP SSE, fresh JSONL sessions. Direct read on PanGu and Pi, '
-                       'nested read on Code Mode. Startup markers are the leaf and Pi model label. '
+                       'Code Mode when selected nests the read. Startup markers are the leaf and Pi model label. '
                        'CPU uses process ticks. Idle window is 500 ms.')
+    if options.long_pty:
+        report['scope'] += ' 100x32 PTY, 64 x 64 B at 20 ms intervals. Output bytes through last marker, including startup.'
+    report.update(long_pty=options.long_pty, headless=options.headless, parallel=options.parallel)
+    if options.headless:
+        report['scope']='Fresh JSONL, same local SSE read, process launch to exit. Batch includes verified reopen. Peak RSS from wait4.'
     report['platform'] = platform.platform()
     options.output.parent.mkdir(parents=True, exist_ok=True)
     options.output.write_text(json.dumps(report,indent=2)+'\n')

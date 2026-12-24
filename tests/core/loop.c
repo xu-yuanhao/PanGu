@@ -491,13 +491,66 @@ static void failure_diagnostics(int trace) {
         CHECK(fail<199);
     }
 }
+static pangu_status borrowed_request(void *ctx,pangu_core *owner,const pangu_core *view,
+                                     pangu_model_sink sink,void *target) {
+    ++*(int *)ctx;
+    CHECK(view!=owner && pangu_core_message_count(view)==2);
+    const pangu_message *first=pangu_core_message_at(view,0);
+    CHECK(first==pangu_core_message_at(owner,0));
+    CHECK(pangu_core_message_at(view,1)==pangu_core_message_at(owner,pangu_core_message_count(owner)-1));
+    pangu_message reply={.role=PANGU_ASSISTANT,.stop_reason=PANGU_STOP};
+    pangu_status status=sink(target,&reply,1);
+    CHECK(pangu_core_message_count(view)==2 && pangu_core_message_at(view,0)==first);
+    CHECK(first->content[0].data.len==8192 && first->content[0].data.data[0]=='x');
+    return status;
+}
+static void borrowed_history(void) {
+    static const char body[8192]="x";
+    pangu_content block={.kind=PANGU_TEXT,.data={body,sizeof(body)}};
+    pangu_message history={.role=PANGU_USER,.content=&block,.content_count=1};
+    pangu_message hidden={.role=PANGU_CUSTOM,.custom_role=S("private")};
+    pangu_message prompt={.role=PANGU_USER};
+    /* Hidden messages in a retained group must still be filtered. */
+    pangu_core *seed=NULL,*first=NULL,*branch=NULL;
+    CHECK(pangu_core_create(NULL,&seed)==PANGU_OK);
+    CHECK(pangu_core_append(seed,&history)==PANGU_OK);
+    for (int i=0;i<63;++i) CHECK(pangu_core_append(seed,&hidden)==PANGU_OK);
+    CHECK(pangu_core_fork_messages(seed,&first)==PANGU_OK);
+    CHECK(pangu_core_fork_messages(first,&branch)==PANGU_OK);
+    pangu_core_destroy(seed);
+    pangu_core_destroy(first);
+    int requests=0;
+    pangu_loop_config grouped={.request=borrowed_request,.ctx=&requests};
+    CHECK(pangu_core_run(branch,&prompt,1,&grouped)==PANGU_OK && requests==1);
+    pangu_core_destroy(branch);
+    for (size_t fail=1;fail<100;++fail) {
+        memory mem={0};
+        pangu_core_config options={.allocator={&mem,allocate,release}};
+        pangu_core *owner=NULL;
+        CHECK(pangu_core_create(&options,&owner)==PANGU_OK);
+        CHECK(pangu_core_append(owner,&history)==PANGU_OK);
+        CHECK(pangu_core_append(owner,&hidden)==PANGU_OK);
+        const pangu_message *saved=pangu_core_message_at(owner,0);
+        int calls=0;
+        pangu_loop_config cfg={.ctx=&calls,.request=borrowed_request};
+        mem.fail=mem.calls+fail;
+        pangu_status status=pangu_core_run(owner,&prompt,1,&cfg);
+        CHECK(pangu_core_message_at(owner,0)==saved && mem.large==1);
+        if (status==PANGU_OK) CHECK(calls==1 && pangu_core_message_count(owner)==4);
+        else CHECK(status==PANGU_NOMEM && pangu_core_message_count(owner)<=3);
+        pangu_core_destroy(owner);
+        CHECK(!mem.live);
+        if (status==PANGU_OK) return;
+    }
+    CHECK(0);
+}
 int main(int argc,char **argv) {
     if (argc==2 && !strcmp(argv[1],"--trace-diagnostics")) { failure_diagnostics(1); return 0; }
     failure_diagnostics(0);
     if (argc==2 && !strcmp(argv[1],"--trace-failure-identity")) { failed_identities(1); return 0; }
     if (argc==2 && !strcmp(argv[1],"--trace-preparation")) { preparation_failures(1); return 0; }
     if (argc==2 && !strcmp(argv[1],"--trace-request-hooks")) { request_hook_failures(1); return 0; }
-    stream_allocation_regression(); request_hook_failures(0); preparation_failures(0); failed_identities(0); long_messages();
+    borrowed_history(); stream_allocation_regression(); request_hook_failures(0); preparation_failures(0); failed_identities(0); long_messages();
     (void)argv;
     allocation_failures();
     for (int mode=NORMAL;mode<=TERMINAL_ABORT;++mode) {

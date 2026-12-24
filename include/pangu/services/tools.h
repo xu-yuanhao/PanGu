@@ -24,6 +24,11 @@ typedef struct {
  * leases, dispose aggregate, dispose sources. Same serialized
  * administration/thread/cancellation rules as host.h. Available in
  * PanGu::services; no extra target or dependency is required. */
+/* As install below, but expose the result in the owner plugin's publication
+ * namespace. Private dependencies and cleanup stay with the child scope. */
+pg_status pg_tools_aggregate_publish(pg_scope *owner, pg_name output,
+                                     const pg_dependency *sources, size_t count,
+                                     pg_scope **out);
 pg_status pg_tools_aggregate_install(pg_scope *parent, pg_name output,
                                      const pg_dependency *sources,
                                      size_t source_count, pg_scope **out);

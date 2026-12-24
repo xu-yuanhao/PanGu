@@ -14,6 +14,8 @@ typedef struct {
   uint64_t active_generation_id; /* 0 = idle */
   uint64_t *inbox_ids;           /* queued submission IDs in admission order */
   size_t inbox_count;
+  size_t *steered;
+  size_t steering_count;
   pangu_usage usage;
 } pg_d_conv;
 
@@ -158,6 +160,9 @@ struct pg_durable {
   size_t listener_count;
 
   /* Borrowed execution configuration for built-in pi.generation & pi.tool */
+  uint64_t driver_conversation;
+  pangu_session *driver_session;
+  size_t driver_initial_steering;
   int has_loop_cfg;
   pangu_loop_config loop_cfg;
   const pg_durable_tool *tools;
@@ -170,6 +175,7 @@ struct pg_durable {
   pg_durable_runtime *active_model;
 };
 
+int pg_d_is_native(const void *);
 char *pg_d_strdup(const char *s, size_t n);
 void pg_d_add_usage(pangu_usage *dst, const pangu_usage *src);
 uint64_t pg_d_now(const pg_durable *d);

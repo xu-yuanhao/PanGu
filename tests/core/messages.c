@@ -63,6 +63,33 @@ int main(void) {
         CHECK(pangu_core_append(core,&invalid)==PANGU_INVALID);
         CHECK(pangu_core_message_count(core)==0);
     }
+    pangu_content body = {.kind=PANGU_TEXT, .data={"snapshot",8}};
+    pangu_message user = {.role=PANGU_USER, .content=&body, .content_count=1};
+    CHECK(pangu_core_append(core,&user)==PANGU_OK);
+    pangu_core *left=NULL,*right=NULL;
+    CHECK(pangu_core_fork_messages(core,&left)==PANGU_OK);
+    CHECK(pangu_core_fork_messages(left,&right)==PANGU_OK);
+    CHECK(pangu_core_message_at(core,0)!=pangu_core_message_at(left,0));
+    CHECK(pangu_core_message_at(left,0)==pangu_core_message_at(right,0));
+    CHECK(pangu_core_append(right,&user)==PANGU_OK);
+    CHECK(pangu_core_message_count(left)==1);
+    pangu_message alt={.role=PANGU_ASSISTANT};
+    CHECK(pangu_core_append(left,&alt)==PANGU_OK);
+    CHECK(pangu_core_message_at(left,1)->role==PANGU_ASSISTANT);
+    CHECK(pangu_core_message_at(right,1)->role==PANGU_USER);
+    CHECK(pangu_core_clear(left)==PANGU_OK);
+    pangu_core_destroy(left);
     pangu_core_destroy(core);
+    CHECK(!memcmp(pangu_core_message_at(right,0)->content[0].data.data,"snapshot",8));
+    for (int i=0;i<130;++i) CHECK(pangu_core_append(right,&user)==PANGU_OK);
+    pangu_core *branch=NULL;
+    CHECK(pangu_core_fork_messages(right,&left)==PANGU_OK);
+    CHECK(pangu_core_fork_messages(left,&branch)==PANGU_OK);
+    pangu_core_destroy(left);
+    pangu_core_destroy(right);
+    CHECK(!memcmp(pangu_core_message_at(branch,127)->content[0].data.data,"snapshot",8));
+    CHECK(pangu_core_clear(branch)==PANGU_OK);
+    CHECK(pangu_core_append(branch,&user)==PANGU_OK);
+    pangu_core_destroy(branch);
     return 0;
 }

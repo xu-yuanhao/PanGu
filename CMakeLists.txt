@@ -2,23 +2,40 @@ cmake_minimum_required(VERSION 3.20)
 project(PanGu VERSION 0.1.0 LANGUAGES C)
 include(CTest)
 include(GNUInstallDirs)
-add_library(pangu_core src/core/core.c src/core/loop.c src/core/state.c src/core/transcript.c src/core/clock.c src/core/proxy.c src/core/proxy_request.c src/core/streaming_json.c src/core/provider.c)
-add_library(pangu_json OBJECT deps/yyjson/yyjson.c)
-set_target_properties(pangu_json PROPERTIES C_STANDARD 17 POSITION_INDEPENDENT_CODE ON)
-target_sources(pangu_core PRIVATE $<TARGET_OBJECTS:pangu_json>)
-target_include_directories(pangu_core PRIVATE deps/yyjson)
+option(PANGU_CORE_TEXT_ONLY "Standalone text Core SDK without JSON, tools or protocols" OFF)
+set(PANGU_CORE_CLOCK_SOURCE "src/core/clock.c" CACHE FILEPATH "Core clock implementation (pangu/core/clock.h)")
+add_library(pangu_core src/core/core.c src/core/fork.c src/core/loop.c src/core/state.c "${PANGU_CORE_CLOCK_SOURCE}"
+  src/core/transcript.c src/core/provider.c)
+if(PANGU_CORE_TEXT_ONLY)
+  if(PANGU_BUILD_AGENT OR PANGU_BUILD_SERVICES OR PANGU_BUILD_PROXY_HTTP OR PANGU_BUILD_TUI OR PANGU_BUILD_OVERFLOW)
+    message(FATAL_ERROR "PANGU_CORE_TEXT_ONLY requires a standalone Core build")
+  endif()
+  target_compile_definitions(pangu_core PUBLIC PANGU_CORE_TEXT_ONLY=1)
+else()
+  target_sources(pangu_core PRIVATE src/core/proxy.c
+    src/core/proxy_request.c src/core/streaming_json.c)
+  add_library(pangu_json OBJECT deps/yyjson/yyjson.c)
+  set_target_properties(pangu_json PROPERTIES C_STANDARD 17 POSITION_INDEPENDENT_CODE ON)
+  target_sources(pangu_core PRIVATE $<TARGET_OBJECTS:pangu_json>)
+  target_include_directories(pangu_core PRIVATE deps/yyjson)
+endif()
 add_library(PanGu::core ALIAS pangu_core)
-set_target_properties(pangu_core PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO EXPORT_NAME core)
+set_target_properties(pangu_core PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO EXPORT_NAME core)
 target_include_directories(pangu_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 if(MSVC)
   target_compile_options(pangu_core PRIVATE /W4)
 else()
   target_compile_options(pangu_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
-add_executable(pangu_core_embed examples/core/embed.c)
+if(PANGU_CORE_TEXT_ONLY)
+  add_executable(pangu_core_embed tests/core/installed-consumer/text.c)
+else()
+  add_executable(pangu_core_embed examples/core/embed.c)
+endif()
 target_link_libraries(pangu_core_embed PRIVATE PanGu::core)
 option(PANGU_BUILD_PROFILES "Build deterministic resource measurement hosts" OFF)
 if(PANGU_BUILD_PROFILES)
+  target_compile_definitions(pangu_core PRIVATE PANGU_CORE_PROFILE_COUNTS=1)
   add_executable(pangu_core_profile examples/core/profile.c)
   target_link_libraries(pangu_core_profile PRIVATE PanGu::core)
   set_target_properties(pangu_core_profile PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
@@ -37,7 +54,7 @@ if(PANGU_BUILD_OVERFLOW)
   endif()
 endif()
 # TUI component; build file owned by the TUI role.
-option(PANGU_BUILD_TUI "Build the TUI component" ON)
+option(PANGU_BUILD_TUI "Build the TUI component" OFF)
 if(PANGU_BUILD_TUI)
   include(src/tui/CMakeLists.txt)
 endif()
@@ -54,9 +71,38 @@ if(PANGU_BUILD_AGENT)
     add_subdirectory(src/services)
   endif()
   add_subdirectory(src/agent)
-  install(FILES deps/sqlite/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/PanGu RENAME sqlite-LICENSE)
+  if(PANGU_AGENT_LINK_MAP)
+    target_link_options(pangu_agent_cli PRIVATE "LINKER:-Map,${PANGU_AGENT_LINK_MAP}")
+  endif()
+  if(PANGU_AGENT_SQLITE)
+    install(FILES deps/sqlite/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/PanGu RENAME sqlite-LICENSE)
+  endif()
 endif()
 if(BUILD_TESTING)
+  if(NOT CMAKE_CROSSCOMPILING OR (ANDROID AND CMAKE_CROSSCOMPILING_EMULATOR))
+    set(core_consumer_args)
+    if(CMAKE_CROSSCOMPILING)
+      list(APPEND core_consumer_args
+        "-Dandroid_toolchain=${CMAKE_TOOLCHAIN_FILE}"
+        "-Dandroid_ndk=${CMAKE_ANDROID_NDK}"
+        "-Dandroid_abi=${CMAKE_ANDROID_ARCH_ABI}"
+        "-Dandroid_api=${CMAKE_SYSTEM_VERSION}"
+        "-Dlink_flags=${CMAKE_EXE_LINKER_FLAGS}"
+        "-Dcore_package_dir=${CMAKE_INSTALL_LIBDIR}/cmake/PanGuCore")
+    endif()
+    add_test(NAME core_installed_consumer COMMAND ${CMAKE_COMMAND}
+      "-Dbinary=${CMAKE_CURRENT_BINARY_DIR}" "-Dsource=${CMAKE_CURRENT_SOURCE_DIR}"
+      "-Dcompiler=${CMAKE_C_COMPILER}" "-Dflags=${CMAKE_C_FLAGS}"
+      ${core_consumer_args} "-Demulator=${CMAKE_CROSSCOMPILING_EMULATOR}"
+      "-Dconfig=$<CONFIG>" "-Dctest=${CMAKE_CTEST_COMMAND}"
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/core/install-consumer.cmake)
+    set_tests_properties(core_installed_consumer PROPERTIES LABELS core)
+  endif()
+  if(PANGU_CORE_TEXT_ONLY)
+    add_test(NAME core_text COMMAND pangu_core_embed)
+    set_tests_properties(core_text PROPERTIES LABELS core)
+    add_custom_target(pangu_check_core DEPENDS pangu_core_embed)
+  else()
   add_executable(pangu_core_test tests/core/messages.c)
   target_link_libraries(pangu_core_test PRIVATE PanGu::core)
   add_test(NAME core_messages COMMAND pangu_core_test)
@@ -101,25 +147,6 @@ if(BUILD_TESTING)
   target_link_libraries(pangu_core_proxy_request_test PRIVATE PanGu::core)
   add_test(NAME core_proxy_request COMMAND pangu_core_proxy_request_test)
   set_tests_properties(core_proxy_request PROPERTIES LABELS core)
-  if(NOT CMAKE_CROSSCOMPILING OR (ANDROID AND CMAKE_CROSSCOMPILING_EMULATOR))
-    set(core_consumer_args)
-    if(CMAKE_CROSSCOMPILING)
-      list(APPEND core_consumer_args
-        "-Dandroid_toolchain=${CMAKE_TOOLCHAIN_FILE}"
-        "-Dandroid_ndk=${CMAKE_ANDROID_NDK}"
-        "-Dandroid_abi=${CMAKE_ANDROID_ARCH_ABI}"
-        "-Dandroid_api=${CMAKE_SYSTEM_VERSION}"
-        "-Dlink_flags=${CMAKE_EXE_LINKER_FLAGS}"
-        "-Dcore_package_dir=${CMAKE_INSTALL_LIBDIR}/cmake/PanGuCore")
-    endif()
-    add_test(NAME core_installed_consumer COMMAND ${CMAKE_COMMAND}
-      "-Dbinary=${CMAKE_CURRENT_BINARY_DIR}" "-Dsource=${CMAKE_CURRENT_SOURCE_DIR}"
-      "-Dcompiler=${CMAKE_C_COMPILER}" "-Dflags=${CMAKE_C_FLAGS}"
-      ${core_consumer_args} "-Demulator=${CMAKE_CROSSCOMPILING_EMULATOR}"
-      "-Dconfig=$<CONFIG>" "-Dctest=${CMAKE_CTEST_COMMAND}"
-      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/core/install-consumer.cmake)
-    set_tests_properties(core_installed_consumer PROPERTIES LABELS core)
-  endif()
   add_executable(pangu_core_streaming_json_test tests/core/streaming-json.c)
   target_include_directories(pangu_core_streaming_json_test PRIVATE deps/yyjson)
   target_link_libraries(pangu_core_streaming_json_test PRIVATE PanGu::core)
@@ -142,16 +169,24 @@ if(BUILD_TESTING)
     set_tests_properties(core_pi_loop_diff core_pi_streaming_json_diff PROPERTIES LABELS core)
   endif()
   add_custom_target(pangu_check_core DEPENDS pangu_core_sampling_test pangu_core_provider_test pangu_core_streaming_json_diff pangu_core_streaming_json_test pangu_core_proxy_request_test pangu_core_proxy_test pangu_core_tool_call_test pangu_core_transcript_test pangu_core_state_test pangu_core_test pangu_core_loop_test pangu_core_parallel_test pangu_core_embed)
+  endif()
 endif()
 install(TARGETS pangu_core EXPORT PanGuCoreTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Core LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Core RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Core)
-install(DIRECTORY include/pangu/core DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/pangu COMPONENT Core)
+if(PANGU_CORE_TEXT_ONLY)
+  install(FILES include/pangu/core/clock.h include/pangu/core/core.h include/pangu/core/loop.h include/pangu/core/state.h include/pangu/core/transcript.h
+          DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/pangu/core COMPONENT Core)
+else()
+  install(DIRECTORY include/pangu/core DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/pangu COMPONENT Core)
+endif()
 install(EXPORT PanGuCoreTargets NAMESPACE PanGu:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/PanGuCore COMPONENT Core)
 include(CMakePackageConfigHelpers)
 configure_package_config_file(cmake/PanGuCoreConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/PanGuCoreConfig.cmake INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/PanGuCore)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/PanGuCoreConfig.cmake DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/PanGuCore COMPONENT Core)
 install(FILES third-party/Pi-LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/PanGu COMPONENT Core)
 
-install(FILES deps/yyjson/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/PanGu RENAME yyjson-LICENSE COMPONENT Core)
+if(NOT PANGU_CORE_TEXT_ONLY)
+  install(FILES deps/yyjson/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/PanGu RENAME yyjson-LICENSE COMPONENT Core)
+endif()
 
 option(PANGU_BUILD_PROXY_HTTP "Build optional libcurl proxy transport" OFF)
 if(PANGU_BUILD_PROXY_HTTP)
@@ -189,16 +224,40 @@ if(TARGET pangu_services_tools OR TARGET pangu_tui OR TARGET pangu_agent)
 endif()
 
 if(PANGU_BUILD_PROFILES AND TARGET pangu_agent_app)
+  if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT BUILD_SHARED_LIBS
+     AND CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang)$")
+    add_executable(pangu_session_fork_test tests/integration/session-fork.c)
+    target_compile_features(pangu_session_fork_test PRIVATE c_std_17)
+    target_link_libraries(pangu_session_fork_test PRIVATE PanGu::agent)
+    target_link_options(pangu_session_fork_test PRIVATE
+      "LINKER:--wrap=malloc,--wrap=calloc,--wrap=realloc")
+    add_test(NAME integration_session_fork COMMAND pangu_session_fork_test inject)
+    set_tests_properties(integration_session_fork PROPERTIES LABELS integration)
+    add_executable(pangu_snapshot_probe tests/integration/profile-agent.c)
+    target_compile_features(pangu_snapshot_probe PRIVATE c_std_17)
+    target_include_directories(pangu_snapshot_probe PRIVATE src/agent deps/yyjson)
+    target_compile_definitions(pangu_snapshot_probe PRIVATE PG_COUNT_SNAPSHOTS)
+    target_link_libraries(pangu_snapshot_probe PRIVATE PanGu::agent_app)
+    target_link_options(pangu_snapshot_probe PRIVATE
+      "LINKER:--wrap=pg_encode_message,--wrap=pg_tree_encode,--wrap=pg_input_attach,--wrap=pread,--wrap=yyjson_mut_write_opts")
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME integration_snapshot_encoding COMMAND ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/snapshot_encoding.py"
+      $<TARGET_FILE:pangu_snapshot_probe> "${PANGU_AGENT_SQLITE}")
+    set_tests_properties(integration_snapshot_encoding PROPERTIES LABELS integration TIMEOUT 180)
+  endif()
   add_executable(pangu_agent_profile tests/integration/profile-agent.c)
   target_link_libraries(pangu_agent_profile PRIVATE PanGu::agent_app)
   set_target_properties(pangu_agent_profile PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
-  add_executable(pangu_durable_profile tests/integration/profile-agent.c)
-  target_compile_definitions(pangu_durable_profile PRIVATE PG_PROFILE_DURABLE=1)
-  target_link_libraries(pangu_durable_profile PRIVATE PanGu::agent_durable)
-  set_target_properties(pangu_durable_profile PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  if(TARGET pangu_agent_durable)
+    add_executable(pangu_durable_profile tests/integration/profile-agent.c)
+    target_compile_definitions(pangu_durable_profile PRIVATE PG_PROFILE_DURABLE=1)
+    target_link_libraries(pangu_durable_profile PRIVATE PanGu::agent_durable)
+    set_target_properties(pangu_durable_profile PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+  endif()
 endif()
 
-if(PANGU_BUILD_AGENT AND BUILD_TESTING)
+if(PANGU_BUILD_AGENT AND BUILD_TESTING AND TARGET pangu_services_schema AND TARGET pangu_services_deepseek AND TARGET pangu_services_tools)
   enable_language(CXX) # actual production JSON Schema bridge consumer
   add_executable(pangu_integration_product tests/integration/product.c)
   target_include_directories(pangu_integration_product PRIVATE deps/yyjson)
@@ -250,9 +309,14 @@ if(TARGET pangu_services)
     endif()
   endmacro()
   _pangu_service_config_dependency(PANGU_CONFIG_SERVICES_UTF8PROC PkgConfig::PG_PATH_UTF8PROC)
+  _pangu_service_config_dependency(PANGU_CONFIG_SERVICES_EXPAT EXPAT::EXPAT)
   _pangu_service_config_dependency(PANGU_CONFIG_SERVICES_XML2 LibXml2::LibXml2)
   _pangu_service_config_dependency(PANGU_CONFIG_SERVICES_OPENSSL OpenSSL::Crypto)
   _pangu_service_config_dependency(PANGU_CONFIG_SERVICES_ZSTD zstd::libzstd_shared)
+  set(PANGU_CONFIG_SERVICES_CURL OFF)
+  if(TARGET pangu_services_deepseek OR TARGET pangu_services_mcp_http)
+    set(PANGU_CONFIG_SERVICES_CURL ON)
+  endif()
   set(PANGU_CONFIG_RESOURCES OFF)
   if(TARGET pangu_services_resources)
     set(PANGU_CONFIG_RESOURCES ON)
@@ -270,6 +334,9 @@ if(TARGET pangu_services_schema AND BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
       $<TARGET_FILE:pangu_services_schema_test> "${PANGU_PI_DIFF_DIR}")
     set_tests_properties(integration_schema_diff PROPERTIES LABELS integration TIMEOUT 20)
   endif()
+endif()
+if(TARGET pangu_services_schema AND TARGET pangu_services_tools AND TARGET pangu_services_deepseek
+   AND PANGU_SERVICES_DYNAMIC AND BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME integration_installed_services COMMAND ${CMAKE_COMMAND}
     "-Dbinary=${CMAKE_CURRENT_BINARY_DIR}" "-Dsource=${CMAKE_CURRENT_SOURCE_DIR}"
     "-Dcompiler=${CMAKE_C_COMPILER}" "-Dflags=${CMAKE_C_FLAGS}" "-Dconfig=$<CONFIG>"
@@ -304,7 +371,7 @@ if(TARGET pangu_agent_app AND BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     "-Dctest=${CMAKE_CTEST_COMMAND}" "-Dfixture_name=installed-agent-consumer"
     "-Dconsumer_source=${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/agent-consumer"
     "-Drequire_durable=${PANGU_INSTALL_DURABLE}"
-    "-Dinstall_component=" "-Drequire_agent_notices=ON"
+    "-Dinstall_component=" "-Drequire_agent_notices=ON" "-Drequire_sqlite=${PANGU_AGENT_SQLITE}"
     "-Drequire_presentation=$<TARGET_EXISTS:pangu_tui_plugin>"
     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/core/install-consumer.cmake)
   set_tests_properties(integration_installed_agent PROPERTIES LABELS integration)

@@ -1,0 +1,233 @@
+{
+  "scope": "WSL2 Linux x86_64 Release. p12 default incremental vs p13 journal only. 64 turns, no checkpoint in either run. Branch test p13 only. No ARM or competitor acceptance.",
+  "stripped_cli_bytes": {
+    "p12": 3041520,
+    "p13": 3029232
+  },
+  "write": {
+    "scope": "Alternating runs. Timing and wait4 peak use one warmup and three runs. Separate CLI /proc/io and published-length deltas between requests 1 and 64. Includes socket and stdout writes. Not a power-loss or flash endurance test.",
+    "sha256": {
+      "before": "da10a521441de51502e9cfce91e4a7589e4c79a166165e0e7eed3b9731861ad2",
+      "after": "434ce8267c7b8500207378e6ccdf4ec67e645e73f9067a2a35210741f45c2386"
+    },
+    "samples": {
+      "before": [
+        {
+          "elapsed_ms": 629.768257,
+          "peak_kib": 12568,
+          "syscw": 252,
+          "wchar": 506491,
+          "storage_bytes": 958464,
+          "published_bytes": 219891
+        },
+        {
+          "elapsed_ms": 687.319044,
+          "peak_kib": 12556,
+          "syscw": 252,
+          "wchar": 506491,
+          "storage_bytes": 958464,
+          "published_bytes": 219891
+        },
+        {
+          "elapsed_ms": 655.430782,
+          "peak_kib": 12832,
+          "syscw": 252,
+          "wchar": 506491,
+          "storage_bytes": 958464,
+          "published_bytes": 219891
+        }
+      ],
+      "after": [
+        {
+          "elapsed_ms": 660.769728,
+          "peak_kib": 12544,
+          "syscw": 252,
+          "wchar": 506491,
+          "storage_bytes": 958464,
+          "published_bytes": 219891
+        },
+        {
+          "elapsed_ms": 685.699387,
+          "peak_kib": 13020,
+          "syscw": 252,
+          "wchar": 506491,
+          "storage_bytes": 958464,
+          "published_bytes": 219891
+        },
+        {
+          "elapsed_ms": 625.943944,
+          "peak_kib": 12632,
+          "syscw": 252,
+          "wchar": 506491,
+          "storage_bytes": 958464,
+          "published_bytes": 219891
+        }
+      ]
+    },
+    "median": {
+      "before": {
+        "elapsed_ms": 655.430782,
+        "peak_kib": 12568,
+        "syscw": 252,
+        "wchar": 506491,
+        "storage_bytes": 958464,
+        "published_bytes": 219891
+      },
+      "after": {
+        "elapsed_ms": 660.769728,
+        "peak_kib": 12632,
+        "syscw": 252,
+        "wchar": 506491,
+        "storage_bytes": 958464,
+        "published_bytes": 219891
+      }
+    }
+  },
+  "readers": {
+    "sha256": {
+      "before": "da10a521441de51502e9cfce91e4a7589e4c79a166165e0e7eed3b9731861ad2",
+      "after": "434ce8267c7b8500207378e6ccdf4ec67e645e73f9067a2a35210741f45c2386"
+    },
+    "samples": {
+      "before": [
+        {
+          "elapsed_ms": 982.942255,
+          "peak_kib": 12280,
+          "syscw": 252,
+          "wchar": 1263353,
+          "storage_bytes": 1675264,
+          "published_bytes": 219891
+        },
+        {
+          "elapsed_ms": 923.580231,
+          "peak_kib": 12428,
+          "syscw": 252,
+          "wchar": 1263353,
+          "storage_bytes": 1675264,
+          "published_bytes": 219891
+        },
+        {
+          "elapsed_ms": 1000.402499,
+          "peak_kib": 12316,
+          "syscw": 252,
+          "wchar": 1263353,
+          "storage_bytes": 1675264,
+          "published_bytes": 219891
+        }
+      ],
+      "after": [
+        {
+          "elapsed_ms": 967.50005,
+          "peak_kib": 12844,
+          "syscw": 252,
+          "wchar": 1263353,
+          "storage_bytes": 1675264,
+          "published_bytes": 219891
+        },
+        {
+          "elapsed_ms": 1100.345824,
+          "peak_kib": 12792,
+          "syscw": 252,
+          "wchar": 1263353,
+          "storage_bytes": 1675264,
+          "published_bytes": 219891
+        },
+        {
+          "elapsed_ms": 1019.240965,
+          "peak_kib": 12968,
+          "syscw": 252,
+          "wchar": 1263353,
+          "storage_bytes": 1675264,
+          "published_bytes": 219891
+        }
+      ]
+    },
+    "median": {
+      "before": {
+        "elapsed_ms": 982.942255,
+        "peak_kib": 12316,
+        "syscw": 252,
+        "wchar": 1263353,
+        "storage_bytes": 1675264,
+        "published_bytes": 219891
+      },
+      "after": {
+        "elapsed_ms": 1019.240965,
+        "peak_kib": 12844,
+        "syscw": 252,
+        "wchar": 1263353,
+        "storage_bytes": 1675264,
+        "published_bytes": 219891
+      }
+    }
+  },
+  "resume": {
+    "fixture_bytes": 216496,
+    "final_bytes": 217322,
+    "sha256": {
+      "before": "da10a521441de51502e9cfce91e4a7589e4c79a166165e0e7eed3b9731861ad2",
+      "after": "434ce8267c7b8500207378e6ccdf4ec67e645e73f9067a2a35210741f45c2386"
+    },
+    "samples": {
+      "before": [
+        {
+          "write_bytes": 507904
+        },
+        {
+          "write_bytes": 507904
+        },
+        {
+          "write_bytes": 507904
+        }
+      ],
+      "after": [
+        {
+          "write_bytes": 507904
+        },
+        {
+          "write_bytes": 507904
+        },
+        {
+          "write_bytes": 507904
+        }
+      ]
+    },
+    "median": {
+      "before": {
+        "write_bytes": 507904
+      },
+      "after": {
+        "write_bytes": 507904
+      }
+    }
+  },
+  "branches": [
+    {
+      "lines": 40,
+      "size": 1364746,
+      "seq": 39,
+      "first": 0,
+      "save_ms": 147.56690499780234,
+      "reopen_ms": 6.847699987702072,
+      "tree": "e7aed214c40f74585f945c984c988308c8434ea6df0a6e12a8b6257b9a4bf0b7"
+    },
+    {
+      "lines": 40,
+      "size": 1364746,
+      "seq": 39,
+      "first": 0,
+      "save_ms": 127.81031300255563,
+      "reopen_ms": 7.85463499778416,
+      "tree": "e7aed214c40f74585f945c984c988308c8434ea6df0a6e12a8b6257b9a4bf0b7"
+    },
+    {
+      "lines": 40,
+      "size": 1364746,
+      "seq": 39,
+      "first": 0,
+      "save_ms": 148.00470699265134,
+      "reopen_ms": 7.67084899416659,
+      "tree": "e7aed214c40f74585f945c984c988308c8434ea6df0a6e12a8b6257b9a4bf0b7"
+    }
+  ]
+}

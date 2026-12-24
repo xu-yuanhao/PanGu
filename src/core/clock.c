@@ -2,11 +2,23 @@
 #if !defined(_WIN32)
 #define _POSIX_C_SOURCE 200809L
 #endif
-#include <stdint.h>
+#include <pangu/core/clock.h>
 #include <time.h>
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 /* UTC provenance clock, independent of duration timing. Android API 26 does
  * not expose C17 timespec_get; its POSIX realtime clock has the same units. */
 int64_t pangu_core_wallclock_ms(void) {
+#if defined(_WIN32)
+    /* MinGW MSVCRT does not expose timespec_get. FILETIME counts 100 ns
+     * intervals from 1601 UTC, 11644473600 seconds before the Unix epoch. */
+    FILETIME value;
+    GetSystemTimeAsFileTime(&value);
+    uint64_t ticks=((uint64_t)value.dwHighDateTime<<32)|value.dwLowDateTime;
+    return (int64_t)(ticks/10000)-INT64_C(11644473600000);
+#else
     struct timespec value;
 #if defined(__ANDROID__)
     if (clock_gettime(CLOCK_REALTIME,&value)) return 0;
@@ -14,10 +26,9 @@ int64_t pangu_core_wallclock_ms(void) {
     if (timespec_get(&value,TIME_UTC)!=TIME_UTC) return 0;
 #endif
     return (int64_t)value.tv_sec*INT64_C(1000)+value.tv_nsec/1000000;
+#endif
 }
 #if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
 uint64_t pangu_core_monotonic_ns(void) {
     LARGE_INTEGER frequency,counter;
     if (!QueryPerformanceFrequency(&frequency) || !QueryPerformanceCounter(&counter)) return 0;

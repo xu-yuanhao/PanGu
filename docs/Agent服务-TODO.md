@@ -1,0 +1,46 @@
+# Agent服务｜产品定位验收
+
+以 `95ae222` 为审查基线。按 [开发规则](../AGENTS.md) 逐组交付，来源版本见 [参考快照](../README.md#参考快照)。每项须满足下列全部条件和公共验收底线。
+
+**盘古的取舍**　沿用 Harness 与 Cordis 的服务注入、作用域和副作用清理语义。按目标设备选择静态注册或动态加载，验证两条路径的依赖选择、失败回滚和资源释放。仅支持静态链接的宿主也应能组合插件。
+
+## S09 可配置的插件组合
+
+- [ ] 复用现有作用域、服务租约和插件依赖，提供通用组合加载入口。允许选择提供者、配置、依赖和静态注册，产品默认选择由 R11 接入。
+
+**验收**　同一宿主读取两套组合，外部模型和工具替换内置实现并实际完成往返。静态注册与允许动态加载的平台共享 ABI 和生命周期。缺依赖、循环、冲突、错误版本、非法配置均定位到具体插件，失败回滚且不影响原组合。可选缺失保留无关功能。未受信项目不能通过配置自动加载原生代码。
+
+## S10 默认能力与第三方替换
+
+- [ ] 逐项检查模型、认证、工具、执行环境、资源、提示模板、扩展、命令、MCP 和审批，按消费者补齐服务选择与注销。交给 R11 的默认组合保留首次使用路径。
+
+**验收**　为每项列出公开注册点、真实消费者、替代提供者、缺失行为和释放检查。安装 SDK 的外部插件通过配置接入，验证切换模型、文件读写、命令取消、模板与技能重载、MCP 调用和审批拒绝无副作用。测试缺凭据和无效配置诊断，真实模型另验工具结果回送，输出脱敏。
+
+## S11 卸载与在途操作
+
+- [ ] 验证 `pg_service_acquire`、`pg_scope_dispose` 和动态库卸载边界，修复泄漏、悬空回调、重载竞争和失败回滚。
+
+**验收**　用同步屏障控制模型流、子进程、MCP、订阅和依赖租约。在执行中取消、卸载、重载和关闭，停止新获取，按契约等待在途释放，再卸载代码。检查逆序清理、子进程回收、监听器和命令消失、资源只释放一次。重复安装和失败注入无死锁、泄漏或旧回调。
+
+## S12 服务依赖裁剪
+
+- [ ] 按能力拆分构建和安装依赖，给 C10 提供版本、许可、链接目标和各组合依赖清单。
+
+**验收**　在缺少相应开发包的环境分别构建静态最小宿主、无网络、无 Git、无 MCP 和无 Schema 桥接组合。用宿主注入的离线模型和工具完成循环。核对安装导出和链接闭包，未选能力不强制引入专属依赖，保留能力仍满足校验、安全与错误契约。完整组合再跑协议与动态加载回归。
+
+## 当前交接
+
+- P1 资源扫描。ARM 完整组合开启 PANGU_SERVICES_LAZY_GIT2，resource-ignore.c 以匹配器生命周期持有共享库，保留 libgit2 的规则实现。常规和静态构建仍直接链接。Linux 共享库专项通过，坏库不阻断普通 CLI，选择技能扫描明确失败。ARM32/64 256 MiB 虚拟板各三次重载通过，libgit2 保留在安装和依赖计数中。见[本轮数据](measurements/p1-arm-storage.json)。
+
+- C11 ARMv7 和 AArch64 默认 Release 服务已随 CLI 和 TUI 在 256 MiB 虚拟 Linux 运行。ARMv7 修正 Codex claim 长度比较的有符号差异，并初始化 picojson 空值的联合体，保留严格编译检查。两端均用客机 HTTPS 运行 DeepSeek 与 read 并重开核验。宿主 Linux 全量 112/112，其他模型和实板范围未扩展。见[整机测量](measurements/p1-full-qemu-linux.json)。
+
+- 当前行为组 S10、S11。静态宿主通过公开的 pg_composition_install 选择和安装组合，pg_agent_app_open_composed 消费相同描述。本批验证实际插件卸载在途操作，结束条件见 S11。
+- 来源为 Harness 22ddee3792402c3e70ec5f86a63c3e3e895a2f60 的 packages/core/agent-loop/src/index.ts 注入及注册，Cordis df4431eb43086bd1f8263a0e8c03e9b7c5233b68 的 packages/core/src/fiber.ts 注入及副作用清理。
+- 取舍与实现。include/pangu/services/composition.h 和 src/services/composition.c 使用宿主解析的描述符、唯一槽 ID 和显式前置 ID，不根据项目路径自动执行代码。pg_plugin_install 仍持有服务依赖租约。安装期间服务可见，失败按反序撤销新作用域，调用方先释放使用者再销毁组合。失败索引指向输入数组。审批独立为 PanGu::services_approval，PANGU_SERVICES_HOST_ONLY=ON 不构建网络、工具实现、资源或 MCP，默认静态，PANGU_SERVICES_DYNAMIC=ON 可恢复加载。
+- Linux x86-64 验证。build/s09mini 关闭 CURL 发现，构建 pangu_check_services 和 pangu_services_approval，ctest -R ^services_ 3/3。tests/services/composition.c 验证两套模型及工具往返、撤销恢复、缺失、冲突、环、ABI、配置失败、静态加载诊断。安装至独立前缀后由独立 CMake 工程仅用 SDK 重跑成功，ldd 为 libuv 和 libc，服务静态库无 uv_dlopen、uv_dlsym、curl 未解析引用。
+- 产品接线通过 `pg_native_provider_plugin` 按槽验证显式受信路径和服务 ABI，缺失时撤销。安装测试 `tests/integration/agent-consumer/native-driver.cmake` 以同一 CLI 验证动态驱动、错误提供者、外部模型与工具往返及卸下插件后的离线重开。Linux 完整组合 109/109，精简动态组合 24/24。安装版跨插件组合见 `native-combination.cmake`。
+- 盘古服务生命周期契约。pg_scope_on_close 在撤销可见性后、等待租约前通知一次。src/services/scope-stop.h 以原子标志将停止请求传给进程执行、MCP stdio 和 HTTP 的执行线程；只有执行线程取消 Core。仅返回 CANCELLED 会令工具错误进入后续模型轮，故回归直接断言 Core 运行取消。执行环境必须轮询，阻塞用户回调仍需自行返回。
+- Linux x86-64 专项。build/s11live 的 services_execution、services_mcp、services_mcp_http 3/3，tests/services/live-module.c 仅使用公开 ABI，装饰宿主提供的真实进程、MCP stdio 和 HTTP 插件。每项除静态场景外重复两轮动态加载，先注入注册后的失败再重装。close-barrier.h 在共享库轮询回调内等待另一线程撤销服务，检查取消时仍持有租约、释放后恰好清理一次、关闭后订阅不可再用及重载。保留进程树、请求取消和原有超时断言。build/s11test 动态宿主 4/4，build/s12offline 4/4。S12 依赖矩阵由集成侧 tools/integration/check_modules.py 验证。
+- S10 第三方资源服务。pg_resource_snapshot_create 从调用方配置、最终系统提示和模板列表复制出只读快照。与内置文件扫描分离，绑定工具仅筛选 defaultTools，不向第三方提示追加内置内容。Linux build/s12resources 的 services_snapshot 1/1，验证借用数据被修改、模板展开、绑定结果独立存活及非法 JSON、UTF-8、NUL 和列表输入失败。构造、读取、工具绑定与模板展开由 PanGu::services_snapshot 提供，链接 PanGu::core，PanGu::services_resources 保持传递兼容。build/s12offline 关闭文件资源后 services_snapshot 1/1，ldd 仅 libc。build/s12bare 关闭 PANGU_SERVICES_RESOURCES 与 PANGU_SERVICES_SNAPSHOT 后不再生成快照目标。
+- 差异与阻断。Linux 动态装饰插件已覆盖执行工具及两种 MCP 传输。任意不轮询的阻塞回调仍需插件自行实现中断。Windows x64 精简宿主实跑 `services_drain` 模型流动态库 12 轮通过。Windows 的 MCP 与子进程动态卸载、macOS、Android、iOS、小板及真实模型未在此专项验收。
+- 下一交付为跨平台动态插件整机重载联测，C10 复核安装依赖。

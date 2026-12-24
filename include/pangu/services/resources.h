@@ -95,6 +95,15 @@ typedef struct {
                        char **account, char **gateway);
 } pg_cloudflare_ids_service;
 extern const pg_plugin pg_resources_plugin;
+/* Independent provider constructor. Synchronous, no callbacks, IO or
+ * cancellation. Copies UTF-8 slices (no NUL); empty settings mean {}, else
+ * supply a JSON object. Items retain input order, names must be nonempty.
+ * system_prompt is final, including when binding tools. defaultTools still
+ * filters the tool list. Caller releases the snapshot; failure clears out.
+ * No provider code or provider-owned allocation is retained. */
+pg_status pg_resource_snapshot_create(pangu_slice settings_json, pangu_slice system_prompt,
+                                      const pg_resource *items, size_t count,
+                                      pg_resource_snapshot **out);
 void pg_resource_snapshot_release(pg_resource_snapshot *);
 pangu_slice pg_resource_settings(const pg_resource_snapshot *);
 pangu_slice pg_resource_system_prompt(const pg_resource_snapshot *);

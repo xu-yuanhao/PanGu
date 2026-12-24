@@ -7,7 +7,7 @@ import sys
 import tempfile
 import threading
 import time
-from session_pty import Terminal
+from session_pty import Terminal, backends
 
 cli = str(Path(sys.argv[1]).resolve())
 requests = []
@@ -129,7 +129,7 @@ if __name__ == '__main__':
     with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            for storage in ((), ('--sqlite',)):
+            for storage in [() if b == 'jsonl' else ('--sqlite',) for b in backends]:
                 with tempfile.TemporaryDirectory(prefix='pangu-tui-product ') as directory:
                     exercise(Path(directory), f'http://127.0.0.1:{server.server_port}', storage)
         finally:

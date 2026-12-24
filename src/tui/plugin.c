@@ -190,6 +190,11 @@ static pangu_tui_status start(void *ctx) {
   st = pangu_tui_chat_start(p->chat, p->terminal, NULL, NULL);
   if (st)
     return st;
+  /* During replay the leaf and earlier messages must reach the terminal
+   * before later history scrolls them out of the viewport. */
+  int empty = !pangu_core_message_count(p->api->messages(p->session));
+  if (empty)
+    pg_tui_chat_batch(p->chat, 1);
   rebuild(p);
   pangu_tui_chat_append(p->chat, "/tree /switch ID /branch ID /reset /handoff TEXT /compact [keep tokens] /usage",
                         sizeof("/tree /switch ID /branch ID /reset /handoff TEXT /compact [keep tokens] /usage") - 1);
@@ -197,6 +202,8 @@ static pangu_tui_status start(void *ctx) {
     pangu_tui_chat_append(p->chat,
       "/reload refreshes settings, templates and skills; /NAME or /skill:NAME submits a resource",
       sizeof("/reload refreshes settings, templates and skills; /NAME or /skill:NAME submits a resource") - 1);
+  if (empty)
+    pg_tui_chat_batch(p->chat, 0);
   return PANGU_TUI_OK;
 }
 static void diagnostic(presentation *p, const char *prefix, int code) {

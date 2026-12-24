@@ -22,12 +22,47 @@ parser.add_argument('--output', type=Path, default=root / 'build/core-profile/re
 parser.add_argument('--repeats', type=int, default=3)
 parser.add_argument('--stream-chunks', type=int, action='append', default=[],
                     help='also measure a 1 MiB stream split into this many equal chunks')
+parser.add_argument('--history-baseline', type=Path, help='compare metered pre-change Core with native')
+parser.add_argument('--first-event', action='store_true',
+                    help='separate probe including one extra flushed lifecycle event marker')
+parser.add_argument('--idle-ms', type=int, default=200, choices=(200, 500))
 args = parser.parse_args()
 if platform.system() != 'Linux' or not 1 <= args.repeats <= 20:
     parser.error('Linux /proc and 1..20 repeats are required')
 if any(n < 1 or (1 << 20) % n for n in args.stream_chunks):
     parser.error('--stream-chunks must be a positive divisor of 1 MiB')
 native, pi = args.native.resolve(), args.pi.resolve()
+if args.history_baseline:
+    if args.repeats < 3:
+        parser.error('history comparison requires at least three repeats')
+    hosts = {'base': args.history_baseline.resolve(), 'native': native}
+    history = {}
+    failures = []
+    for turns in (1, 1000, 2000):
+        shape = (1, turns, 16, 64)
+        runs = {key: [] for key in hosts}
+        for n in range(args.repeats):
+            for key in list(hosts)[::(-1 if n % 2 else 1)]:
+                runs[key].append(sample([str(hosts[key])], shape, core_counts=True))
+        med = {key: {field: statistics.median(row[field] for row in rows)
+                    for field in rows[0] if field != 'outcome'} for key, rows in runs.items()}
+        history[turns] = dict(shape=shape, samples=runs, median=med)
+        print(turns, med)
+        if turns > 1:
+            for field, ratio in [('work_ms', .5), ('allocations', .2), ('payload_copied', .2)]:
+                if med['native'][field] > ratio * med['base'][field]:
+                    failures.append((turns, field))
+            peak = max(row['peak_heap'] for row in runs['native'])
+            if peak >= med['base']['peak_heap'] or peak > 6 * 1024**2:
+                failures.append((turns, 'peak_heap'))
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(dict(platform=platform.platform(), history=history,
+        binaries={k: hashlib.sha256(p.read_bytes()).hexdigest() for k,p in hosts.items()},
+        failures=failures), indent=2) + '\n')
+    if failures:
+        raise SystemExit(f'History budget missed: {failures}')
+    raise SystemExit(0)
+
 manifest = json.loads((pi / 'source-sha256.json').read_text())
 for name, expected in manifest.items():
     component, relative = name.split('/src/', 1)
@@ -40,6 +75,8 @@ node = subprocess.check_output(['which', 'node'], text=True).strip()
 commands = {'pangu': [str(native)], 'pi': [node, str(root / 'tools/integration/profile-core.mjs'), str(pi)]}
 scenes = {'small': (1, 1, 16, 256), 'stream_1mib': (1, 1, 256, 4096),
           'many_sessions': (128, 4, 16, 256)}
+for turns in (1, 1000, 2000):
+    scenes[f'history_{turns}'] = (1, turns, 16, 64)
 for chunks in args.stream_chunks:
     if chunks != 256:  # The standard 1 MiB scene already uses 256 chunks.
         scenes[f'stream_1mib_{chunks}_chunks'] = (1, 1, chunks, (1 << 20) // chunks)
@@ -61,7 +98,7 @@ report = {'platform': platform.platform(), 'machine': platform.machine(),
 for name, shape in scenes.items():
     result = {'shape': dict(zip(('instances', 'turns', 'chunks', 'chunk_bytes'), shape)), 'hosts': {}}
     for host, command in commands.items():
-        samples = [sample(command, shape) for _ in range(args.repeats)]
+        samples = [sample(command, shape, first_event=args.first_event, idle_seconds=args.idle_ms / 1000) for _ in range(args.repeats)]
         result['hosts'][host] = {'samples': samples,
             'median': {key: statistics.median(s[key] for s in samples)
                        for key in samples[0] if key != 'outcome'}}

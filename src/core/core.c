@@ -6,6 +6,15 @@
 #include <stdint.h>
 #include "internal.h"
 #include "sampling.h"
+#ifdef PANGU_CORE_PROFILE_COUNTS
+/* Profile build only. Count actual content payload writes, excluding metadata. */
+static _Thread_local uint64_t payload_written;
+uint64_t pangu_profile_payload_bytes(void) { return payload_written; }
+#define COUNT_PAYLOAD(n) (payload_written += (n))
+#else
+#define COUNT_PAYLOAD(n) ((void)0)
+#endif
+
 static void *allocate(void *ctx, size_t n) { (void)ctx; return malloc(n); }
 static void release(void *ctx, void *p) { (void)ctx; free(p); }
 static int valid(pangu_slice s) { return s.data || !s.len; }
@@ -32,12 +41,19 @@ pangu_status pangu_core_create(const pangu_core_config *config, pangu_core **out
     pangu_core_state_init(c);
     *out = c; return PANGU_OK;
 }
+void pangu_release_history(pangu_core *c) {
+    for (size_t i=c->history ? c->history->count : 0; i<c->count; ++i)
+        c->memory.free(c->memory.ctx,c->messages[i]);
+    if (c->history) c->history->release(c->history);
+    c->history=NULL;
+}
+
 pangu_status pangu_core_clear(pangu_core *c) {
     if (!c) return PANGU_INVALID;
     if (c->running) return PANGU_BUSY;
     if(c->failure_detail.data)c->memory.free(c->memory.ctx,(void *)c->failure_detail.data);
     c->failure_detail=(pangu_slice){0};
-    for (size_t i = 0; i < c->count; ++i) c->memory.free(c->memory.ctx, c->messages[i]);
+    pangu_release_history(c);
     for (size_t i=0;i<c->held_count;++i) c->memory.free(c->memory.ctx,c->held_messages[i]);
     c->held_count=0;
     for (size_t i=0;i<c->prepared_count;++i) c->memory.free(c->memory.ctx,c->prepared_messages[i]);
@@ -65,6 +81,10 @@ pangu_status pangu_core_append_internal(pangu_core *c, const pangu_message *m) {
     return pangu_core_append_snapshot(c,m,(pangu_slice){0});
 }
 pangu_status pangu_core_append_snapshot(pangu_core *c, const pangu_message *m, pangu_slice cached) {
+#ifdef PANGU_CORE_TEXT_ONLY
+    if (m && (m->role==PANGU_TOOL_RESULT || m->tools_added_count ||
+              m->tools_removed_count || m->stop_reason==PANGU_TOOL_USE)) return PANGU_INVALID;
+#endif
     if (!c || !m || (m->content_count && !m->content) ||
         (unsigned)m->role > PANGU_CUSTOM || (unsigned)m->stop_reason > PANGU_DEFERRED)
         return PANGU_INVALID;
@@ -105,6 +125,9 @@ pangu_status pangu_core_append_snapshot(pangu_core *c, const pangu_message *m, p
         if (!valid(fields[i]) || !add_size(&bytes, fields[i].len)) return PANGU_INVALID;
     for (size_t i = 0; i < m->content_count; ++i) {
         const pangu_content *b = &m->content[i];
+#ifdef PANGU_CORE_TEXT_ONLY
+        if (b->kind != PANGU_TEXT) return PANGU_INVALID;
+#endif
         if ((unsigned)b->kind > PANGU_JSON) return PANGU_INVALID;
         pangu_slice f[] = {b->data, b->mime_type, b->id, b->name, b->signature, b->tool_namespace, b->arguments_error};
         for (size_t j = 0; j < sizeof(f)/sizeof(f[0]); ++j)
@@ -153,16 +176,20 @@ pangu_status pangu_core_append_snapshot(pangu_core *c, const pangu_message *m, p
             data.len-cached.len<=cached.len/8 && cached.data==cursor &&
             !memcmp(cursor,data.data,cached.len)) {
             blocks[i].data=(pangu_slice){cursor,data.len};
+            COUNT_PAYLOAD(data.len-cached.len);
             memcpy(cursor+cached.len,data.data+cached.len,data.len-cached.len);
             cursor+=data.len;
         } else {
+            COUNT_PAYLOAD(data.len);
             COPY(data);
         }
         COPY(mime_type); COPY(id); COPY(name); COPY(signature); COPY(tool_namespace); COPY(arguments_error);
 #undef COPY
     }
-    if (c->count == c->capacity) {
-        size_t next = c->capacity ? c->capacity * 2 : 8;
+    if (c->count == c->capacity ||
+        (c->share_index && !c->share_index(c,c->count+1))) {
+        size_t next = c->count < c->capacity ? c->capacity :
+                      c->capacity ? c->capacity * 2 : 8;
         if (next < c->capacity || next > SIZE_MAX / sizeof(*c->messages)) {
             c->memory.free(c->memory.ctx, owned); return PANGU_NOMEM;
         }
@@ -186,7 +213,9 @@ pangu_status pangu_core_move_prefix(pangu_core *source,pangu_core *dest,size_t c
     if (!count) return PANGU_OK;
     if (count>SIZE_MAX-dest->count) return PANGU_NOMEM;
     size_t next=dest->count+count;
-    if (next>dest->capacity) {
+    if (next>dest->capacity || (dest->share_index && !dest->share_index(dest,next))) {
+        if (dest->share_index && next<=SIZE_MAX/sizeof(*dest->messages)/2)
+            next=next<=dest->capacity ? dest->capacity : next*2;
         if (next>SIZE_MAX/sizeof(*dest->messages)) return PANGU_NOMEM;
         pangu_message **messages=dest->memory.alloc(dest->memory.ctx,next*sizeof(*messages));
         if (!messages) return PANGU_NOMEM;

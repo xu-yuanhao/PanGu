@@ -112,6 +112,10 @@ size_t pg_editor_anchor(const pangu_tui_editor *e) { return e ? e->anchor : 0; }
 size_t pg_editor_next(const char *s, size_t n, size_t at) {
   if (at >= n)
     return n;
+  /* A following non-ASCII codepoint may extend this grapheme. */
+  if ((unsigned char)s[at] >= 32 && (unsigned char)s[at] < 127 &&
+      (at + 1 == n || (unsigned char)s[at + 1] < 128))
+    return at + 1;
   utf8proc_int32_t prev, cp, state = 0;
   utf8proc_ssize_t k = utf8proc_iterate((const utf8proc_uint8_t *)s + at,
                                         (utf8proc_ssize_t)(n - at), &prev);
@@ -131,6 +135,8 @@ size_t pg_editor_next(const char *s, size_t n, size_t at) {
   return p;
 }
 unsigned pg_editor_width(const char *s, size_t n) {
+  if (n == 1 && (unsigned char)*s >= 32 && (unsigned char)*s < 127)
+    return 1;
   unsigned width = 0;
   size_t p = 0;
   while (p < n) {

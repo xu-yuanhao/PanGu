@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <utf8proc.h>
+#include <pangu/agent/compaction.h>
 typedef struct {
   char *data;
   size_t len, capacity;
@@ -59,105 +60,6 @@ static const char summary_prompt[] =
     "data, examples, or references needed to continue]\n- [Or \"(none)\" if "
     "not applicable]\n\nKeep each section concise. Preserve exact file paths, "
     "function names, and error messages.";
-static size_t units(pangu_slice text) {
-  size_t result = 0, pos = 0;
-  while (pos < text.len) {
-    utf8proc_int32_t cp;
-    size_t remaining = text.len - pos;
-    utf8proc_ssize_t n = utf8proc_iterate(
-        (const utf8proc_uint8_t *)text.data + pos,
-        (utf8proc_ssize_t)(remaining > PTRDIFF_MAX ? PTRDIFF_MAX : remaining),
-        &cp);
-    size_t add = n > 0 && cp > 0xffff ? 2 : 1;
-    result = add > SIZE_MAX - result ? SIZE_MAX : result + add;
-    pos += n > 0 ? (size_t)n : 1;
-  }
-  return result;
-}
-static size_t plus(size_t a, size_t b) {
-  return b > SIZE_MAX - a ? SIZE_MAX : a + b;
-}
-/* Pi estimate.ts uses UTF-16 length / 3.5, rounded upward. */
-static size_t tokens(size_t chars) {
-  return (chars / 7) * 2 + ((chars % 7) * 2 + 6) / 7;
-}
-static size_t tool_tokens(const pangu_message *m, int removed) {
-  size_t count = removed ? m->tools_removed_count : m->tools_added_count;
-  if (!count)
-    return 0;
-  yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
-  if (!d)
-    return SIZE_MAX;
-  yyjson_mut_val *array = yyjson_mut_arr(d);
-  int ok = array != NULL;
-  if (ok)
-    yyjson_mut_doc_set_root(d, array);
-  for (size_t i = 0; i < count && ok; i++) {
-    if (removed) {
-      pangu_slice name = m->tools_removed[i];
-      ok = yyjson_mut_arr_add_strncpy(d, array, name.data ? name.data : "",
-                                      name.len);
-      continue;
-    }
-    const pangu_tool_declaration *t = &m->tools_added[i];
-    yyjson_mut_val *v = yyjson_mut_obj(d);
-    yyjson_doc *schema =
-        yyjson_read(t->schema_json.data, t->schema_json.len, 0);
-    ok = v && schema &&
-         yyjson_mut_obj_add_strncpy(
-             d, v, "name", t->name.data ? t->name.data : "", t->name.len) &&
-         yyjson_mut_obj_add_strncpy(d, v, "description",
-                                    t->description.data ? t->description.data
-                                                        : "",
-                                    t->description.len) &&
-         yyjson_mut_obj_add_val(
-             d, v, "parameters",
-             yyjson_val_mut_copy(d, yyjson_doc_get_root(schema)));
-    if (ok && t->sampling.kind != PANGU_SAMPLING_NONE)
-      ok = yyjson_mut_obj_add_val(d, v, "constrainedSampling",
-                                  pangu_sampling_json(d, t->sampling));
-    else if (ok && t->has_constrained_sampling)
-      ok = yyjson_mut_obj_add_bool(d, v, "constrainedSampling",
-                                   t->constrained_sampling);
-    if (ok)
-      ok = yyjson_mut_arr_add_val(array, v);
-    yyjson_doc_free(schema);
-  }
-  size_t len = 0;
-  char *text = ok ? yyjson_mut_write(d, 0, &len) : NULL;
-  size_t result = text ? tokens(units((pangu_slice){text, len})) : SIZE_MAX;
-  free(text);
-  yyjson_mut_doc_free(d);
-  return result;
-}
-static size_t estimate(const pangu_message *m) {
-  size_t chars = 0, text_count = 0;
-  for (size_t i = 0; i < m->content_count; i++) {
-    const pangu_content *c = &m->content[i];
-    size_t add = c->kind == PANGU_IMAGE ? 4800 : units(c->data);
-    if (m->role == PANGU_SYSTEM && c->kind != PANGU_TEXT)
-      continue;
-    if (c->kind == PANGU_TOOL_CALL)
-      add = plus(add, units(c->name));
-    chars = plus(chars, add);
-    if (m->role == PANGU_SYSTEM)
-      text_count++;
-  }
-  if (m->role == PANGU_SYSTEM) {
-    if (text_count > 1)
-      chars = plus(chars, text_count - 1);
-    for (size_t i = 0; i < m->section_count; i++) {
-      const pangu_system_section *section = &m->sections[i];
-      if (section->removed || !section->value.len)
-        continue;
-      if (chars)
-        chars = plus(chars, 2);
-      chars = plus(chars, units(section->value));
-    }
-    return plus(tokens(chars), plus(tool_tokens(m, 0), tool_tokens(m, 1)));
-  }
-  return tokens(chars);
-}
 static int candidate(const pangu_core *c, size_t index) {
   const pangu_message *m = pangu_core_message_at(c, index);
   if (m->role == PANGU_ASSISTANT)
@@ -194,7 +96,7 @@ static size_t select_cut(const pangu_core *c, const uint64_t *ids,
     start++;
   size_t tokens = 0, cut = total;
   for (size_t i = total; i > start; i--) {
-    size_t add = estimate(pangu_core_message_at(c, i - 1));
+    size_t add = pg_estimate_tokens(pangu_core_message_at(c, i - 1));
     tokens = add > SIZE_MAX - tokens ? SIZE_MAX : tokens + add;
     if (tokens < keep)
       continue;
@@ -275,34 +177,28 @@ static pangu_turn_decision end_summary(void *ctx, pangu_core *core,
   (void)m;
   return PANGU_TURN_END_RUN;
 }
-pg_session_status pg_session_compact_internal(pangu_session *s, size_t keep,
-                                              const pangu_loop_config *cfg) {
-  if (!s || s->closed || !cfg)
-    return PG_SESSION_INVALID;
-  if (s->running_flag || s->dispatch || s->draft)
-    return PG_SESSION_BUSY;
-  if (s->readonly)
-    return PG_SESSION_READ_ONLY;
-  pangu_core *view = NULL;
-  uint64_t *ids = NULL;
-  pg_session_status status = pg_tree_project(&s->tree, &view, &ids);
-  if (status != PG_SESSION_OK)
-    return status;
+
+typedef struct { char *text, *details; } summary_owner;
+static void release_summary(void *owner) {
+  summary_owner *o = owner;
+  free(o->text);
+  free(o->details);
+  free(o);
+}
+static pg_session_status generate(void *ctx, const pangu_session *session,
+    const pangu_core *view, const uint64_t *ids, size_t keep,
+    const pangu_loop_config *cfg, pg_compaction_result *out) {
+  (void)ctx;
+  pangu_session *s = (pangu_session *)session;
+  pg_session_status status = PG_SESSION_OK;
   size_t cut = select_cut(view, ids, &s->tree, keep);
-  if (cut == pangu_core_message_count(view)) {
-    free(ids);
-    pangu_core_destroy(view);
-    return PG_SESSION_OK;
-  }
+  if (cut == pangu_core_message_count(view)) return PG_SESSION_OK;
   uint64_t first_kept = ids[cut];
-  free(ids);
   text_buffer prompt = {0};
   if (!serialize(&prompt, view, cut)) {
-    pangu_core_destroy(view);
     free(prompt.data);
     return PG_SESSION_NOMEM;
   }
-  pangu_core_destroy(view);
   pangu_core *summary = NULL;
   if (pangu_core_create(NULL, &summary) != PANGU_OK) {
     free(prompt.data);
@@ -428,104 +324,25 @@ pg_session_status pg_session_compact_internal(pangu_session *s, size_t keep,
   size_t suffix_len = 0, details_len = 0;
   if (status == PG_SESSION_OK && end == start)
     status = PG_SESSION_CORE_ERROR;
-  if (status == PG_SESSION_OK) {
-    pangu_core *files_view = NULL;
-    uint64_t *files_ids = NULL;
-    status = pg_tree_project(&s->tree, &files_view, &files_ids);
-    if (status == PG_SESSION_OK) {
-      size_t files_cut = 0, total = pangu_core_message_count(files_view);
-      while (files_cut < total && files_ids[files_cut] != first_kept)
-        files_cut++;
-      status = files_cut == total
-                   ? PG_SESSION_INVALID
-                   : pg_compaction_file_metadata(
-                         &s->tree, files_view, files_ids, files_cut, &suffix,
-                         &suffix_len, &details, &details_len);
-    }
-    free(files_ids);
-    pangu_core_destroy(files_view);
-  }
-  if (status == PG_SESSION_OK) {
-    text.len = end;
-    if (!write_text(&text, suffix, suffix_len))
-      status = PG_SESSION_NOMEM;
-    else
-      status = pg_session_compact_summary_internal(
-          s, first_kept, (pangu_slice){text.data + start, text.len - start},
-          &answer->usage, (pangu_slice){details, details_len});
-  }
+
+  if (status == PG_SESSION_OK)
+    status = pg_compaction_file_metadata(&s->tree, view, ids, cut, &suffix,
+                                        &suffix_len, &details, &details_len);
+  text.len = end;
+  if (status == PG_SESSION_OK && !write_text(&text, suffix, suffix_len))
+    status = PG_SESSION_NOMEM;
   free(suffix);
-  free(details);
-  free(text.data);
+  summary_owner *owner = status == PG_SESSION_OK ? malloc(sizeof(*owner)) : NULL;
+  if (owner) {
+    *owner = (summary_owner){text.data, details};
+    *out = (pg_compaction_result){first_kept, {text.data + start, text.len - start},
+        {details, details_len}, answer->usage, release_summary, owner};
+  } else {
+    free(details);
+    free(text.data);
+    if (status == PG_SESSION_OK) status = PG_SESSION_NOMEM;
+  }
   pangu_core_destroy(summary);
   return status;
 }
-pg_session_status pg_session_compact(pangu_session *s, size_t keep,
-                                     const pangu_loop_config *cfg) {
-  if (s && s->operation)
-    return PG_SESSION_BUSY;
-  return pg_session_compact_internal(s, keep, cfg);
-}
-size_t pg_session_context_tokens(const pangu_session *s) {
-  if (!s || s->closed)
-    return 0;
-  pangu_core *view = NULL;
-  uint64_t *ids = NULL;
-  if (pg_tree_project(&s->tree, &view, &ids) != PG_SESSION_OK)
-    return SIZE_MAX;
-  size_t count = pangu_core_message_count(view), from = 0, total = 0;
-  uint64_t marker = 0;
-  for (size_t i = 0; i < count; i++)
-    if (ids[i] && s->tree.nodes[ids[i] - 1].kind == PG_ENTRY_COMPACTION &&
-        ids[i] > marker)
-      marker = ids[i];
-  for (size_t i = count; i; i--) {
-    const pangu_message *m = pangu_core_message_at(view, i - 1);
-    if (m->role != PANGU_ASSISTANT || ids[i - 1] <= marker ||
-        m->stop_reason == PANGU_ERROR || m->stop_reason == PANGU_ABORTED)
-      continue;
-    uint64_t tokens = m->usage.total;
-    if (!tokens) {
-      uint64_t parts[] = {m->usage.input, m->usage.output, m->usage.cache_read,
-                          m->usage.cache_write};
-      for (size_t j = 0; j < 4; j++)
-        tokens =
-            parts[j] > UINT64_MAX - tokens ? UINT64_MAX : tokens + parts[j];
-    }
-    if (tokens) {
-      total = tokens > SIZE_MAX ? SIZE_MAX : (size_t)tokens;
-      from = i;
-      break;
-    }
-  }
-  for (size_t i = from; i < count; i++) {
-    size_t n = estimate(pangu_core_message_at(view, i));
-    total = n > SIZE_MAX - total ? SIZE_MAX : total + n;
-  }
-  free(ids);
-  pangu_core_destroy(view);
-  return total;
-}
-pg_compaction_policy pg_session_compaction_policy(const pangu_session *s) {
-  return s && !s->closed ? s->policy : (pg_compaction_policy){0};
-}
-pg_session_status
-pg_session_set_compaction_policy(pangu_session *s,
-                                 const pg_compaction_policy *policy) {
-  if (!s || s->closed || !policy ||
-      (policy->enabled && (!policy->context_tokens ||
-                           policy->reserve_tokens >= policy->context_tokens)))
-    return PG_SESSION_INVALID;
-  if (s->dispatch || s->running_flag || s->operation || s->draft)
-    return PG_SESSION_BUSY;
-  if (s->readonly)
-    return PG_SESSION_READ_ONLY;
-  pg_session_status z = pg_session_begin_internal(s);
-  if (z != PG_SESSION_OK)
-    return z;
-  s->draft_policy = *policy;
-  z = pg_session_commit_internal(s);
-  if (z != PG_SESSION_OK)
-    pg_session_rollback_internal(s);
-  return z;
-}
+const pg_compaction_service pg_pi_compaction = {sizeof(pg_compaction_service), generate};

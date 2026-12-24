@@ -408,13 +408,19 @@ static pangu_status route_classifier(void *ctx, const pg_route_request *q,
   out->model.id = S("classified");
   return PANGU_OK;
 }
+static pg_status install_classifier(pg_scope *scope, const void *config, size_t size) {
+  static const pg_context_classifier api = {sizeof(api), classify_error, classify_length};
+  if (!config || size != sizeof(classifier_state)) return PG_INVALID;
+  return pg_service_register(scope, PG_NAME(PG_CONTEXT_CLASSIFIER_SERVICE),
+                             PG_CONTEXT_CLASSIFIER_ABI, &api, (void *)config);
+}
 static void classifier_consumer(void) {
   static const pg_context_classifier api = {sizeof(pg_context_classifier),
                                             classify_error, classify_length};
   static const pg_context_classifier deny = {sizeof(pg_context_classifier),
                                              deny_error, classify_length};
   for (int backend = PG_STORE_JSONL; backend <= PG_STORE_SQLITE; backend++)
-    for (int explicit = 0; explicit < 6; explicit++) {
+    for (int explicit = 0; explicit < 9; explicit++) {
 #ifndef PANGU_AGENT_OVERFLOW
       if (explicit == 2)
         continue;
@@ -430,9 +436,24 @@ static void classifier_consumer(void) {
                                                     : PANGU_OK};
       pg_session_options options = {
           {path, strlen(path)}, (pg_session_backend)backend, 1, 0};
-      assert(pg_agent_app_open(&options, NULL, 0, &s.app) == PG_OK);
+      const pg_plugin replacement = {
+          PANGU_SERVICES_ABI, sizeof(pg_plugin), PG_NAME("test.classifier"),
+          NULL, 0, install_classifier};
+      if (explicit == 8) {
+        pg_app_plugin override = {&replacement, &s, sizeof(s)};
+        assert(pg_agent_app_open(&options, &override, 1, &s.app) == PG_OK);
+      } else if (explicit >= 6) {
+        pg_component items[PG_APP_DEFAULT_COUNT_V2];
+        assert(pg_agent_app_defaults_v2(&options, items) == PG_OK);
+        items[PG_APP_CLASSIFIER] = explicit == 6
+            ? (pg_component){.plugin=pg_context_classifier_off_plugin()}
+            : (pg_component){.plugin=&replacement, .config=&s, .config_size=sizeof(s)};
+        assert(pg_agent_app_open_composed(&options, items, PG_APP_DEFAULT_COUNT_V2,
+                                          NULL, &s.app) == PG_OK);
+      } else
+        assert(pg_agent_app_open(&options, NULL, 0, &s.app) == PG_OK);
       pangu_session *session = pg_agent_app_session(s.app);
-      if (explicit != 2)
+      if (explicit != 2 && explicit < 6)
         assert(pg_service_register(pg_agent_app_scope(s.app),
                                    PG_NAME(PG_CONTEXT_CLASSIFIER_SERVICE),
                                    PG_CONTEXT_CLASSIFIER_ABI, &api,
@@ -473,7 +494,7 @@ static void classifier_consumer(void) {
         cfg.model_config.id = (pangu_slice){0};
       }
       pg_session_status result = pg_agent_app_run(s.app, &input, 1, &cfg);
-      int recovered = explicit == 0 || explicit == 2;
+      int recovered = explicit == 0 || explicit == 2 || explicit == 7 || explicit == 8;
       assert(result == (recovered       ? PG_SESSION_OK
                         : explicit == 3 ? PG_SESSION_NOMEM
                         : explicit == 5 ? PG_SESSION_CANCELLED
@@ -483,7 +504,7 @@ static void classifier_consumer(void) {
       if (explicit == 5)
         assert(pg_session_entry_count(session) == 4);
       assert(explicit == 1   ? (s.deny_calls > 0 && s.classifications == 0)
-             : explicit == 2 ? s.classifications == 0
+             : (explicit == 2 || explicit == 6) ? s.classifications == 0
                              : s.classifications > 0);
       void *ctx = NULL;
       assert(pg_session_context_classifier(session, &ctx) ==
@@ -537,7 +558,9 @@ static void plugins(void) {
              pg_session_messages(pg_agent_app_session(a))) == 3);
   pg_agent_app_close(a);
   remove("plugins.jsonl");
+#ifndef PANGU_TEST_WITHOUT_PI
   classifier_consumer();
+#endif
 }
 int main(int argc, char **argv) {
   assert(argc == 2);

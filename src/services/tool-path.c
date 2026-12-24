@@ -1,6 +1,6 @@
 /* Pi d5b3de22 utils/paths.ts and core/tools/path-utils.ts */
 #include "tool-path.h"
-#include <curl/curl.h>
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 #include <utf8proc.h>
@@ -132,30 +132,52 @@ static pangu_status read_variant(char **name) {
   return PANGU_OK;
 }
 
-static pangu_status file_url(const char *input, char **decoded) {
-  CURLU *url = curl_url();
-  if (!url) return PANGU_NOMEM;
-  CURLUcode rc = curl_url_set(url, CURLUPART_URL, input, CURLU_ALLOW_SPACE);
-  char *raw = NULL;
-  if (!rc) rc = curl_url_get(url, CURLUPART_PATH, &raw, 0);
-  if (!rc) {
-    for (const char *p = raw; *p; ++p) {
-      if (*p != '%') continue;
-      if (!p[1] || !p[2] || !strchr("0123456789abcdefABCDEF", p[1]) ||
-          !strchr("0123456789abcdefABCDEF", p[2]) ||
-          (p[1] == '2' && (p[2] == 'f' || p[2] == 'F')) ||
-          (p[1] == '0' && p[2] == '0')
+/* Local file: only. Reject remote authorities and encoded separators before
+ * resolution. No network URL parser or remote filesystem fallback. */
+static int hex_digit(unsigned char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  c = (unsigned char)tolower(c);
+  return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+static pangu_status file_url(char *input, char **decoded) {
+  char *path = strchr(input + 7, '/');
+  if (!path) return PANGU_TOOL_ERROR;
+  if (path != input + 7) {
+    const char *local = "localhost";
+    if (path - (input + 7) != 9) return PANGU_TOOL_ERROR;
+    for (int i = 0; i < 9; ++i)
+      if (tolower((unsigned char)input[7+i]) != local[i]) return PANGU_TOOL_ERROR;
+  }
 #ifdef _WIN32
-          || (p[1] == '5' && (p[2] == 'c' || p[2] == 'C'))
+  if (!isalpha((unsigned char)path[1]) || path[2] != ':' || path[3] != '/')
+    return PANGU_TOOL_ERROR;
+  ++path;
 #endif
-      ) { rc = CURLUE_BAD_PATH; break; }
+  char *dst = path;
+  for (char *p = path; *p && *p != '?' && *p != '#'; ++p) {
+    unsigned char byte = (unsigned char)*p;
+    if (byte == '%') {
+      int hi = hex_digit((unsigned char)p[1]);
+      if (hi < 0) return PANGU_TOOL_ERROR;
+      int lo = hex_digit((unsigned char)p[2]);
+      if (lo < 0) return PANGU_TOOL_ERROR;
+      byte = (unsigned char)(hi*16 + lo);
+      if (separator((char)byte)) return PANGU_TOOL_ERROR;
       p += 2;
     }
+    if (byte < 32 || byte == 127) return PANGU_TOOL_ERROR;
+    *dst++ = (char)byte;
   }
-  if (!rc) rc = curl_url_get(url, CURLUPART_PATH, decoded, CURLU_URLDECODE);
-  curl_free(raw);
-  curl_url_cleanup(url);
-  return !rc ? PANGU_OK : rc == CURLUE_OUT_OF_MEMORY ? PANGU_NOMEM : PANGU_TOOL_ERROR;
+  *dst = 0;
+  for (const char *cur = path; cur < dst;) {
+    utf8proc_int32_t codepoint;
+    utf8proc_ssize_t width = utf8proc_iterate((const utf8proc_uint8_t *)cur,
+                                             dst-cur, &codepoint);
+    if (width <= 0) return PANGU_TOOL_ERROR;
+    cur += width;
+  }
+  *decoded = path;
+  return PANGU_OK;
 }
 
 pangu_status pg_tool_path(const char *cwd, pangu_slice path, int variants, char **out) {
@@ -194,7 +216,6 @@ pangu_status pg_tool_path(const char *cwd, pangu_slice path, int variants, char 
     if (!*out) st = PANGU_NOMEM;
     else if (variants) st = read_variant(out);
   }
-  curl_free(decoded);
   free(input);
   if (st) { free(*out); *out = NULL; }
   return st;

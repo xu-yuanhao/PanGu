@@ -1,9 +1,16 @@
 # XML is used only by the STS Query response adapter, not by Core.
-find_package(LibXml2 2.9 QUIET)
+find_package(EXPAT 2.4 QUIET)
+if(NOT EXPAT_FOUND)
+  find_package(LibXml2 2.9 QUIET)
+endif()
 target_sources(pangu_services_deepseek PRIVATE bedrock-role.c)
 target_compile_definitions(pangu_services_deepseek PRIVATE PG_BEDROCK_ROLE)
 set(PG_TEST_BEDROCK_STS 0)
-if(LibXml2_FOUND)
+if(EXPAT_FOUND)
+  target_compile_definitions(pangu_services_deepseek PRIVATE PG_BEDROCK_STS PG_STS_EXPAT)
+  target_link_libraries(pangu_services_deepseek PRIVATE EXPAT::EXPAT)
+  set(PG_TEST_BEDROCK_STS 1)
+elseif(LibXml2_FOUND)
   target_compile_definitions(pangu_services_deepseek PRIVATE PG_BEDROCK_STS)
   target_link_libraries(pangu_services_deepseek PRIVATE
     LibXml2::LibXml2)

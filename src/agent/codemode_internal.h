@@ -2,7 +2,7 @@
 #define PG_AGENT_CODEMODE_INTERNAL_H
 #include <pangu/agent/app.h>
 typedef struct pg_code_session pg_code_session;
-pg_status pg_code_create(pg_agent_app *, const pg_app_codemode *, pg_code_session **);
+pg_status pg_code_create(pg_agent_app *, const pg_app_codemode *, pg_name, pg_name, pg_code_session **);
 void pg_code_reset(pg_code_session *);
 void pg_code_destroy(pg_code_session *);
 pg_status pg_code_begin(pg_code_session *, unsigned, const pangu_loop_config *,

@@ -45,7 +45,7 @@ typedef struct {
  * by the host caller. release may run on any thread, including during disposal.
  * All callbacks run synchronously on the administration caller, without a host
  * lock. Callbacks must not destroy the host. Callbacks may register/query/emit,
- * but must not dispose a scope from an event callback or dispose any scope
+ * but must not install a plugin or dispose a scope from an event callback or dispose any scope
  * whose lease they hold. No cancellation is implicit: owners cancel their work,
  * release leases, then dispose. A dispose blocks until all in-flight leases
  * leave; calling it with one's own lease would deadlock. Host destruction
@@ -67,6 +67,12 @@ pg_scope *pg_host_root(pg_host *);
 void pg_host_destroy(pg_host *);
 pg_status pg_scope_create(pg_scope *, pg_scope **);
 pg_status pg_scope_dispose(pg_scope *);
+/* Optional cooperative cancellation signal. On successful registration the
+ * host invokes fn(ctx) once on the administration thread, in reverse order,
+ * after withdrawal and before waiting on dependents, children or leases.
+ * Also runs on apply rollback. Only signal work here, never wait, dispose,
+ * or free borrowed resources. ctx must live until then. Use defer for cleanup. */
+pg_status pg_scope_on_close(pg_scope *, pg_cleanup_fn, void *);
 pg_status pg_scope_defer(pg_scope *, pg_cleanup_fn, void *);
 pg_status pg_service_register(pg_scope *, pg_name, uint32_t abi,
                               const void *table, void *context);

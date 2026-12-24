@@ -19,14 +19,7 @@ if env_only:
 else:
     app, cli = map(lambda p: str(Path(p).resolve()), sys.argv[1:3])
 
-def snapshot(path, backend):
-    if backend == 'sqlite':
-        database = sqlite3.connect(path)
-        try:
-            return json.loads(database.execute('SELECT snapshot FROM pangu_session WHERE id=1').fetchone()[0])
-        finally:
-            database.close()
-    return json.loads(path.read_text().splitlines()[-1])
+from journal_fixture import journal_tree as snapshot
 
 def fixture(root):
     user, project = root / 'user/.pangu/agent', root / 'project'

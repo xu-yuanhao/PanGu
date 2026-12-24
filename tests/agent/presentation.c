@@ -3,7 +3,7 @@
 #include <pangu/agent/app.h>
 #include <pangu/services/model.h>
 #include <pangu/services/resources.h>
-#include <pangu/tui/plugin.h>
+
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,7 +13,7 @@
 static struct {
   pg_agent_app *app;
   uv_thread_t run_thread;
-  pg_tui_actions actions;
+  pg_view_actions actions;
   void *ctx;
   pangu_loop_config loop;
   const char *user, *project;
@@ -40,10 +40,10 @@ static void write_path(const char *dir, const char *suffix, const char *text) {
   free(path);
 }
 static void reject_reentry(void) {
-  pg_tui_config cfg = {0};
+  pangu_loop_config cfg = {0};
   pg_agent_app_close(state.app); /* Must remain alive. */
   assert(pg_agent_app_scope(state.app));
-  assert(pg_agent_app_present(state.app, &view_plugin, &cfg, sizeof(cfg)) ==
+  assert(pg_agent_app_present_view(state.app, &view_plugin, &cfg, sizeof(cfg)) ==
          PG_FAILED);
   assert(pg_agent_app_run(state.app, NULL, 0, &state.loop) == PG_SESSION_BUSY);
   assert(pg_agent_app_compact(state.app, 1, &state.loop) == PG_SESSION_BUSY);
@@ -53,11 +53,11 @@ static void lifecycle_guard(void) {
   assert(state.actions.run(state.ctx, NULL, 0, &state.loop) == PG_SESSION_BUSY);
   assert(state.actions.reload_resources(state.ctx) == PG_FAILED);
 }
-static pangu_tui_status start(void *ctx) {
+static pg_status start(void *ctx) {
   assert(ctx == &state);
   state.starts++;
   lifecycle_guard();
-  return state.fail_start ? PANGU_TUI_IO : PANGU_TUI_OK;
+  return state.fail_start ? PG_FAILED : PG_OK;
 }
 static void stop(void *ctx) {
   assert(ctx == &state);
@@ -69,7 +69,7 @@ static void cleanup(void *ctx) {
   state.cleanups++;
   lifecycle_guard();
 }
-static pangu_tui_status action_history_item(void *, const char *, size_t);
+static pg_session_status action_history_item(void *, pangu_slice);
 static void poll(void *ctx) {
   assert(ctx == &state);
   state.polls++;
@@ -88,7 +88,7 @@ static void poll(void *ctx) {
   assert(state.actions.enqueue(state.ctx, PANGU_FOLLOW_UP, &m) ==
          PG_SESSION_OK);
   size_t committed_raw = 0;
-  assert(state.actions.input_history(state.ctx, action_history_item, &committed_raw) == PANGU_TUI_OK);
+  assert(pg_session_input_history(pg_agent_app_session(state.app), action_history_item, &committed_raw) == PG_SESSION_OK);
   assert(committed_raw == 1); /* Both accepted inputs are still pending. */
   /* Disk changes do not affect accepted busy input or later turns in this run.
    */
@@ -161,26 +161,28 @@ static pg_status install_model(pg_scope *scope, const void *config,
   return pg_service_register(scope, PG_NAME(PG_MODEL_SERVICE), 1, &api,
                              &state.provider_context);
 }
-static pangu_tui_status action_history_item(void *ctx, const char *text, size_t len) {
+static pg_session_status action_history_item(void *ctx, pangu_slice item) {
+  const char *text = item.data;
+  size_t len = item.len;
   size_t *count = ctx;
   static const char *expected[] = {"/hello first", "/hello 'queued $1'", "/skill:example busy argument"};
   assert(*count < 3);
   assert(len == strlen(expected[*count]) && !memcmp(text, expected[*count], len));
   (*count)++;
-  return PANGU_TUI_OK;
+  return PG_SESSION_OK;
 }
-static pangu_tui_status run(void *ctx) {
+static pg_status run(void *ctx) {
   state.run_thread = uv_thread_self();
   assert(ctx == &state);
   reject_reentry();
   if (state.fail_run)
-    return PANGU_TUI_IO;
+    return PG_FAILED;
   pangu_content c;
   pangu_message m = input(&c, S("/hello first"));
   assert(state.actions.run(state.ctx, &m, 1, &state.loop) == PG_SESSION_OK);
   assert(state.calls == 3);
   size_t raw_count = 0;
-  assert(state.actions.input_history(state.ctx, action_history_item, &raw_count) == PANGU_TUI_OK);
+  assert(pg_session_input_history(pg_agent_app_session(state.app), action_history_item, &raw_count) == PG_SESSION_OK);
   assert(raw_count == 3);
   assert(pg_session_queue_count(pg_agent_app_session(state.app),
                                 PANGU_STEERING) == 0);
@@ -195,8 +197,13 @@ static pangu_tui_status run(void *ctx) {
   state.phase = 1;
   m = input(&c, S("/hello next"));
   assert(state.actions.run(state.ctx, &m, 1, &state.loop) == PG_SESSION_OK);
+#ifdef PANGU_TEST_WITHOUT_PI
+  assert(state.actions.compact(state.ctx, 1, &state.loop) == PG_SESSION_INVALID);
+  assert(!state.summaries);
+#else
   assert(state.actions.compact(state.ctx, 1, &state.loop) == PG_SESSION_OK);
   assert(state.summaries == 1);
+#endif
   state.cancel_once = 1;
   m = input(&c, S("/hello cancelled"));
   assert(state.actions.run(state.ctx, &m, 1, &state.loop) ==
@@ -205,23 +212,25 @@ static pangu_tui_status run(void *ctx) {
   m = input(&c, S("/hello next"));
   assert(state.actions.run(state.ctx, &m, 1, &state.loop) == PG_SESSION_OK);
   assert(state.cancelled == 1);
-  return PANGU_TUI_OK;
+  return PG_OK;
 }
 static pg_status install_view(pg_scope *scope, const void *config,
                               size_t size) {
-  assert(size == sizeof(pg_tui_config));
-  const pg_tui_config *cfg = config;
-  assert(cfg->actions && cfg->actions->size == sizeof(pg_tui_actions));
+  assert(size == sizeof(pg_view_config));
+  const pg_view_config *cfg = config;
+  assert(cfg->actions && cfg->actions->size == sizeof(pg_view_actions));
   state.actions = *cfg->actions;
   state.ctx = cfg->actions_ctx;
-  state.loop = cfg->loop;
+  if (!cfg->config || cfg->config_size != sizeof(state.loop)) return PG_INVALID;
+  assert(cfg->session == pg_agent_app_session(state.app));
+  memcpy(&state.loop, cfg->config, sizeof(state.loop));
   lifecycle_guard();
   if (state.fail_install)
     return PG_FAILED;
   assert(pg_scope_defer(scope, cleanup, &state) == PG_OK);
-  static const pg_tui_service api = {
-      PG_TUI_ABI, sizeof(pg_tui_service), start, run, poll, stop, NULL};
-  return pg_service_register(scope, PG_NAME(PG_TUI_SERVICE), PG_TUI_ABI, &api,
+  static const pg_view_service api = {
+      sizeof(pg_view_service), start, run, poll, stop};
+  return pg_service_register(scope, PG_NAME(PG_PRESENTATION_SERVICE), PG_PRESENTATION_ABI, &api,
                              &state);
 }
 static const pg_plugin view_plugin = {
@@ -243,8 +252,8 @@ int main(int argc, char **argv) {
                                 1,
                                 0};
   assert(pg_agent_app_open(&options, plugins, 2, &state.app) == PG_OK);
-  /* Allocate exactly the old ABI prefix, so ASan catches any tail read. */
-  size_t old_size = offsetof(pg_tui_config, actions);
+  /* A generic host must preserve the exact opaque configuration size. */
+  size_t old_size = sizeof(pangu_loop_config);
   unsigned char *old = calloc(1, old_size);
   assert(old);
   write_path(
@@ -252,27 +261,27 @@ int main(int argc, char **argv) {
       "{\"deepseek\":{\"type\":\"api_key\",\"key\":\"synthetic-ui-first\"}}");
   pangu_loop_config loop = {.ctx = &state.caller_context};
   memcpy(old, &loop, sizeof(loop));
-  assert(pg_agent_app_present(state.app, &view_plugin, old, old_size - 1) ==
+  assert(pg_agent_app_present_view(state.app, &view_plugin, old, old_size - 1) ==
          PG_INVALID);
-  assert(pg_agent_app_present(state.app, &view_plugin, old, old_size + 1) ==
+  assert(pg_agent_app_present_view(state.app, &view_plugin, old, old_size + 1) ==
          PG_INVALID);
-  assert(pg_agent_app_present(state.app, &view_plugin, old, old_size) == PG_OK);
+  assert(pg_agent_app_present_view(state.app, &view_plugin, old, old_size) == PG_OK);
   free(old);
   assert(state.calls == 5 && state.starts == 1 && state.stops == 1 &&
          state.cleanups == 1);
-  pg_tui_config cfg = {.loop = loop};
+  pangu_loop_config cfg = loop;
   state.fail_start = 1;
-  assert(pg_agent_app_present(state.app, &view_plugin, &cfg, sizeof(cfg)) ==
+  assert(pg_agent_app_present_view(state.app, &view_plugin, &cfg, sizeof(cfg)) ==
          PG_FAILED);
   assert(state.stops == 2 && state.cleanups == 2);
   state.fail_start = 0;
   state.fail_run = 1;
-  assert(pg_agent_app_present(state.app, &view_plugin, &cfg, sizeof(cfg)) ==
+  assert(pg_agent_app_present_view(state.app, &view_plugin, &cfg, sizeof(cfg)) ==
          PG_FAILED);
   assert(state.stops == 3 && state.cleanups == 3);
   state.fail_run = 0;
   state.fail_install = 1;
-  assert(pg_agent_app_present(state.app, &view_plugin, &cfg, sizeof(cfg)) ==
+  assert(pg_agent_app_present_view(state.app, &view_plugin, &cfg, sizeof(cfg)) ==
          PG_FAILED);
   assert(state.stops == 3 && state.cleanups == 3);
   size_t visible = pangu_core_message_count(
@@ -283,6 +292,6 @@ int main(int argc, char **argv) {
   assert(pangu_core_message_count(
              pg_session_messages(pg_agent_app_session(state.app))) == visible);
   pg_agent_app_close(state.app);
-  puts("presentation: legacy prefix, per-run snapshots, busy queues, idle "
+  puts("presentation: opaque configuration, per-run snapshots, busy queues, idle "
        "reload, ctx and lifecycle passed");
 }

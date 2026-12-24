@@ -615,7 +615,11 @@ int main(int argc, char **argv) {
   assert(pg_session_set_compaction_policy(pg_agent_app_session(caller.app),
                                           &policy) == PG_SESSION_OK);
   assert(pg_agent_app_run(caller.app, &prompt, 1, &cfg) == PG_SESSION_OK);
+#ifdef PANGU_TEST_WITHOUT_PI
+  assert(caller.calls == 4 && caller.summaries == 0 && caller.hooks == 4);
+#else
   assert(caller.calls == 4 && caller.summaries == 1 && caller.hooks == 5);
+#endif
   /* Implicit service refresh, then Core fallback on NOT_FOUND/empty result. */
   cfg.get_api_key = NULL;
   caller.expected_model = "reloaded-model";

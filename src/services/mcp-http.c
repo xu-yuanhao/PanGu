@@ -1,6 +1,7 @@
 /* Pi MCP Streamable HTTP transport, native libcurl multi adaptation.
  * Shared client owns discovery, validation and results; no duplicate tool
  * logic. */
+#include "scope-stop.h"
 #include "mcp-client.h"
 #include <ctype.h>
 #include <curl/curl.h>
@@ -39,6 +40,7 @@ typedef struct outgoing {
 } outgoing;
 struct http_client {
   client base;
+  atomic_int stop;
   pg_mcp_http_config cfg;
   char *url, *session, *version, *token;
   pg_mcp_http_header *headers;
@@ -494,6 +496,10 @@ static int pump(http_client *c) {
 static int cancelled(http_client *c, pangu_core *core) {
   if (!c->closing && c->cfg.poll)
     c->cfg.poll(c->cfg.poll_ctx);
+  if (!c->closing && atomic_load(&c->stop)) {
+    if (core) pangu_core_cancel(core);
+    return 1;
+  }
   return core && pangu_core_is_cancelled(core);
 }
 static uint64_t delay(http_client *c, unsigned attempt, transfer *t) {
@@ -962,6 +968,8 @@ static pg_status apply(pg_scope *scope, const void *config, size_t size) {
     cleanup(c);
     return st;
   }
+  st = watch_scope_stop(scope, &c->stop);
+  if (st) return st;
   return pg_mcp_client_publish(&c->base, scope, cfg->service_name,
                                cfg->tool_prefix);
 }

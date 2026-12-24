@@ -94,6 +94,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         data = ('<AssumeRoleWithWebIdentityResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">'
                 '<AssumeRoleWithWebIdentityResult><Credentials>' + content +
                 '</Credentials></AssumeRoleWithWebIdentityResult></AssumeRoleWithWebIdentityResponse>')
+        if case == "duplicate":
+            data = data.replace("</Credentials>", "<SessionToken>extra</SessionToken></Credentials>")
+        if case == "nested":
+            data = data.replace("<AccessKeyId>", "<AccessKeyId><bad/>")
+        if case == "entity":
+            data = data.replace("sensitive-id-", "sensitive-&#105;d-")
         if case == "dtd":
             data = '<!DOCTYPE root [<!ENTITY demo "sensitive-value">]>' + data
         if case == "malformed":
@@ -168,6 +174,9 @@ with tempfile.TemporaryDirectory() as tmp, Server(("127.0.0.1", 0), Handler) as 
         check("redact", web, "redact", (1, 1))
         check("malformed", web)
         check("dtd", web)
+        check("duplicate", web)
+        check("nested", web)
+        check("entity", web, "ok", (1, 1))
     else:
         check("no-sts", dict(container, **web), "missing", (0, 0))
         check("no-sts", dict(container, **web), calls=(0, 0))

@@ -1,10 +1,9 @@
 """Actual app resource driver through terminal input, persistent queues and reload."""
 import json
 from pathlib import Path
-import sqlite3
 import sys
 import tempfile
-from session_pty import Terminal
+from session_pty import Terminal, backends
 
 exe = str(Path(sys.argv[1]).resolve())
 SECRET = b'synthetic-tui-secret'
@@ -46,16 +45,12 @@ def output(t, model, system, text, thinking=4):
     t.until(b'Tokens:')
 
 
-def snapshot(path, backend):
-    if backend == 'jsonl':
-        return json.loads(path.read_text().splitlines()[-1])
-    with sqlite3.connect(path) as db:
-        return json.loads(db.execute('SELECT snapshot FROM pangu_session WHERE id=1').fetchone()[0])
-
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
+from journal_fixture import linear_history as snapshot
 
 with tempfile.TemporaryDirectory(prefix='pangu-tui-resources 空格 ') as directory:
     root = Path(directory)
-    for backend in ('jsonl', 'sqlite'):
+    for backend in backends:
         for trusted in (True, False):
             user, project = fixture(root / f'{backend}-{trusted}')
             path = project / 'session.db'
@@ -185,7 +180,7 @@ with tempfile.TemporaryDirectory(prefix='pangu-tui-settings ') as directory:
     root = Path(directory)
     user, project = fixture(root)
     path = project / 'session.db'
-    extra = ('resources', str(user), str(project), '1', 'sqlite')
+    extra = ('resources', str(user), str(project), '1', backends[-1])
     for mode in ('create', 'open'):
         t = Terminal(path, mode, extra, executable=exe)
         try:

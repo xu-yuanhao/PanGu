@@ -1,14 +1,30 @@
 # PanGu
 
-PanGu 是以 C 为主体、低资源占用、可嵌入、可通过插件组合的通用 AI Agent。
+PanGu 是以 C17 为主体的通用 AI Agent。开发者可以单独使用执行内核，用户可以安装基于同一内核的完整产品。
 
-## 产品组成
+## 产品定位与边界
 
-- **PanGu Core**：可独立链接的最小通用 Agent 库。提供消息状态、模型—工具循环、流式事件、取消、输入队列和执行钩子；模型与工具由使用者注入，供其他产品二次开发。
-- **PanGu Agent**：基于 Core、默认精简且开箱可用的通用 Agent 产品。用户体验参考 Pi Coding Agent，能力组合和替换方式参考 DeepSeek Harness。随产品提供的能力也由插件实现，用户可调整模型、工具、提示词和执行方式。
-- **PanGu TUI**：Agent 的终端呈现层，提供可以直接上手的完整交互。同一 Core 和 Agent 库也供桌面、手机呈现层调用。
+- **PanGu Core 面向二次开发。** 保持 Pi 风格的最小 Agent 循环，负责消息、状态、模型与工具调用、流式事件、队列、取消和钩子。宿主通过公开 C ABI 注入能力，无需安装或初始化 PanGu Agent、插件宿主、会话存储或 TUI。
+- **PanGu Agent 面向最终用户。** 它是 Core 的实际消费者。目标是让用户像使用 Codex、Claude Code 或 Cursor 一样，安装后配置模型即可开展工作。追求低资源占用、快速响应和跨设备嵌入。产品层实行“一切皆插件、皆模块”，包括默认实现。小型宿主管理组合和生命周期，用户无需自行组装插件。
+- **PanGu TUI 是首个交互窗口。** 它负责终端输入、显示、焦点与交互，通过公共会话、命令和事件接口连接 Agent。无界面宿主应能独立运行，未来桌面、移动端、IDE 等入口可复用同一 Agent。
 
-## 默认能力与插件组合
+### 盘古如何取舍
+
+**先看盘古的用户要完成什么，再决定向上游学什么。** 我们从 Pi 学习最小执行循环，从 DeepSeek Harness 和 Cordis 学习能力组合。每次采用一种设计，都要能说明它给盘古的使用者带来什么价值，以及谁承担它的依赖和运行成本。
+
+例如，开发板上的宿主可能只需要接收指令、调用一个工具并回传结果。它应当能保留与桌面端一致的取消和工具调用语义，同时自行提供时钟与模型传输。桌面用户安装默认产品后应能直接使用文件工具和会话恢复。两种使用方式共享内核，各自只承担所选能力的成本。
+
+上游已有的好方案可以直接沿用。遇到目标不同的地方，盘古可以改进实现、调整交互，或提供上游没有的能力。取舍依据是实际用户任务、公开契约、可替换性和目标设备上的测量结果。
+
+### 当前实现与目标的距离
+
+根构建默认只选择 Core。[独立嵌入示例](examples/core/embed.c) 可注入模型与工具，纯文本组合可进一步移除 JSON 和代理实现。[应用启动和重开](src/agent/app.c) 按服务选择执行驱动、存储和压缩策略。[CLI](examples/agent/cli.c) 通过组合安装资源、工具、模型和会话能力。[产品组合](examples/agent/product.c) 选择内置或外部提供者。MCP 聚合在插件作用域中安装，呈现可通过通用接口替换，Durable 可显式选作会话驱动。宿主仍负责会话提交、审批、取消和插件生命周期。
+
+“轻、快”分别测独立 Core、嵌入 Agent 和完整产品的 Release 安装依赖、启动、首个本地事件、空闲与峰值资源、长会话和并发开销。模型服务延迟单列。当前长会话模拟测试发现累计耗时增长偏快，需复测定位。
+
+“具备条件的设备”按**设备、交付组合、工作负载**共同定义。测试前公布架构与工具链、系统或宿主提供的时间与内存接口、模型传输、可用 Flash/磁盘、RAM、堆栈和时延预算。小板可由宿主转发模型请求，板上必须实际运行所声明的循环和工具。本地推理另计。通过 Core 不等于通过完整 Agent，模拟器、交叉编译和实机结果分别记录。当前不承诺任意 MCU、裸机或 RTOS 可用。具体设备和压力场景见 [Core 与集成验收](docs/Core-TODO.md)。
+
+## 默认能力与插件组合目标
 
 默认组合提供模型接入与切换、会话保存/重开与会话树、上下文压缩、输入编辑、工具执行、扩展管理、skills/提示模板及 MCP。文件与命令工具随产品提供，用户配置模型后即可使用，并可按用途选择工具。
 
@@ -18,7 +34,7 @@ PanGu 是以 C 为主体、低资源占用、可嵌入、可通过插件组合�
 
 ## 实现方式
 
-移植经过验证的参考行为，使用适合原生环境的数据结构和所有权；直接查阅参考实现、调用者与测试。PanGu 使用自己的身份、`.pangu` 配置和数据格式，提示词中的产品名、路径和入口适配 PanGu。
+直接查阅参考实现、调用者与测试，明确采用的行为及适用条件，再选择适合原生环境的数据结构和所有权。PanGu 使用自己的身份、`.pangu` 配置和数据格式，提示词中的产品名、路径和入口适配 PanGu。
 
 | 来源 | 采用内容 | 本地入口 |
 |---|---|---|
@@ -43,6 +59,10 @@ Core 提供独立循环和可组合的执行能力。Agent 通过插件安装 Co
 - 消息与队列按实际数据增长；资源策略由宿主配置。使用事件驱动、增量处理、必要的背压及及时释放，依据分析结果优化热点。
 
 ## 多平台
+
+开发板测试优先使用目标实板。实板不可用时，使用匹配的虚拟板继续验证，单独归档结果。板载外设、功耗和真实硬件时延等项目留待实板补测。
+
+[QEMU 与 Buildroot 虚拟板](tools/integration/boards/README.md) 提供 ARMv7 和 AArch64 单核 Linux 配置。256、128、64、32 MiB 各三次冷启动的[串口验收结果](docs/measurements/p1-qemu-linux.json)仅覆盖精简 CLI、确定性 Agent、网络和持久会话。另有 [256 MiB 完整产品实测](docs/measurements/p1-full-qemu-linux.json)，覆盖两种架构的默认 Release Agent、TUI、真实模型和文件工具。两端空闲 CPU 超出原预算，实板仍待测。
 
 共享 C 源码、C ABI 和同一构建系统，系统差异集中到有实际调用者的平台适配中。
 
@@ -89,7 +109,7 @@ adb shell run-as org.pangu.coreacceptance cat files/reopened
 
 ## 开发入口
 
-开发规范与模块归属见 [AGENTS.md](AGENTS.md)。Core、Agent 运行层、服务层和 TUI 已完成本轮验收。[macOS 实机补测](docs/macOS实机补测.md) 单独跟踪。
+开发规范与模块归属见 [AGENTS.md](AGENTS.md)。上轮功能验收记录保留。当前架构与设备验收分别见 [Core 与集成](docs/Core-TODO.md)、[Agent 运行](docs/Agent运行-TODO.md)、[Agent 服务](docs/Agent服务-TODO.md)、[TUI](docs/TUI-TODO.md)。[macOS 实机补测](docs/macOS实机补测.md) 单独跟踪。
 
 ## 参考快照
 
@@ -109,8 +129,17 @@ adb shell run-as org.pangu.coreacceptance cat files/reopened
 当前公共契约与可运行宿主示例见 [Core embedding](examples/core/README.md)。
 运行层从 `loop.h` 驱动，服务层注入模型/工具/校验器，呈现层通过 `state.h`
 订阅与排队；回调线程、借用数据和销毁屏障以公开头文件为准。
-使用 `-DPANGU_BUILD_TUI=OFF -DPANGU_BUILD_PROXY_HTTP=OFF` 可独立构建 Core；
-可选 HTTP 代理使用单独的 `PanGuProxyHTTP` 安装包，不进入基础 Core 链接闭包。
+在新构建目录中执行以下命令即可安装独立 SDK。已有 CMake 缓存保留原先显式选择的模块。
+
+```sh
+cmake -S . -B build/sdk-core -DCMAKE_BUILD_TYPE=Release
+cmake --build build/sdk-core
+cmake --install build/sdk-core --prefix "$PWD/build/sdk-core-prefix" --component Core
+```
+
+只处理文本时，在另一构建目录加 `-DPANGU_CORE_TEXT_ONLY=ON`。使用相同的 `find_package(PanGuCore CONFIG REQUIRED)` 和 `PanGu::core`，该目标导出同名编译宏。此组合仅接受文本块，不支持工具、JSON 载荷转换或代理。需要工具时用默认 Core 保留工具声明和 JSON 参数校验。可选 HTTP 代理通过 `PANGU_BUILD_PROXY_HTTP` 构建独立的 `PanGuProxyHTTP` 包。
+
+在 Linux 上运行 `bash tools/integration/clean-sdk.sh`，可在一次性 Ubuntu 容器中只安装 C 工具链和构建工具，验证两个 Core 安装包。随后脚本添加 libuv、utf8proc 的开发包和 pkg-config，检查系统里没有 SQLite 头文件或库，再验证精简 Agent。首次运行需要访问 Docker 镜像和发行版软件源。
 
 ## Agent SDK 安装
 
@@ -121,11 +150,34 @@ adb shell run-as org.pangu.coreacceptance cat files/reopened
 或 `PanGu::agent`（会话库）。实际调用示例与安装验收见
 [独立 C 消费者](tests/integration/agent-consumer/main.c)。
 
+### 选择 Agent 组合
+
+CLI 文件会话使用增量 JSONL。执行 `pangu_agent_cli create chat.jsonl --demo hello`，再用 `pangu_agent_cli open chat.jsonl --demo again` 续写。SQLite 构建可在两次调用中指定 `--sqlite`。两种后端只接受从版本序号 0 开始的连续增量日志，不读取或迁移旧完整快照及检查点文件。
+
+第三方会话存储使用 `PG_STORAGE_ABI` 2。open 返回有序日志，append 原子提交一条记录，close 释放句柄。旧插件须更新并重新编译。
+
+- 完整终端产品同时启用 `PANGU_BUILD_AGENT=ON` 和 `PANGU_BUILD_TUI=ON`。
+- 精简宿主使用 `PANGU_BUILD_AGENT=ON`、`PANGU_SERVICES_HOST_ONLY=ON`、`PANGU_AGENT_SQLITE=OFF` 和 `PANGU_AGENT_PI_COMPACTION=OFF`。保留内存、JSONL、服务注册和审批，依赖 libuv 与 utf8proc。模型与工具由宿主注入。精简宿主如需动态库，另设 `PANGU_SERVICES_DYNAMIC=ON`。启用 Pi 压缩时可以单独构建 `pangu_agent_pi_compaction` 目标，安装时其对象随会话库交付。
+- `pg_agent_app_open` 保留默认选择。要显式替换，调用 `pg_agent_app_defaults_v2` 填充 `PG_APP_DEFAULT_COUNT_V2` 个组件（旧版三槽接口仍保留），替换对应槽后调用 `pg_agent_app_open_composed`。显式组合缺驱动或存储会失败，缺压缩服务则关闭压缩。切换文件用 `pg_agent_app_switch`，失败保留原会话。见[外部驱动](tests/integration/agent-consumer/driver.c)、[存储](tests/agent/storage_provider.c)和[窗口压缩](tests/agent/compaction_plugin.c)。
+- 在完整构建中可独立关闭 `PANGU_SERVICES_MODELS`、`PANGU_SERVICES_TOOLS`、`PANGU_SERVICES_SCHEMA`、`PANGU_SERVICES_MCP`（stdio）、`PANGU_SERVICES_MCP_HTTP`、`PANGU_SERVICES_DYNAMIC`、`PANGU_SERVICES_RESOURCES`。关闭 `PANGU_SERVICES_NETWORK` 同时关闭网络模型和 MCP HTTP。关闭资源发现后仍可用 `PanGu::services_snapshot` 构造快照和展开模板，无需 Git 和 YAML。若也不需要快照，另设 `PANGU_SERVICES_SNAPSHOT=OFF`。
+- 支持动态加载的 CLI 可指定 `--driver-plugin PATH`、`--storage-plugin PATH`、`--compaction-plugin PATH`、`--model-plugin PATH`、`--tools-plugin PATH`、`--resources-plugin PATH`、`--classifier-plugin PATH`，也可用 `--no-compaction` 或 `--no-classifier` 关闭对应能力。仅传入明确受信的本地原生库，加载会执行本机代码。每次启动重新选择，路径相对 `--cwd`。指定的库必须提供对应 ABI，加载失败会停止启动。`--plugin` 仍用于会话创建后加载扩展。
+
+- 自定义呈现可用 `--tui-demo --view-plugin PATH` 或 `--tui --view-plugin PATH`，即使没有构建内置 TUI。外部 Code Mode 使用 `--codemode-plugin PATH`，在首次执行时接收 `pg_codemode_config`。启用 `PANGU_AGENT_CODEMODE_ADAPTER` 可在没有 QuickJS 的情况下接入第三方实现。上述原生代码都需显式信任。示例见[安装消费者](tests/integration/agent-consumer)。
+- Linux 下运行 `python3 tools/integration/check_modules.py`，逐组安装到新目录，检查 CLI 和 SDK 的链接与替换行为。可传入 `git stdio http static` 等组合名限定本次验证。网络开关只控制 PanGu 的网络提供者。带 HTTPS 的 libgit2 会传递引入 TLS，要求完全移除时可使用 `offline` 组合，或选用关闭 HTTPS 的 libgit2。关闭 Schema 桥接时，Bedrock STS 所用的系统 libxml2 仍可能经 ICU 引入 C++ 运行库，`schema-no-xml` 组合另验两者都不启用时的依赖。
+
 需要持久执行时，在根构建配置中加 `-DPANGU_INSTALL_DURABLE=ON`。安装后链接
 `PanGu::agent_durable`，由宿主通过 `pg_plugin_install` 注册 `pg_agent_durable_plugin()`，
 并获取 `PG_DURABLE_SERVICE`。注册和崩溃恢复示例见
-[R03 用例](tests/agent/durable_r03.c)。该选项默认关闭，只控制 SDK 导出与安装，
-不会切换 CLI 的执行驱动。切换组合时请使用独立安装目录，避免旧归档残留。
+[R03 用例](tests/agent/durable_r03.c)。该选项默认关闭。启用后使用 `--tasks-db FILE --durable-driver` 选择持久驱动，重开时使用同一对会话与任务文件。只指定任务库不会切换驱动。该驱动要求持久会话。它在生成前及工具批次后消费 steering，整轮结算后消费 follow-up。两种队列均支持逐条和整批投递、运行中入队，消费进度与会话历史一起提交。自定义 `prepare_next_turn_update` 时由回调管理队列，不与内置队列混用。进程中断后不自动重放结果未知的非幂等工具，见[崩溃恢复测试](tests/agent/durable_driver.c)。切换组合时请使用独立安装目录，避免旧归档残留。
+
+Linux 上可用下面的测试验证第三方存储在虚拟机断电后的恢复。先在 `build/p0dynamic` 构建启用动态加载的精简宿主并运行 `integration_installed_agent`。脚本只把已安装 CLI、测试插件和运行依赖复制到临时目录，虚拟机使用独立的内存磁盘。运行阶段无需联网。
+
+```sh
+docker build -t pangu-p0vm - < tools/integration/storage-vm.Dockerfile
+bash tools/integration/storage-vm.sh build/p0dynamic/installed-agent-consumer
+```
+
+测试在半写入、临时文件同步、重命名、目录同步四个时点杀死虚拟机，丢弃未同步块，再次引导并检查旧记录、队列和后续写入。重命名后至目录同步前允许旧版或新版完整快照。目录同步后必须看到新版。该测试只覆盖虚拟块设备和 ext4，不代表物理介质的掉电保证。
 
 在 Linux Release 组合上设置 `PANGU_BUILD_PROFILES=ON`，可对照默认驱动与 Durable。
 两个测量宿主使用同一累计流模型，校验每轮最终消息和存储重开。多会话场景同时

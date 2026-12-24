@@ -12,8 +12,7 @@ extern "C" {
  * successful commit/close. Tree changes persist before CONTEXT_CHANGED events.
  * OMISSION is an append-only recovery context edit: first_kept identifies an
  * earlier assistant to omit with its paired tool results. Original entries and
- * usage remain archived; message is NULL. New readers accept old snapshots;
- * readers predating OMISSION cannot open snapshots containing that entry.
+ * usage remain archived; message is NULL. The journal retains the omission entry.
  */
 typedef enum {
   PG_ENTRY_MESSAGE,
@@ -116,7 +115,10 @@ pg_session_status pg_session_retry(pangu_session *,
 /* Fork a session into a new store from at_entry (0 = active leaf), applying
  * Durable document fork policies (current / initial / as_of) per top-level
  * document key. Target options must request create=1, read_only=0. Approval
- * audit history is never carried into the fork. Caller owns returned session. */
+ * audit history is never carried into the fork. Caller owns returned session.
+ * Both ordinary and manager forks inherit a custom provider and its borrowed
+ * context. Keep both alive until all children close. Builtin sessions still
+ * select target.backend. Use explicit *_with_storage to change providers. */
 typedef enum {
   PG_FORK_DOC_CURRENT,
   PG_FORK_DOC_INITIAL,
@@ -138,6 +140,15 @@ pg_session_status pg_session_fork(const pangu_session *source,
                                   const pg_session_fork_options *options,
                                   pangu_session **out,
                                   pg_session_diagnostic *diag);
+/* Explicit destination provider, borrowed through destination close on the
+ * owner thread as in pg_session_open_with_storage. No builtin fallback. */
+pg_session_status pg_session_fork_with_storage(
+    const pangu_session *src,
+    const pg_session_fork_options *o,
+    const pg_storage_service *storage,
+    void *context,
+    pangu_session **out,
+    pg_session_diagnostic *diag);
 /* Multi-session manager owning multiple open sessions on one owner thread.
  * Switching active session leaves other open sessions intact; destroy closes
  * and releases all managed sessions. */
@@ -159,11 +170,30 @@ pg_session_status pg_session_manager_open(pg_session_manager *,
                                           const pg_session_options *,
                                           uint64_t *id,
                                           pg_session_diagnostic *);
+/* Explicit destination provider, borrowed through destination close on the
+ * owner thread as in pg_session_open_with_storage. No builtin fallback. */
+pg_session_status pg_session_manager_open_with_storage(
+    pg_session_manager *m,
+    const pg_session_options *opts,
+    const pg_storage_service *storage,
+    void *context,
+    uint64_t *id,
+    pg_session_diagnostic *diag);
 pg_session_status pg_session_manager_fork(pg_session_manager *,
                                           uint64_t source_id,
                                           const pg_session_fork_options *,
                                           uint64_t *id,
                                           pg_session_diagnostic *);
+/* Explicit destination provider, borrowed through destination close on the
+ * owner thread as in pg_session_open_with_storage. No builtin fallback. */
+pg_session_status pg_session_manager_fork_with_storage(
+    pg_session_manager *m,
+    uint64_t source_id,
+    const pg_session_fork_options *opts,
+    const pg_storage_service *storage,
+    void *context,
+    uint64_t *id,
+    pg_session_diagnostic *diag);
 pg_session_status pg_session_manager_switch(pg_session_manager *, uint64_t id);
 pg_session_status pg_session_manager_close_session(pg_session_manager *,
                                                    uint64_t id);
@@ -184,7 +214,9 @@ pg_session_status pg_session_compact_summary(pangu_session *,
                                              uint64_t first_kept,
                                              pangu_slice summary,
                                              const pangu_usage *usage);
-/* Synchronous model summarization with source prompt, no executable tools and
+/* Dispatch the selected compaction provider. Explicitly disabled or unavailable
+ * providers return PG_SESSION_INVALID here and suppress automatic triggers.
+ * The default Pi provider uses synchronous model summarization, no executable tools and
  * no transcript/live message side effects. cfg/contexts borrowed through
  * return. Clean STOP text only is accepted. Error, tool-call, length and
  * cancellation do not change the tree. Cancellation is same-thread via

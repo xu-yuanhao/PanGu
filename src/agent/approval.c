@@ -62,7 +62,7 @@ static pg_session_status append(pangu_session *s, uint64_t id,
   if(!encoded) return PG_SESSION_NOMEM;
   pg_session_status z=pg_session_begin_internal(s);
   if(z==PG_SESSION_OK) {
-    free(s->draft_approval_events); s->draft_approval_events=encoded; encoded=NULL;
+    s->draft_approval_events=encoded; encoded=NULL;
     z=pg_session_commit_internal(s);
     if(z!=PG_SESSION_OK) pg_session_rollback_internal(s);
   }

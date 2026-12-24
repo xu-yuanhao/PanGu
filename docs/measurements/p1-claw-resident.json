@@ -1,0 +1,4424 @@
+{
+  "timing": "Separate diagnostic. Read /proc smaps for the observed main process and children while the endpoint holds the response. Tree PSS from smaps_rollup in KiB. Not a peak. Trial 0 excluded for turn and read. One history run, samples at requests 1 and 64 only.",
+  "counts": "PanGu file tools enabled, exec tools opt-in. NullClaw names from runtime prompt, not native tools array. ZeroClaw read uses native tools. Counts do not prove that each tool works.",
+  "rows": [
+    {
+      "name": "pangu",
+      "mode": "turn",
+      "trial": 0,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 16294,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 11468,
+                "Pss": 7133,
+                "Private_Clean": 4012,
+                "Private_Dirty": 1736
+              },
+              "rss_groups": {
+                "executable": 2120,
+                "anon_or_special": 664,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libunistring.so.5.0.0": 152,
+                "libgssapi_krb5.so.2.2": 128,
+                "libnghttp2.so.14.26.0": 100,
+                "libm.so.6": 328,
+                "libcurl.so.4.8.0": 708,
+                "libc.so.6": 1560,
+                "libpsl.so.5.3.4": 24,
+                "libidn2.so.0.4.0": 96,
+                "libuv.so.1.0.0": 192,
+                "libutf8proc.so.3.0.0": 20,
+                "libgcc_s.so.1": 104,
+                "libzstd.so.1.5.5": 88,
+                "libexpat.so.1.9.1": 92,
+                "libsqlite3.so.0.8.6": 224,
+                "libssl.so.3": 288,
+                "libcrypto.so.3": 3644,
+                "libbrotlidec.so.1.1.0": 44,
+                "libz.so.1.3": 80,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 7133
+        }
+      ]
+    },
+    {
+      "name": "nullclaw",
+      "mode": "turn",
+      "trial": 0,
+      "requests": [
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 38418,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36406,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 6564,
+                "Pss": 5167,
+                "Private_Clean": 4124,
+                "Private_Dirty": 940
+              },
+              "rss_groups": {
+                "executable": 4144,
+                "anon_or_special": 884,
+                "libc.so.6": 1304,
+                "ld-linux-x86-64.so.2": 232
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10820,
+                "Pss": 5923,
+                "Private_Clean": 2376,
+                "Private_Dirty": 1476
+              },
+              "rss_groups": {
+                "executable": 272,
+                "anon_or_special": 476,
+                "LC_CTYPE": 128,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "LC_COLLATE": 4,
+                "LC_MONETARY": 4,
+                "SYS_LC_MESSAGES": 4,
+                "LC_PAPER": 4,
+                "libresolv.so.2": 56,
+                "libtasn1.so.6.6.3": 88,
+                "libp11-kit.so.0.3.1": 492,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 244,
+                "libhogweed.so.6.8": 108,
+                "libgnutls.so.30.37.1": 852,
+                "libunistring.so.5.0.0": 152,
+                "libzstd.so.1.5.5": 88,
+                "libldap.so.2.0.200": 132,
+                "libcrypto.so.3": 3144,
+                "libffi.so.8.1.4": 44,
+                "libkeyutils.so.1.10": 24,
+                "libsasl2.so.2.0.25": 84,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libssl.so.3": 288,
+                "libc.so.6": 1624,
+                "libk5crypto.so.3.1": 88,
+                "libbrotlidec.so.1.1.0": 44,
+                "liblber.so.2.0.200": 52,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "libssh.so.4.9.6": 360,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libnghttp2.so.14.26.0": 100,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 712,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 11090
+        }
+      ]
+    },
+    {
+      "name": "zeroclaw",
+      "mode": "turn",
+      "trial": 0,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 56816,
+          "stream": false,
+          "tools": [],
+          "system_bytes": 52749,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 38256,
+                "Pss": 36037,
+                "Private_Clean": 27812,
+                "Private_Dirty": 7856
+              },
+              "rss_groups": {
+                "executable": 30332,
+                "anon_or_special": 5060,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 588,
+                "libgcc_s.so.1": 104,
+                "ld-linux-x86-64.so.2": 228
+              }
+            }
+          ],
+          "tree_pss_kib": 36037
+        }
+      ]
+    },
+    {
+      "name": "nullclaw",
+      "mode": "turn",
+      "trial": 1,
+      "requests": [
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 38418,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36406,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 6564,
+                "Pss": 5167,
+                "Private_Clean": 4124,
+                "Private_Dirty": 940
+              },
+              "rss_groups": {
+                "executable": 4144,
+                "anon_or_special": 884,
+                "libc.so.6": 1304,
+                "ld-linux-x86-64.so.2": 232
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10796,
+                "Pss": 5895,
+                "Private_Clean": 2356,
+                "Private_Dirty": 1476
+              },
+              "rss_groups": {
+                "executable": 292,
+                "anon_or_special": 476,
+                "LC_CTYPE": 128,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "LC_COLLATE": 4,
+                "LC_MONETARY": 4,
+                "libffi.so.8.1.4": 44,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libtasn1.so.6.6.3": 88,
+                "libp11-kit.so.0.3.1": 508,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libsasl2.so.2.0.25": 84,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 236,
+                "libhogweed.so.6.8": 108,
+                "libgnutls.so.30.37.1": 804,
+                "libunistring.so.5.0.0": 152,
+                "libzstd.so.1.5.5": 88,
+                "libcrypto.so.3": 3144,
+                "SYS_LC_MESSAGES": 4,
+                "libkrb5support.so.0.1": 44,
+                "libk5crypto.so.3.1": 88,
+                "libldap.so.2.0.200": 132,
+                "libgssapi_krb5.so.2.2": 128,
+                "libc.so.6": 1624,
+                "LC_PAPER": 4,
+                "libcom_err.so.2.1": 20,
+                "libbrotlidec.so.1.1.0": 44,
+                "liblber.so.2.0.200": 52,
+                "libssl.so.3": 308,
+                "libpsl.so.5.3.4": 24,
+                "libssh.so.4.9.6": 328,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libnghttp2.so.14.26.0": 100,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 720,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 11062
+        }
+      ]
+    },
+    {
+      "name": "zeroclaw",
+      "mode": "turn",
+      "trial": 1,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 56816,
+          "stream": false,
+          "tools": [],
+          "system_bytes": 52749,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 37752,
+                "Pss": 35530,
+                "Private_Clean": 27308,
+                "Private_Dirty": 7852
+              },
+              "rss_groups": {
+                "executable": 29820,
+                "anon_or_special": 5056,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 596,
+                "libgcc_s.so.1": 104,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 35530
+        }
+      ]
+    },
+    {
+      "name": "pangu",
+      "mode": "turn",
+      "trial": 1,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 16294,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 11424,
+                "Pss": 7089,
+                "Private_Clean": 3968,
+                "Private_Dirty": 1736
+              },
+              "rss_groups": {
+                "executable": 2076,
+                "anon_or_special": 664,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libunistring.so.5.0.0": 152,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "libnghttp2.so.14.26.0": 100,
+                "libm.so.6": 328,
+                "libcurl.so.4.8.0": 708,
+                "libc.so.6": 1560,
+                "libcom_err.so.2.1": 20,
+                "libbrotlidec.so.1.1.0": 44,
+                "libidn2.so.0.4.0": 96,
+                "libuv.so.1.0.0": 192,
+                "libutf8proc.so.3.0.0": 20,
+                "libgcc_s.so.1": 104,
+                "libzstd.so.1.5.5": 88,
+                "libexpat.so.1.9.1": 92,
+                "libsqlite3.so.0.8.6": 224,
+                "libssl.so.3": 288,
+                "libcrypto.so.3": 3644,
+                "libz.so.1.3": 80,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 7089
+        }
+      ]
+    },
+    {
+      "name": "zeroclaw",
+      "mode": "turn",
+      "trial": 2,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 56816,
+          "stream": false,
+          "tools": [],
+          "system_bytes": 52749,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 38208,
+                "Pss": 35973,
+                "Private_Clean": 27732,
+                "Private_Dirty": 7856
+              },
+              "rss_groups": {
+                "executable": 30256,
+                "anon_or_special": 5060,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 612,
+                "libgcc_s.so.1": 104,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 35973
+        }
+      ]
+    },
+    {
+      "name": "pangu",
+      "mode": "turn",
+      "trial": 2,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 16294,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 11588,
+                "Pss": 7245,
+                "Private_Clean": 4120,
+                "Private_Dirty": 1736
+              },
+              "rss_groups": {
+                "executable": 2192,
+                "anon_or_special": 664,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libunistring.so.5.0.0": 152,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "libnghttp2.so.14.26.0": 100,
+                "libm.so.6": 364,
+                "libc.so.6": 1560,
+                "libcom_err.so.2.1": 20,
+                "libbrotlidec.so.1.1.0": 44,
+                "libuv.so.1.0.0": 192,
+                "libcurl.so.4.8.0": 732,
+                "libutf8proc.so.3.0.0": 20,
+                "libgcc_s.so.1": 104,
+                "libzstd.so.1.5.5": 88,
+                "libexpat.so.1.9.1": 92,
+                "libsqlite3.so.0.8.6": 224,
+                "libcrypto.so.3": 3644,
+                "libidn2.so.0.4.0": 96,
+                "libz.so.1.3": 80,
+                "libssl.so.3": 276,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 7245
+        }
+      ]
+    },
+    {
+      "name": "nullclaw",
+      "mode": "turn",
+      "trial": 2,
+      "requests": [
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 38418,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36406,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 6568,
+                "Pss": 5171,
+                "Private_Clean": 4124,
+                "Private_Dirty": 944
+              },
+              "rss_groups": {
+                "executable": 4144,
+                "anon_or_special": 888,
+                "libc.so.6": 1304,
+                "ld-linux-x86-64.so.2": 232
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10736,
+                "Pss": 5850,
+                "Private_Clean": 2312,
+                "Private_Dirty": 1472
+              },
+              "rss_groups": {
+                "executable": 292,
+                "anon_or_special": 472,
+                "LC_CTYPE": 128,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "LC_COLLATE": 4,
+                "LC_MONETARY": 4,
+                "SYS_LC_MESSAGES": 4,
+                "libffi.so.8.1.4": 44,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libtasn1.so.6.6.3": 88,
+                "libp11-kit.so.0.3.1": 484,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libsasl2.so.2.0.25": 84,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 188,
+                "libhogweed.so.6.8": 108,
+                "libgnutls.so.30.37.1": 832,
+                "libunistring.so.5.0.0": 152,
+                "libcrypto.so.3": 3144,
+                "LC_PAPER": 4,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libk5crypto.so.3.1": 88,
+                "libbrotlidec.so.1.1.0": 44,
+                "libzstd.so.1.5.5": 88,
+                "liblber.so.2.0.200": 52,
+                "libldap.so.2.0.200": 132,
+                "libgssapi_krb5.so.2.2": 128,
+                "libssl.so.3": 296,
+                "libssh.so.4.9.6": 328,
+                "libc.so.6": 1624,
+                "libpsl.so.5.3.4": 24,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libnghttp2.so.14.26.0": 100,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 720,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 11021
+        }
+      ]
+    },
+    {
+      "name": "pangu",
+      "mode": "turn",
+      "trial": 3,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 16294,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 11440,
+                "Pss": 7097,
+                "Private_Clean": 3972,
+                "Private_Dirty": 1736
+              },
+              "rss_groups": {
+                "executable": 2004,
+                "anon_or_special": 664,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libunistring.so.5.0.0": 152,
+                "libm.so.6": 364,
+                "libc.so.6": 1560,
+                "libcom_err.so.2.1": 20,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "libnghttp2.so.14.26.0": 100,
+                "libbrotlidec.so.1.1.0": 44,
+                "libuv.so.1.0.0": 212,
+                "libcurl.so.4.8.0": 716,
+                "libzstd.so.1.5.5": 88,
+                "libsqlite3.so.0.8.6": 224,
+                "libcrypto.so.3": 3644,
+                "libidn2.so.0.4.0": 96,
+                "libutf8proc.so.3.0.0": 20,
+                "libgcc_s.so.1": 104,
+                "libexpat.so.1.9.1": 92,
+                "libz.so.1.3": 88,
+                "libssl.so.3": 304,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 7097
+        }
+      ]
+    },
+    {
+      "name": "nullclaw",
+      "mode": "turn",
+      "trial": 3,
+      "requests": [
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 38418,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36406,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 6568,
+                "Pss": 5171,
+                "Private_Clean": 4124,
+                "Private_Dirty": 944
+              },
+              "rss_groups": {
+                "executable": 4144,
+                "anon_or_special": 888,
+                "libc.so.6": 1304,
+                "ld-linux-x86-64.so.2": 232
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10728,
+                "Pss": 5851,
+                "Private_Clean": 2304,
+                "Private_Dirty": 1476
+              },
+              "rss_groups": {
+                "executable": 284,
+                "anon_or_special": 476,
+                "LC_CTYPE": 128,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "LC_COLLATE": 4,
+                "libffi.so.8.1.4": 44,
+                "libresolv.so.2": 56,
+                "libtasn1.so.6.6.3": 88,
+                "libp11-kit.so.0.3.1": 484,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libsasl2.so.2.0.25": 84,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 188,
+                "libhogweed.so.6.8": 108,
+                "libgnutls.so.30.37.1": 832,
+                "libunistring.so.5.0.0": 152,
+                "libcrypto.so.3": 3144,
+                "LC_MONETARY": 4,
+                "SYS_LC_MESSAGES": 4,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libk5crypto.so.3.1": 88,
+                "libbrotlidec.so.1.1.0": 44,
+                "libzstd.so.1.5.5": 88,
+                "liblber.so.2.0.200": 52,
+                "libldap.so.2.0.200": 132,
+                "libgssapi_krb5.so.2.2": 128,
+                "libssl.so.3": 296,
+                "libssh.so.4.9.6": 328,
+                "libc.so.6": 1624,
+                "LC_PAPER": 4,
+                "libcom_err.so.2.1": 20,
+                "libpsl.so.5.3.4": 24,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libnghttp2.so.14.26.0": 100,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 720,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 228
+              }
+            }
+          ],
+          "tree_pss_kib": 11022
+        }
+      ]
+    },
+    {
+      "name": "zeroclaw",
+      "mode": "turn",
+      "trial": 3,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 56816,
+          "stream": false,
+          "tools": [],
+          "system_bytes": 52749,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 38148,
+                "Pss": 35920,
+                "Private_Clean": 27688,
+                "Private_Dirty": 7860
+              },
+              "rss_groups": {
+                "executable": 30300,
+                "anon_or_special": 5064,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 540,
+                "libgcc_s.so.1": 68,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 35920
+        }
+      ]
+    },
+    {
+      "name": "pangu",
+      "mode": "read",
+      "trial": 0,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 16322,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 11388,
+                "Pss": 7045,
+                "Private_Clean": 3928,
+                "Private_Dirty": 1728
+              },
+              "rss_groups": {
+                "executable": 2004,
+                "anon_or_special": 656,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libunistring.so.5.0.0": 152,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "libnghttp2.so.14.26.0": 100,
+                "libidn2.so.0.4.0": 96,
+                "libm.so.6": 364,
+                "libc.so.6": 1560,
+                "libcom_err.so.2.1": 20,
+                "libbrotlidec.so.1.1.0": 44,
+                "libuv.so.1.0.0": 192,
+                "libcurl.so.4.8.0": 732,
+                "libutf8proc.so.3.0.0": 20,
+                "libgcc_s.so.1": 104,
+                "libzstd.so.1.5.5": 88,
+                "libexpat.so.1.9.1": 92,
+                "libsqlite3.so.0.8.6": 224,
+                "libcrypto.so.3": 3644,
+                "libz.so.1.3": 80,
+                "libssl.so.3": 272,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 7045
+        },
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 16560,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 11616,
+                "Pss": 7273,
+                "Private_Clean": 4056,
+                "Private_Dirty": 1828
+              },
+              "rss_groups": {
+                "executable": 2132,
+                "anon_or_special": 756,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libunistring.so.5.0.0": 152,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "libnghttp2.so.14.26.0": 100,
+                "libidn2.so.0.4.0": 96,
+                "libm.so.6": 364,
+                "libc.so.6": 1560,
+                "libcom_err.so.2.1": 20,
+                "libbrotlidec.so.1.1.0": 44,
+                "libuv.so.1.0.0": 192,
+                "libcurl.so.4.8.0": 732,
+                "libutf8proc.so.3.0.0": 20,
+                "libgcc_s.so.1": 104,
+                "libzstd.so.1.5.5": 88,
+                "libexpat.so.1.9.1": 92,
+                "libsqlite3.so.0.8.6": 224,
+                "libcrypto.so.3": 3644,
+                "libz.so.1.3": 80,
+                "libssl.so.3": 272,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 7273
+        }
+      ]
+    },
+    {
+      "name": "nullclaw",
+      "mode": "read",
+      "trial": 0,
+      "requests": [
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 38426,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36386,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 7332,
+                "Pss": 5939,
+                "Private_Clean": 4508,
+                "Private_Dirty": 1328
+              },
+              "rss_groups": {
+                "executable": 4528,
+                "anon_or_special": 1240,
+                "libc.so.6": 1304,
+                "memory.db-shm": 32,
+                "ld-linux-x86-64.so.2": 228
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10868,
+                "Pss": 5966,
+                "Private_Clean": 2412,
+                "Private_Dirty": 1480
+              },
+              "rss_groups": {
+                "executable": 288,
+                "anon_or_special": 480,
+                "LC_CTYPE": 128,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "LC_COLLATE": 4,
+                "LC_MONETARY": 4,
+                "libffi.so.8.1.4": 44,
+                "libresolv.so.2": 56,
+                "libtasn1.so.6.6.3": 88,
+                "libp11-kit.so.0.3.1": 528,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libsasl2.so.2.0.25": 84,
+                "libkrb5support.so.0.1": 44,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 244,
+                "libhogweed.so.6.8": 108,
+                "libgnutls.so.30.37.1": 852,
+                "libunistring.so.5.0.0": 152,
+                "libzstd.so.1.5.5": 88,
+                "libldap.so.2.0.200": 132,
+                "libcrypto.so.3": 3144,
+                "SYS_LC_MESSAGES": 4,
+                "libkeyutils.so.1.10": 24,
+                "libcom_err.so.2.1": 20,
+                "libk5crypto.so.3.1": 88,
+                "libssl.so.3": 288,
+                "libc.so.6": 1624,
+                "LC_PAPER": 4,
+                "libbrotlidec.so.1.1.0": 44,
+                "liblber.so.2.0.200": 52,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "libssh.so.4.9.6": 356,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libnghttp2.so.14.26.0": 100,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 708,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 11905
+        },
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 39094,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36386,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 7600,
+                "Pss": 6207,
+                "Private_Clean": 4764,
+                "Private_Dirty": 1340
+              },
+              "rss_groups": {
+                "executable": 4784,
+                "anon_or_special": 1252,
+                "libc.so.6": 1304,
+                "memory.db-shm": 32,
+                "ld-linux-x86-64.so.2": 228
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10708,
+                "Pss": 5844,
+                "Private_Clean": 2320,
+                "Private_Dirty": 1476
+              },
+              "rss_groups": {
+                "executable": 288,
+                "anon_or_special": 476,
+                "LC_CTYPE": 128,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "LC_COLLATE": 4,
+                "LC_MONETARY": 4,
+                "SYS_LC_MESSAGES": 4,
+                "libffi.so.8.1.4": 44,
+                "libresolv.so.2": 56,
+                "libtasn1.so.6.6.3": 88,
+                "libp11-kit.so.0.3.1": 492,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libsasl2.so.2.0.25": 84,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 204,
+                "libgnutls.so.30.37.1": 804,
+                "libunistring.so.5.0.0": 152,
+                "libzstd.so.1.5.5": 88,
+                "libcrypto.so.3": 3144,
+                "LC_PAPER": 4,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libhogweed.so.6.8": 108,
+                "libbrotlidec.so.1.1.0": 44,
+                "liblber.so.2.0.200": 52,
+                "libldap.so.2.0.200": 132,
+                "libc.so.6": 1624,
+                "libgssapi_krb5.so.2.2": 128,
+                "libssl.so.3": 280,
+                "libpsl.so.5.3.4": 24,
+                "libssh.so.4.9.6": 312,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libnghttp2.so.14.26.0": 100,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 728,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 12051
+        }
+      ]
+    },
+    {
+      "name": "zeroclaw",
+      "mode": "read",
+      "trial": 0,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 54374,
+          "stream": false,
+          "tools": [
+            "TodoWrite",
+            "ask_user",
+            "backup",
+            "calculator",
+            "canvas",
+            "channel_room",
+            "content_search",
+            "cron_add",
+            "cron_list",
+            "cron_remove",
+            "cron_run",
+            "cron_runs",
+            "cron_update",
+            "delegate",
+            "escalate_to_human",
+            "file_edit",
+            "file_read",
+            "file_write",
+            "git_operations",
+            "glob_search",
+            "http_request",
+            "image_info",
+            "llm_task",
+            "memory_export",
+            "memory_forget",
+            "memory_purge",
+            "memory_recall",
+            "memory_store",
+            "model_routing_config",
+            "model_switch",
+            "poll",
+            "proxy_config",
+            "reaction",
+            "read_image",
+            "schedule",
+            "send_message_to_peer",
+            "send_via",
+            "sessions_current",
+            "sessions_history",
+            "sessions_list",
+            "sessions_send",
+            "shell",
+            "spawn_subagent",
+            "web_fetch"
+          ],
+          "system_bytes": 2518,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 38100,
+                "Pss": 35881,
+                "Private_Clean": 27764,
+                "Private_Dirty": 7748
+              },
+              "rss_groups": {
+                "executable": 30284,
+                "anon_or_special": 4952,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 588,
+                "libgcc_s.so.1": 104,
+                "ld-linux-x86-64.so.2": 228
+              }
+            }
+          ],
+          "tree_pss_kib": 35881
+        },
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 54641,
+          "stream": false,
+          "tools": [
+            "TodoWrite",
+            "ask_user",
+            "backup",
+            "calculator",
+            "canvas",
+            "channel_room",
+            "content_search",
+            "cron_add",
+            "cron_list",
+            "cron_remove",
+            "cron_run",
+            "cron_runs",
+            "cron_update",
+            "delegate",
+            "escalate_to_human",
+            "file_edit",
+            "file_read",
+            "file_write",
+            "git_operations",
+            "glob_search",
+            "http_request",
+            "image_info",
+            "llm_task",
+            "memory_export",
+            "memory_forget",
+            "memory_purge",
+            "memory_recall",
+            "memory_store",
+            "model_routing_config",
+            "model_switch",
+            "poll",
+            "proxy_config",
+            "reaction",
+            "read_image",
+            "schedule",
+            "send_message_to_peer",
+            "send_via",
+            "sessions_current",
+            "sessions_history",
+            "sessions_list",
+            "sessions_send",
+            "shell",
+            "spawn_subagent",
+            "web_fetch"
+          ],
+          "system_bytes": 2518,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 38956,
+                "Pss": 36737,
+                "Private_Clean": 28340,
+                "Private_Dirty": 8028
+              },
+              "rss_groups": {
+                "executable": 30860,
+                "anon_or_special": 5232,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 588,
+                "libgcc_s.so.1": 104,
+                "ld-linux-x86-64.so.2": 228
+              }
+            }
+          ],
+          "tree_pss_kib": 36737
+        }
+      ]
+    },
+    {
+      "name": "nullclaw",
+      "mode": "read",
+      "trial": 1,
+      "requests": [
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 38426,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36386,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 7332,
+                "Pss": 5935,
+                "Private_Clean": 4508,
+                "Private_Dirty": 1324
+              },
+              "rss_groups": {
+                "executable": 4528,
+                "anon_or_special": 1236,
+                "libc.so.6": 1304,
+                "memory.db-shm": 32,
+                "ld-linux-x86-64.so.2": 232
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10760,
+                "Pss": 5860,
+                "Private_Clean": 2300,
+                "Private_Dirty": 1476
+              },
+              "rss_groups": {
+                "executable": 260,
+                "anon_or_special": 476,
+                "LC_CTYPE": 128,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "LC_COLLATE": 4,
+                "LC_MONETARY": 4,
+                "SYS_LC_MESSAGES": 4,
+                "LC_PAPER": 4,
+                "libffi.so.8.1.4": 44,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libtasn1.so.6.6.3": 88,
+                "libp11-kit.so.0.3.1": 488,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libsasl2.so.2.0.25": 84,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 220,
+                "libhogweed.so.6.8": 108,
+                "libgnutls.so.30.37.1": 824,
+                "libunistring.so.5.0.0": 152,
+                "libbrotlidec.so.1.1.0": 44,
+                "libcrypto.so.3": 3144,
+                "libzstd.so.1.5.5": 88,
+                "liblber.so.2.0.200": 52,
+                "libldap.so.2.0.200": 132,
+                "libgssapi_krb5.so.2.2": 128,
+                "libssl.so.3": 312,
+                "libpsl.so.5.3.4": 24,
+                "libssh.so.4.9.6": 328,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libc.so.6": 1624,
+                "libnghttp2.so.14.26.0": 100,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 728,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 11795
+        },
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 39094,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36386,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 7600,
+                "Pss": 6203,
+                "Private_Clean": 4764,
+                "Private_Dirty": 1336
+              },
+              "rss_groups": {
+                "executable": 4784,
+                "anon_or_special": 1248,
+                "libc.so.6": 1304,
+                "memory.db-shm": 32,
+                "ld-linux-x86-64.so.2": 232
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10852,
+                "Pss": 5931,
+                "Private_Clean": 2344,
+                "Private_Dirty": 1480
+              },
+              "rss_groups": {
+                "executable": 284,
+                "anon_or_special": 480,
+                "LC_CTYPE": 128,
+                "libffi.so.8.1.4": 44,
+                "libresolv.so.2": 56,
+                "libtasn1.so.6.6.3": 88,
+                "libp11-kit.so.0.3.1": 532,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libsasl2.so.2.0.25": 84,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 244,
+                "libgnutls.so.30.37.1": 832,
+                "libunistring.so.5.0.0": 152,
+                "libcrypto.so.3": 3144,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "LC_COLLATE": 4,
+                "LC_MONETARY": 4,
+                "SYS_LC_MESSAGES": 4,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libhogweed.so.6.8": 108,
+                "libzstd.so.1.5.5": 88,
+                "libldap.so.2.0.200": 132,
+                "libgssapi_krb5.so.2.2": 128,
+                "libssl.so.3": 296,
+                "libssh.so.4.9.6": 328,
+                "libc.so.6": 1624,
+                "LC_PAPER": 4,
+                "libcom_err.so.2.1": 20,
+                "libbrotlidec.so.1.1.0": 44,
+                "liblber.so.2.0.200": 52,
+                "libpsl.so.5.3.4": 24,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libnghttp2.so.14.26.0": 100,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 732,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 12134
+        }
+      ]
+    },
+    {
+      "name": "zeroclaw",
+      "mode": "read",
+      "trial": 1,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 54374,
+          "stream": false,
+          "tools": [
+            "TodoWrite",
+            "ask_user",
+            "backup",
+            "calculator",
+            "canvas",
+            "channel_room",
+            "content_search",
+            "cron_add",
+            "cron_list",
+            "cron_remove",
+            "cron_run",
+            "cron_runs",
+            "cron_update",
+            "delegate",
+            "escalate_to_human",
+            "file_edit",
+            "file_read",
+            "file_write",
+            "git_operations",
+            "glob_search",
+            "http_request",
+            "image_info",
+            "llm_task",
+            "memory_export",
+            "memory_forget",
+            "memory_purge",
+            "memory_recall",
+            "memory_store",
+            "model_routing_config",
+            "model_switch",
+            "poll",
+            "proxy_config",
+            "reaction",
+            "read_image",
+            "schedule",
+            "send_message_to_peer",
+            "send_via",
+            "sessions_current",
+            "sessions_history",
+            "sessions_list",
+            "sessions_send",
+            "shell",
+            "spawn_subagent",
+            "web_fetch"
+          ],
+          "system_bytes": 2518,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 37968,
+                "Pss": 35748,
+                "Private_Clean": 27644,
+                "Private_Dirty": 7744
+              },
+              "rss_groups": {
+                "executable": 30236,
+                "anon_or_special": 4948,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 504,
+                "libgcc_s.so.1": 104,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 35748
+        },
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 54641,
+          "stream": false,
+          "tools": [
+            "TodoWrite",
+            "ask_user",
+            "backup",
+            "calculator",
+            "canvas",
+            "channel_room",
+            "content_search",
+            "cron_add",
+            "cron_list",
+            "cron_remove",
+            "cron_run",
+            "cron_runs",
+            "cron_update",
+            "delegate",
+            "escalate_to_human",
+            "file_edit",
+            "file_read",
+            "file_write",
+            "git_operations",
+            "glob_search",
+            "http_request",
+            "image_info",
+            "llm_task",
+            "memory_export",
+            "memory_forget",
+            "memory_purge",
+            "memory_recall",
+            "memory_store",
+            "model_routing_config",
+            "model_switch",
+            "poll",
+            "proxy_config",
+            "reaction",
+            "read_image",
+            "schedule",
+            "send_message_to_peer",
+            "send_via",
+            "sessions_current",
+            "sessions_history",
+            "sessions_list",
+            "sessions_send",
+            "shell",
+            "spawn_subagent",
+            "web_fetch"
+          ],
+          "system_bytes": 2518,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 38844,
+                "Pss": 36624,
+                "Private_Clean": 28232,
+                "Private_Dirty": 8032
+              },
+              "rss_groups": {
+                "executable": 30824,
+                "anon_or_special": 5236,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 504,
+                "libgcc_s.so.1": 104,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 36624
+        }
+      ]
+    },
+    {
+      "name": "pangu",
+      "mode": "read",
+      "trial": 1,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 16322,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 11560,
+                "Pss": 7217,
+                "Private_Clean": 4100,
+                "Private_Dirty": 1728
+              },
+              "rss_groups": {
+                "executable": 2132,
+                "anon_or_special": 656,
+                "libresolv.so.2": 28,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libunistring.so.5.0.0": 152,
+                "libgssapi_krb5.so.2.2": 128,
+                "libm.so.6": 364,
+                "libc.so.6": 1560,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libpsl.so.5.3.4": 24,
+                "libnghttp2.so.14.26.0": 100,
+                "libbrotlidec.so.1.1.0": 44,
+                "libuv.so.1.0.0": 204,
+                "libcurl.so.4.8.0": 744,
+                "libutf8proc.so.3.0.0": 20,
+                "libzstd.so.1.5.5": 88,
+                "libsqlite3.so.0.8.6": 224,
+                "libcrypto.so.3": 3644,
+                "libcom_err.so.2.1": 20,
+                "libidn2.so.0.4.0": 96,
+                "libgcc_s.so.1": 104,
+                "libexpat.so.1.9.1": 92,
+                "libz.so.1.3": 80,
+                "libssl.so.3": 320,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 7217
+        },
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 16560,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 11792,
+                "Pss": 7449,
+                "Private_Clean": 4228,
+                "Private_Dirty": 1832
+              },
+              "rss_groups": {
+                "executable": 2260,
+                "anon_or_special": 760,
+                "libresolv.so.2": 28,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libunistring.so.5.0.0": 152,
+                "libgssapi_krb5.so.2.2": 128,
+                "libm.so.6": 364,
+                "libc.so.6": 1560,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libpsl.so.5.3.4": 24,
+                "libnghttp2.so.14.26.0": 100,
+                "libbrotlidec.so.1.1.0": 44,
+                "libuv.so.1.0.0": 204,
+                "libcurl.so.4.8.0": 744,
+                "libutf8proc.so.3.0.0": 20,
+                "libzstd.so.1.5.5": 88,
+                "libsqlite3.so.0.8.6": 224,
+                "libcrypto.so.3": 3644,
+                "libcom_err.so.2.1": 20,
+                "libidn2.so.0.4.0": 96,
+                "libgcc_s.so.1": 104,
+                "libexpat.so.1.9.1": 92,
+                "libz.so.1.3": 80,
+                "libssl.so.3": 320,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 7449
+        }
+      ]
+    },
+    {
+      "name": "zeroclaw",
+      "mode": "read",
+      "trial": 2,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 54374,
+          "stream": false,
+          "tools": [
+            "TodoWrite",
+            "ask_user",
+            "backup",
+            "calculator",
+            "canvas",
+            "channel_room",
+            "content_search",
+            "cron_add",
+            "cron_list",
+            "cron_remove",
+            "cron_run",
+            "cron_runs",
+            "cron_update",
+            "delegate",
+            "escalate_to_human",
+            "file_edit",
+            "file_read",
+            "file_write",
+            "git_operations",
+            "glob_search",
+            "http_request",
+            "image_info",
+            "llm_task",
+            "memory_export",
+            "memory_forget",
+            "memory_purge",
+            "memory_recall",
+            "memory_store",
+            "model_routing_config",
+            "model_switch",
+            "poll",
+            "proxy_config",
+            "reaction",
+            "read_image",
+            "schedule",
+            "send_message_to_peer",
+            "send_via",
+            "sessions_current",
+            "sessions_history",
+            "sessions_list",
+            "sessions_send",
+            "shell",
+            "spawn_subagent",
+            "web_fetch"
+          ],
+          "system_bytes": 2518,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 38520,
+                "Pss": 36285,
+                "Private_Clean": 28180,
+                "Private_Dirty": 7732
+              },
+              "rss_groups": {
+                "executable": 30772,
+                "anon_or_special": 4936,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 532,
+                "libgcc_s.so.1": 104,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 36285
+        },
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 54641,
+          "stream": false,
+          "tools": [
+            "TodoWrite",
+            "ask_user",
+            "backup",
+            "calculator",
+            "canvas",
+            "channel_room",
+            "content_search",
+            "cron_add",
+            "cron_list",
+            "cron_remove",
+            "cron_run",
+            "cron_runs",
+            "cron_update",
+            "delegate",
+            "escalate_to_human",
+            "file_edit",
+            "file_read",
+            "file_write",
+            "git_operations",
+            "glob_search",
+            "http_request",
+            "image_info",
+            "llm_task",
+            "memory_export",
+            "memory_forget",
+            "memory_purge",
+            "memory_recall",
+            "memory_store",
+            "model_routing_config",
+            "model_switch",
+            "poll",
+            "proxy_config",
+            "reaction",
+            "read_image",
+            "schedule",
+            "send_message_to_peer",
+            "send_via",
+            "sessions_current",
+            "sessions_history",
+            "sessions_list",
+            "sessions_send",
+            "shell",
+            "spawn_subagent",
+            "web_fetch"
+          ],
+          "system_bytes": 2518,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 39456,
+                "Pss": 37221,
+                "Private_Clean": 28836,
+                "Private_Dirty": 8012
+              },
+              "rss_groups": {
+                "executable": 31428,
+                "anon_or_special": 5216,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 532,
+                "libgcc_s.so.1": 104,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 37221
+        }
+      ]
+    },
+    {
+      "name": "pangu",
+      "mode": "read",
+      "trial": 2,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 16322,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 11472,
+                "Pss": 7144,
+                "Private_Clean": 4036,
+                "Private_Dirty": 1728
+              },
+              "rss_groups": {
+                "executable": 2132,
+                "anon_or_special": 656,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libunistring.so.5.0.0": 152,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "libnghttp2.so.14.26.0": 100,
+                "libbrotlidec.so.1.1.0": 44,
+                "libidn2.so.0.4.0": 96,
+                "libm.so.6": 320,
+                "libuv.so.1.0.0": 192,
+                "libc.so.6": 1560,
+                "libcurl.so.4.8.0": 720,
+                "libutf8proc.so.3.0.0": 20,
+                "libzstd.so.1.5.5": 88,
+                "libsqlite3.so.0.8.6": 224,
+                "libssl.so.3": 288,
+                "libcrypto.so.3": 3644,
+                "libgcc_s.so.1": 104,
+                "libexpat.so.1.9.1": 92,
+                "libz.so.1.3": 80,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 228
+              }
+            }
+          ],
+          "tree_pss_kib": 7144
+        },
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 16560,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 11700,
+                "Pss": 7372,
+                "Private_Clean": 4164,
+                "Private_Dirty": 1828
+              },
+              "rss_groups": {
+                "executable": 2260,
+                "anon_or_special": 756,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libunistring.so.5.0.0": 152,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "libnghttp2.so.14.26.0": 100,
+                "libbrotlidec.so.1.1.0": 44,
+                "libidn2.so.0.4.0": 96,
+                "libm.so.6": 320,
+                "libuv.so.1.0.0": 192,
+                "libc.so.6": 1560,
+                "libcurl.so.4.8.0": 720,
+                "libutf8proc.so.3.0.0": 20,
+                "libzstd.so.1.5.5": 88,
+                "libsqlite3.so.0.8.6": 224,
+                "libssl.so.3": 288,
+                "libcrypto.so.3": 3644,
+                "libgcc_s.so.1": 104,
+                "libexpat.so.1.9.1": 92,
+                "libz.so.1.3": 80,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 228
+              }
+            }
+          ],
+          "tree_pss_kib": 7372
+        }
+      ]
+    },
+    {
+      "name": "nullclaw",
+      "mode": "read",
+      "trial": 2,
+      "requests": [
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 38426,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36386,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 7332,
+                "Pss": 5935,
+                "Private_Clean": 4508,
+                "Private_Dirty": 1324
+              },
+              "rss_groups": {
+                "executable": 4528,
+                "anon_or_special": 1236,
+                "libc.so.6": 1304,
+                "memory.db-shm": 32,
+                "ld-linux-x86-64.so.2": 232
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10824,
+                "Pss": 5888,
+                "Private_Clean": 2312,
+                "Private_Dirty": 1480
+              },
+              "rss_groups": {
+                "executable": 284,
+                "anon_or_special": 480,
+                "LC_CTYPE": 128,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "LC_COLLATE": 4,
+                "LC_MONETARY": 4,
+                "SYS_LC_MESSAGES": 4,
+                "LC_PAPER": 4,
+                "libresolv.so.2": 56,
+                "libtasn1.so.6.6.3": 88,
+                "libp11-kit.so.0.3.1": 516,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libsasl2.so.2.0.25": 84,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 244,
+                "libgnutls.so.30.37.1": 832,
+                "libunistring.so.5.0.0": 152,
+                "libcrypto.so.3": 3144,
+                "libffi.so.8.1.4": 44,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libk5crypto.so.3.1": 88,
+                "libhogweed.so.6.8": 108,
+                "libbrotlidec.so.1.1.0": 44,
+                "libzstd.so.1.5.5": 88,
+                "liblber.so.2.0.200": 52,
+                "libldap.so.2.0.200": 132,
+                "libssl.so.3": 296,
+                "libssh.so.4.9.6": 328,
+                "libc.so.6": 1624,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libnghttp2.so.14.26.0": 100,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 720,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 11823
+        },
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 39094,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36386,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 7604,
+                "Pss": 6207,
+                "Private_Clean": 4764,
+                "Private_Dirty": 1340
+              },
+              "rss_groups": {
+                "executable": 4784,
+                "anon_or_special": 1252,
+                "libc.so.6": 1304,
+                "memory.db-shm": 32,
+                "ld-linux-x86-64.so.2": 232
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10688,
+                "Pss": 5821,
+                "Private_Clean": 2308,
+                "Private_Dirty": 1476
+              },
+              "rss_groups": {
+                "executable": 272,
+                "anon_or_special": 476,
+                "LC_CTYPE": 128,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "LC_COLLATE": 4,
+                "LC_MONETARY": 4,
+                "libffi.so.8.1.4": 44,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libtasn1.so.6.6.3": 88,
+                "libp11-kit.so.0.3.1": 488,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libsasl2.so.2.0.25": 84,
+                "libkrb5support.so.0.1": 44,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 204,
+                "libgnutls.so.30.37.1": 804,
+                "libunistring.so.5.0.0": 152,
+                "libzstd.so.1.5.5": 88,
+                "libcrypto.so.3": 3144,
+                "SYS_LC_MESSAGES": 4,
+                "libcom_err.so.2.1": 20,
+                "libk5crypto.so.3.1": 88,
+                "libhogweed.so.6.8": 108,
+                "libbrotlidec.so.1.1.0": 44,
+                "liblber.so.2.0.200": 52,
+                "libldap.so.2.0.200": 132,
+                "libgssapi_krb5.so.2.2": 128,
+                "libssl.so.3": 292,
+                "libpsl.so.5.3.4": 24,
+                "libssh.so.4.9.6": 324,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libnghttp2.so.14.26.0": 100,
+                "libc.so.6": 1624,
+                "LC_PAPER": 4,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 704,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 12028
+        }
+      ]
+    },
+    {
+      "name": "pangu",
+      "mode": "read",
+      "trial": 3,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 16322,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 11420,
+                "Pss": 7085,
+                "Private_Clean": 3972,
+                "Private_Dirty": 1728
+              },
+              "rss_groups": {
+                "executable": 2076,
+                "anon_or_special": 656,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libunistring.so.5.0.0": 152,
+                "libgssapi_krb5.so.2.2": 128,
+                "libm.so.6": 328,
+                "libcurl.so.4.8.0": 708,
+                "libc.so.6": 1560,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libpsl.so.5.3.4": 24,
+                "libnghttp2.so.14.26.0": 100,
+                "libbrotlidec.so.1.1.0": 44,
+                "libuv.so.1.0.0": 196,
+                "libutf8proc.so.3.0.0": 20,
+                "libgcc_s.so.1": 104,
+                "libzstd.so.1.5.5": 88,
+                "libsqlite3.so.0.8.6": 224,
+                "libssl.so.3": 288,
+                "libcrypto.so.3": 3644,
+                "libidn2.so.0.4.0": 96,
+                "libexpat.so.1.9.1": 92,
+                "libz.so.1.3": 80,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 7085
+        },
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 16560,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 11716,
+                "Pss": 7381,
+                "Private_Clean": 4164,
+                "Private_Dirty": 1832
+              },
+              "rss_groups": {
+                "executable": 2268,
+                "anon_or_special": 760,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libunistring.so.5.0.0": 152,
+                "libgssapi_krb5.so.2.2": 128,
+                "libm.so.6": 328,
+                "libcurl.so.4.8.0": 708,
+                "libc.so.6": 1560,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libpsl.so.5.3.4": 24,
+                "libnghttp2.so.14.26.0": 100,
+                "libbrotlidec.so.1.1.0": 44,
+                "libuv.so.1.0.0": 196,
+                "libutf8proc.so.3.0.0": 20,
+                "libgcc_s.so.1": 104,
+                "libzstd.so.1.5.5": 88,
+                "libsqlite3.so.0.8.6": 224,
+                "libssl.so.3": 288,
+                "libcrypto.so.3": 3644,
+                "libidn2.so.0.4.0": 96,
+                "libexpat.so.1.9.1": 92,
+                "libz.so.1.3": 80,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 7381
+        }
+      ]
+    },
+    {
+      "name": "nullclaw",
+      "mode": "read",
+      "trial": 3,
+      "requests": [
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 38426,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36386,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 7340,
+                "Pss": 5943,
+                "Private_Clean": 4508,
+                "Private_Dirty": 1332
+              },
+              "rss_groups": {
+                "executable": 4528,
+                "anon_or_special": 1244,
+                "libc.so.6": 1304,
+                "memory.db-shm": 32,
+                "ld-linux-x86-64.so.2": 232
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10776,
+                "Pss": 5891,
+                "Private_Clean": 2356,
+                "Private_Dirty": 1472
+              },
+              "rss_groups": {
+                "executable": 292,
+                "anon_or_special": 472,
+                "LC_CTYPE": 128,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "LC_COLLATE": 4,
+                "LC_MONETARY": 4,
+                "SYS_LC_MESSAGES": 4,
+                "libresolv.so.2": 56,
+                "libtasn1.so.6.6.3": 88,
+                "libp11-kit.so.0.3.1": 476,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 228,
+                "libhogweed.so.6.8": 108,
+                "libgnutls.so.30.37.1": 816,
+                "libunistring.so.5.0.0": 152,
+                "libzstd.so.1.5.5": 88,
+                "libldap.so.2.0.200": 132,
+                "libgssapi_krb5.so.2.2": 128,
+                "libcrypto.so.3": 3144,
+                "libffi.so.8.1.4": 44,
+                "libkeyutils.so.1.10": 24,
+                "libsasl2.so.2.0.25": 84,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libssl.so.3": 288,
+                "libc.so.6": 1624,
+                "LC_PAPER": 4,
+                "libk5crypto.so.3.1": 88,
+                "libbrotlidec.so.1.1.0": 44,
+                "liblber.so.2.0.200": 52,
+                "libpsl.so.5.3.4": 24,
+                "libssh.so.4.9.6": 364,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libnghttp2.so.14.26.0": 100,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 716,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 11834
+        },
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 39094,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36386,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 7608,
+                "Pss": 6211,
+                "Private_Clean": 4764,
+                "Private_Dirty": 1344
+              },
+              "rss_groups": {
+                "executable": 4784,
+                "anon_or_special": 1256,
+                "libc.so.6": 1304,
+                "memory.db-shm": 32,
+                "ld-linux-x86-64.so.2": 232
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10824,
+                "Pss": 5914,
+                "Private_Clean": 2356,
+                "Private_Dirty": 1476
+              },
+              "rss_groups": {
+                "executable": 272,
+                "anon_or_special": 476,
+                "LC_CTYPE": 128,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "LC_COLLATE": 4,
+                "LC_MONETARY": 4,
+                "SYS_LC_MESSAGES": 4,
+                "libffi.so.8.1.4": 44,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libtasn1.so.6.6.3": 88,
+                "libp11-kit.so.0.3.1": 504,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libsasl2.so.2.0.25": 84,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 244,
+                "libhogweed.so.6.8": 108,
+                "libgnutls.so.30.37.1": 852,
+                "libunistring.so.5.0.0": 152,
+                "libzstd.so.1.5.5": 88,
+                "libldap.so.2.0.200": 132,
+                "libcrypto.so.3": 3144,
+                "libk5crypto.so.3.1": 88,
+                "liblber.so.2.0.200": 52,
+                "libssl.so.3": 288,
+                "libc.so.6": 1624,
+                "LC_PAPER": 4,
+                "libbrotlidec.so.1.1.0": 44,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "libssh.so.4.9.6": 356,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libnghttp2.so.14.26.0": 100,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 708,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 12125
+        }
+      ]
+    },
+    {
+      "name": "zeroclaw",
+      "mode": "read",
+      "trial": 3,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 54374,
+          "stream": false,
+          "tools": [
+            "TodoWrite",
+            "ask_user",
+            "backup",
+            "calculator",
+            "canvas",
+            "channel_room",
+            "content_search",
+            "cron_add",
+            "cron_list",
+            "cron_remove",
+            "cron_run",
+            "cron_runs",
+            "cron_update",
+            "delegate",
+            "escalate_to_human",
+            "file_edit",
+            "file_read",
+            "file_write",
+            "git_operations",
+            "glob_search",
+            "http_request",
+            "image_info",
+            "llm_task",
+            "memory_export",
+            "memory_forget",
+            "memory_purge",
+            "memory_recall",
+            "memory_store",
+            "model_routing_config",
+            "model_switch",
+            "poll",
+            "proxy_config",
+            "reaction",
+            "read_image",
+            "schedule",
+            "send_message_to_peer",
+            "send_via",
+            "sessions_current",
+            "sessions_history",
+            "sessions_list",
+            "sessions_send",
+            "shell",
+            "spawn_subagent",
+            "web_fetch"
+          ],
+          "system_bytes": 2518,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 38064,
+                "Pss": 35847,
+                "Private_Clean": 27744,
+                "Private_Dirty": 7744
+              },
+              "rss_groups": {
+                "executable": 30336,
+                "anon_or_special": 4948,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 500,
+                "libgcc_s.so.1": 104,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 35847
+        },
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 54641,
+          "stream": false,
+          "tools": [
+            "TodoWrite",
+            "ask_user",
+            "backup",
+            "calculator",
+            "canvas",
+            "channel_room",
+            "content_search",
+            "cron_add",
+            "cron_list",
+            "cron_remove",
+            "cron_run",
+            "cron_runs",
+            "cron_update",
+            "delegate",
+            "escalate_to_human",
+            "file_edit",
+            "file_read",
+            "file_write",
+            "git_operations",
+            "glob_search",
+            "http_request",
+            "image_info",
+            "llm_task",
+            "memory_export",
+            "memory_forget",
+            "memory_purge",
+            "memory_recall",
+            "memory_store",
+            "model_routing_config",
+            "model_switch",
+            "poll",
+            "proxy_config",
+            "reaction",
+            "read_image",
+            "schedule",
+            "send_message_to_peer",
+            "send_via",
+            "sessions_current",
+            "sessions_history",
+            "sessions_list",
+            "sessions_send",
+            "shell",
+            "spawn_subagent",
+            "web_fetch"
+          ],
+          "system_bytes": 2518,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 38988,
+                "Pss": 36771,
+                "Private_Clean": 28384,
+                "Private_Dirty": 8028
+              },
+              "rss_groups": {
+                "executable": 30976,
+                "anon_or_special": 5232,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 500,
+                "libgcc_s.so.1": 104,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 36771
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "name": "pangu",
+      "mode": "history",
+      "trial": 0,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 16271,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 11508,
+                "Pss": 7165,
+                "Private_Clean": 4036,
+                "Private_Dirty": 1732
+              },
+              "rss_groups": {
+                "executable": 2140,
+                "anon_or_special": 660,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libunistring.so.5.0.0": 152,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "libnghttp2.so.14.26.0": 100,
+                "libidn2.so.0.4.0": 48,
+                "libm.so.6": 360,
+                "libuv.so.1.0.0": 212,
+                "libcurl.so.4.8.0": 708,
+                "libc.so.6": 1560,
+                "libutf8proc.so.3.0.0": 20,
+                "libgcc_s.so.1": 104,
+                "libsqlite3.so.0.8.6": 224,
+                "libcrypto.so.3": 3644,
+                "libbrotlidec.so.1.1.0": 44,
+                "libzstd.so.1.5.5": 88,
+                "libexpat.so.1.9.1": 92,
+                "libz.so.1.3": 80,
+                "libssl.so.3": 308,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 7165
+        },
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 85760,
+          "stream": true,
+          "tools": [
+            "read",
+            "write",
+            "edit"
+          ],
+          "system_bytes": 14852,
+          "processes": [
+            {
+              "exe": "pangu",
+              "kib": {
+                "Rss": 14352,
+                "Pss": 10009,
+                "Private_Clean": 4036,
+                "Private_Dirty": 4576
+              },
+              "rss_groups": {
+                "executable": 2140,
+                "anon_or_special": 3504,
+                "libresolv.so.2": 56,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libk5crypto.so.3.1": 88,
+                "libkrb5.so.3.3": 252,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libunistring.so.5.0.0": 152,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "libnghttp2.so.14.26.0": 100,
+                "libidn2.so.0.4.0": 48,
+                "libm.so.6": 360,
+                "libuv.so.1.0.0": 212,
+                "libcurl.so.4.8.0": 708,
+                "libc.so.6": 1560,
+                "libutf8proc.so.3.0.0": 20,
+                "libgcc_s.so.1": 104,
+                "libsqlite3.so.0.8.6": 224,
+                "libcrypto.so.3": 3644,
+                "libbrotlidec.so.1.1.0": 44,
+                "libzstd.so.1.5.5": 88,
+                "libexpat.so.1.9.1": 92,
+                "libz.so.1.3": 80,
+                "libssl.so.3": 308,
+                "libyaml-0.so.2.0.9": 80,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 10009
+        }
+      ]
+    },
+    {
+      "name": "nullclaw",
+      "mode": "history",
+      "trial": 0,
+      "requests": [
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 38395,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36406,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 6652,
+                "Pss": 5263,
+                "Private_Clean": 4188,
+                "Private_Dirty": 964
+              },
+              "rss_groups": {
+                "executable": 4208,
+                "anon_or_special": 908,
+                "libc.so.6": 1304,
+                "ld-linux-x86-64.so.2": 232
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10820,
+                "Pss": 5896,
+                "Private_Clean": 2312,
+                "Private_Dirty": 1476
+              },
+              "rss_groups": {
+                "executable": 284,
+                "anon_or_special": 476,
+                "LC_CTYPE": 128,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "libffi.so.8.1.4": 44,
+                "libresolv.so.2": 56,
+                "libtasn1.so.6.6.3": 88,
+                "libp11-kit.so.0.3.1": 516,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libsasl2.so.2.0.25": 84,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 244,
+                "libgnutls.so.30.37.1": 832,
+                "libunistring.so.5.0.0": 152,
+                "libcrypto.so.3": 3144,
+                "LC_COLLATE": 4,
+                "LC_MONETARY": 4,
+                "SYS_LC_MESSAGES": 4,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libk5crypto.so.3.1": 88,
+                "libhogweed.so.6.8": 108,
+                "libbrotlidec.so.1.1.0": 44,
+                "libzstd.so.1.5.5": 88,
+                "liblber.so.2.0.200": 52,
+                "libldap.so.2.0.200": 132,
+                "libssl.so.3": 296,
+                "libssh.so.4.9.6": 328,
+                "libc.so.6": 1624,
+                "LC_PAPER": 4,
+                "libgssapi_krb5.so.2.2": 128,
+                "libpsl.so.5.3.4": 24,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libnghttp2.so.14.26.0": 100,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 720,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 11159
+        },
+        {
+          "prompt_tool_list": [
+            "shell",
+            "file_read",
+            "file_write",
+            "file_edit",
+            "file_append",
+            "file_delete",
+            "file_read_hashed",
+            "file_edit_hashed",
+            "git_operations",
+            "image_info",
+            "calculator",
+            "sqlite_query",
+            "anonymize_text",
+            "memory_store",
+            "memory_recall",
+            "memory_list",
+            "memory_forget",
+            "delegate",
+            "schedule",
+            "spawn",
+            "screenshot"
+          ],
+          "request_bytes": 107884,
+          "stream": true,
+          "tools": [],
+          "system_bytes": 36406,
+          "processes": [
+            {
+              "exe": "nullclaw",
+              "kib": {
+                "Rss": 8632,
+                "Pss": 7243,
+                "Private_Clean": 4252,
+                "Private_Dirty": 2880
+              },
+              "rss_groups": {
+                "executable": 4272,
+                "anon_or_special": 2824,
+                "libc.so.6": 1304,
+                "ld-linux-x86-64.so.2": 232
+              }
+            },
+            {
+              "exe": "curl",
+              "kib": {
+                "Rss": 10836,
+                "Pss": 6020,
+                "Private_Clean": 2444,
+                "Private_Dirty": 1560
+              },
+              "rss_groups": {
+                "executable": 288,
+                "anon_or_special": 560,
+                "LC_CTYPE": 128,
+                "LC_NUMERIC": 4,
+                "LC_TIME": 4,
+                "LC_COLLATE": 4,
+                "LC_MONETARY": 4,
+                "SYS_LC_MESSAGES": 4,
+                "libffi.so.8.1.4": 44,
+                "libresolv.so.2": 56,
+                "libp11-kit.so.0.3.1": 500,
+                "libbrotlicommon.so.1.1.0": 16,
+                "libsasl2.so.2.0.25": 84,
+                "libkrb5.so.3.3": 252,
+                "libgmp.so.10.5.0": 112,
+                "libnettle.so.8.8": 228,
+                "libhogweed.so.6.8": 108,
+                "libgnutls.so.30.37.1": 816,
+                "libunistring.so.5.0.0": 152,
+                "libzstd.so.1.5.5": 88,
+                "libldap.so.2.0.200": 132,
+                "libgssapi_krb5.so.2.2": 128,
+                "libcrypto.so.3": 3144,
+                "libtasn1.so.6.6.3": 88,
+                "libk5crypto.so.3.1": 88,
+                "libssl.so.3": 288,
+                "libc.so.6": 1624,
+                "LC_PAPER": 4,
+                "libkeyutils.so.1.10": 24,
+                "libkrb5support.so.0.1": 44,
+                "libcom_err.so.2.1": 20,
+                "libbrotlidec.so.1.1.0": 44,
+                "liblber.so.2.0.200": 52,
+                "libpsl.so.5.3.4": 24,
+                "libssh.so.4.9.6": 308,
+                "librtmp.so.1": 92,
+                "libidn2.so.0.4.0": 96,
+                "libnghttp2.so.14.26.0": 100,
+                "libz.so.1.3": 80,
+                "libcurl.so.4.8.0": 724,
+                "LC_NAME": 4,
+                "LC_ADDRESS": 4,
+                "LC_TELEPHONE": 4,
+                "LC_MEASUREMENT": 4,
+                "gconv-modules.cache": 28,
+                "LC_IDENTIFICATION": 4,
+                "ld-linux-x86-64.so.2": 232
+              }
+            }
+          ],
+          "tree_pss_kib": 13263
+        }
+      ]
+    },
+    {
+      "name": "zeroclaw",
+      "mode": "history",
+      "trial": 0,
+      "requests": [
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 54362,
+          "stream": true,
+          "tools": [
+            "TodoWrite",
+            "ask_user",
+            "backup",
+            "calculator",
+            "canvas",
+            "channel_room",
+            "content_search",
+            "cron_add",
+            "cron_list",
+            "cron_remove",
+            "cron_run",
+            "cron_runs",
+            "cron_update",
+            "delegate",
+            "escalate_to_human",
+            "file_edit",
+            "file_read",
+            "file_write",
+            "git_operations",
+            "glob_search",
+            "http_request",
+            "image_info",
+            "llm_task",
+            "memory_export",
+            "memory_forget",
+            "memory_purge",
+            "memory_recall",
+            "memory_store",
+            "model_routing_config",
+            "model_switch",
+            "poll",
+            "proxy_config",
+            "reaction",
+            "read_image",
+            "schedule",
+            "send_message_to_peer",
+            "send_via",
+            "sessions_current",
+            "sessions_history",
+            "sessions_list",
+            "sessions_send",
+            "shell",
+            "spawn_subagent",
+            "web_fetch"
+          ],
+          "system_bytes": 2518,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 38020,
+                "Pss": 35782,
+                "Private_Clean": 27780,
+                "Private_Dirty": 7592
+              },
+              "rss_groups": {
+                "executable": 30360,
+                "anon_or_special": 4796,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 588,
+                "libgcc_s.so.1": 104,
+                "ld-linux-x86-64.so.2": 228
+              }
+            }
+          ],
+          "tree_pss_kib": 35782
+        },
+        {
+          "prompt_tool_list": [],
+          "request_bytes": 125678,
+          "stream": true,
+          "tools": [
+            "TodoWrite",
+            "ask_user",
+            "backup",
+            "calculator",
+            "canvas",
+            "channel_room",
+            "content_search",
+            "cron_add",
+            "cron_list",
+            "cron_remove",
+            "cron_run",
+            "cron_runs",
+            "cron_update",
+            "delegate",
+            "escalate_to_human",
+            "file_edit",
+            "file_read",
+            "file_write",
+            "git_operations",
+            "glob_search",
+            "http_request",
+            "image_info",
+            "llm_task",
+            "memory_export",
+            "memory_forget",
+            "memory_purge",
+            "memory_recall",
+            "memory_store",
+            "model_routing_config",
+            "model_switch",
+            "poll",
+            "proxy_config",
+            "reaction",
+            "read_image",
+            "schedule",
+            "send_message_to_peer",
+            "send_via",
+            "sessions_current",
+            "sessions_history",
+            "sessions_list",
+            "sessions_send",
+            "shell",
+            "spawn_subagent",
+            "web_fetch"
+          ],
+          "system_bytes": 2518,
+          "processes": [
+            {
+              "exe": "zeroclaw",
+              "kib": {
+                "Rss": 44700,
+                "Pss": 42462,
+                "Private_Clean": 28500,
+                "Private_Dirty": 13552
+              },
+              "rss_groups": {
+                "executable": 31080,
+                "anon_or_special": 10756,
+                "libc.so.6": 1880,
+                "sessions.db-shm": 32,
+                "brain.db-shm": 32,
+                "libm.so.6": 588,
+                "libgcc_s.so.1": 104,
+                "ld-linux-x86-64.so.2": 228
+              }
+            }
+          ],
+          "tree_pss_kib": 42462
+        }
+      ]
+    }
+  ],
+  "extra_registration_only": [
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16294,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit"
+      ],
+      "system_bytes": 14852,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11404,
+            "Pss": 7041,
+            "Private_Clean": 3916,
+            "Private_Dirty": 1736
+          },
+          "rss_groups": {
+            "executable": 2076,
+            "anon_or_special": 664,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libcom_err.so.2.1": 20,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libidn2.so.0.4.0": 48,
+            "libm.so.6": 360,
+            "libuv.so.1.0.0": 212,
+            "libcurl.so.4.8.0": 708,
+            "libc.so.6": 1560,
+            "libutf8proc.so.3.0.0": 20,
+            "libgcc_s.so.1": 104,
+            "libsqlite3.so.0.8.6": 224,
+            "libcrypto.so.3": 3644,
+            "libbrotlidec.so.1.1.0": 44,
+            "libzstd.so.1.5.5": 88,
+            "libexpat.so.1.9.1": 92,
+            "libz.so.1.3": 80,
+            "libssl.so.3": 264,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7041,
+      "trial": 0,
+      "exec_tools": false
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16764,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit",
+        "bash"
+      ],
+      "system_bytes": 14954,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11476,
+            "Pss": 7129,
+            "Private_Clean": 4016,
+            "Private_Dirty": 1732
+          },
+          "rss_groups": {
+            "executable": 2076,
+            "anon_or_special": 660,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libcom_err.so.2.1": 20,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libbrotlidec.so.1.1.0": 44,
+            "libm.so.6": 360,
+            "libuv.so.1.0.0": 212,
+            "libcurl.so.4.8.0": 708,
+            "libc.so.6": 1560,
+            "libutf8proc.so.3.0.0": 20,
+            "libgcc_s.so.1": 104,
+            "libsqlite3.so.0.8.6": 224,
+            "libcrypto.so.3": 3644,
+            "libidn2.so.0.4.0": 96,
+            "libzstd.so.1.5.5": 88,
+            "libexpat.so.1.9.1": 68,
+            "libz.so.1.3": 80,
+            "libssl.so.3": 316,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7129,
+      "trial": 0,
+      "exec_tools": true
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16764,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit",
+        "bash"
+      ],
+      "system_bytes": 14954,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11528,
+            "Pss": 7184,
+            "Private_Clean": 4072,
+            "Private_Dirty": 1736
+          },
+          "rss_groups": {
+            "executable": 2180,
+            "anon_or_special": 664,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 124,
+            "libpsl.so.5.3.4": 24,
+            "libm.so.6": 328,
+            "libcurl.so.4.8.0": 708,
+            "libc.so.6": 1560,
+            "libcom_err.so.2.1": 20,
+            "libnghttp2.so.14.26.0": 100,
+            "libbrotlidec.so.1.1.0": 44,
+            "libidn2.so.0.4.0": 96,
+            "libuv.so.1.0.0": 196,
+            "libutf8proc.so.3.0.0": 20,
+            "libgcc_s.so.1": 104,
+            "libzstd.so.1.5.5": 88,
+            "libsqlite3.so.0.8.6": 224,
+            "libssl.so.3": 288,
+            "libcrypto.so.3": 3644,
+            "libexpat.so.1.9.1": 92,
+            "libz.so.1.3": 80,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7184,
+      "trial": 1,
+      "exec_tools": true
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16294,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit"
+      ],
+      "system_bytes": 14852,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11648,
+            "Pss": 7285,
+            "Private_Clean": 4160,
+            "Private_Dirty": 1736
+          },
+          "rss_groups": {
+            "executable": 2252,
+            "anon_or_special": 664,
+            "libresolv.so.2": 56,
+            "libkrb5support.so.0.1": 44,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 92,
+            "libm.so.6": 360,
+            "libuv.so.1.0.0": 212,
+            "libcurl.so.4.8.0": 708,
+            "libc.so.6": 1560,
+            "libkeyutils.so.1.10": 24,
+            "libcom_err.so.2.1": 20,
+            "libidn2.so.0.4.0": 96,
+            "libutf8proc.so.3.0.0": 20,
+            "libgcc_s.so.1": 104,
+            "libzstd.so.1.5.5": 88,
+            "libexpat.so.1.9.1": 92,
+            "libsqlite3.so.0.8.6": 224,
+            "libz.so.1.3": 80,
+            "libssl.so.3": 292,
+            "libyaml-0.so.2.0.9": 80,
+            "libcrypto.so.3": 3644,
+            "libbrotlidec.so.1.1.0": 44,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7285,
+      "trial": 1,
+      "exec_tools": false
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16294,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit"
+      ],
+      "system_bytes": 14852,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11420,
+            "Pss": 7076,
+            "Private_Clean": 3964,
+            "Private_Dirty": 1736
+          },
+          "rss_groups": {
+            "executable": 2076,
+            "anon_or_special": 664,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libcom_err.so.2.1": 20,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 124,
+            "libpsl.so.5.3.4": 24,
+            "libm.so.6": 328,
+            "libcurl.so.4.8.0": 708,
+            "libc.so.6": 1560,
+            "libnghttp2.so.14.26.0": 100,
+            "libbrotlidec.so.1.1.0": 44,
+            "libuv.so.1.0.0": 192,
+            "libutf8proc.so.3.0.0": 20,
+            "libgcc_s.so.1": 104,
+            "libzstd.so.1.5.5": 88,
+            "libexpat.so.1.9.1": 92,
+            "libsqlite3.so.0.8.6": 224,
+            "libssl.so.3": 288,
+            "libcrypto.so.3": 3644,
+            "libidn2.so.0.4.0": 96,
+            "libz.so.1.3": 80,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7076,
+      "trial": 2,
+      "exec_tools": false
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16764,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit",
+        "bash"
+      ],
+      "system_bytes": 14954,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11352,
+            "Pss": 6989,
+            "Private_Clean": 3868,
+            "Private_Dirty": 1732
+          },
+          "rss_groups": {
+            "executable": 2012,
+            "anon_or_special": 660,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libbrotlidec.so.1.1.0": 44,
+            "libidn2.so.0.4.0": 48,
+            "libm.so.6": 360,
+            "libuv.so.1.0.0": 212,
+            "libcurl.so.4.8.0": 708,
+            "libc.so.6": 1560,
+            "libutf8proc.so.3.0.0": 20,
+            "libgcc_s.so.1": 104,
+            "libsqlite3.so.0.8.6": 224,
+            "libcrypto.so.3": 3644,
+            "libcom_err.so.2.1": 20,
+            "libzstd.so.1.5.5": 88,
+            "libexpat.so.1.9.1": 92,
+            "libz.so.1.3": 80,
+            "libssl.so.3": 280,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 6989,
+      "trial": 2,
+      "exec_tools": true
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16764,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit",
+        "bash"
+      ],
+      "system_bytes": 14954,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11604,
+            "Pss": 7263,
+            "Private_Clean": 4156,
+            "Private_Dirty": 1736
+          },
+          "rss_groups": {
+            "executable": 2252,
+            "anon_or_special": 664,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libidn2.so.0.4.0": 96,
+            "libm.so.6": 320,
+            "libuv.so.1.0.0": 192,
+            "libc.so.6": 1560,
+            "libcurl.so.4.8.0": 720,
+            "libutf8proc.so.3.0.0": 20,
+            "libzstd.so.1.5.5": 88,
+            "libsqlite3.so.0.8.6": 224,
+            "libssl.so.3": 288,
+            "libcrypto.so.3": 3644,
+            "libcom_err.so.2.1": 20,
+            "libbrotlidec.so.1.1.0": 44,
+            "libgcc_s.so.1": 104,
+            "libexpat.so.1.9.1": 92,
+            "libz.so.1.3": 80,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7263,
+      "trial": 3,
+      "exec_tools": true
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16294,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit"
+      ],
+      "system_bytes": 14852,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11648,
+            "Pss": 7285,
+            "Private_Clean": 4164,
+            "Private_Dirty": 1732
+          },
+          "rss_groups": {
+            "executable": 2252,
+            "anon_or_special": 660,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libm.so.6": 364,
+            "libc.so.6": 1560,
+            "libcom_err.so.2.1": 20,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libbrotlidec.so.1.1.0": 44,
+            "libidn2.so.0.4.0": 96,
+            "libuv.so.1.0.0": 212,
+            "libcurl.so.4.8.0": 716,
+            "libzstd.so.1.5.5": 88,
+            "libsqlite3.so.0.8.6": 224,
+            "libcrypto.so.3": 3644,
+            "libutf8proc.so.3.0.0": 20,
+            "libgcc_s.so.1": 104,
+            "libexpat.so.1.9.1": 92,
+            "libz.so.1.3": 80,
+            "libssl.so.3": 276,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7285,
+      "trial": 3,
+      "exec_tools": false
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16294,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit"
+      ],
+      "system_bytes": 14852,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11600,
+            "Pss": 7259,
+            "Private_Clean": 4156,
+            "Private_Dirty": 1732
+          },
+          "rss_groups": {
+            "executable": 2252,
+            "anon_or_special": 660,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libcom_err.so.2.1": 20,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libidn2.so.0.4.0": 96,
+            "libm.so.6": 320,
+            "libuv.so.1.0.0": 192,
+            "libc.so.6": 1560,
+            "libcurl.so.4.8.0": 720,
+            "libutf8proc.so.3.0.0": 20,
+            "libzstd.so.1.5.5": 88,
+            "libsqlite3.so.0.8.6": 224,
+            "libssl.so.3": 288,
+            "libcrypto.so.3": 3644,
+            "libbrotlidec.so.1.1.0": 44,
+            "libgcc_s.so.1": 104,
+            "libexpat.so.1.9.1": 92,
+            "libz.so.1.3": 80,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7259,
+      "trial": 4,
+      "exec_tools": false
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16764,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit",
+        "bash"
+      ],
+      "system_bytes": 14954,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11472,
+            "Pss": 7109,
+            "Private_Clean": 3988,
+            "Private_Dirty": 1732
+          },
+          "rss_groups": {
+            "executable": 2076,
+            "anon_or_special": 660,
+            "libresolv.so.2": 28,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libm.so.6": 364,
+            "libc.so.6": 1560,
+            "libcom_err.so.2.1": 20,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libbrotlidec.so.1.1.0": 44,
+            "libuv.so.1.0.0": 204,
+            "libcurl.so.4.8.0": 744,
+            "libutf8proc.so.3.0.0": 20,
+            "libzstd.so.1.5.5": 88,
+            "libsqlite3.so.0.8.6": 224,
+            "libcrypto.so.3": 3644,
+            "libidn2.so.0.4.0": 96,
+            "libgcc_s.so.1": 104,
+            "libexpat.so.1.9.1": 92,
+            "libz.so.1.3": 80,
+            "libssl.so.3": 284,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7109,
+      "trial": 4,
+      "exec_tools": true
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16764,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit",
+        "bash"
+      ],
+      "system_bytes": 14954,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11352,
+            "Pss": 7011,
+            "Private_Clean": 3908,
+            "Private_Dirty": 1732
+          },
+          "rss_groups": {
+            "executable": 2004,
+            "anon_or_special": 660,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libcom_err.so.2.1": 20,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libbrotlidec.so.1.1.0": 44,
+            "libidn2.so.0.4.0": 96,
+            "libm.so.6": 320,
+            "libuv.so.1.0.0": 192,
+            "libc.so.6": 1560,
+            "libcurl.so.4.8.0": 720,
+            "libutf8proc.so.3.0.0": 20,
+            "libzstd.so.1.5.5": 88,
+            "libsqlite3.so.0.8.6": 224,
+            "libssl.so.3": 288,
+            "libcrypto.so.3": 3644,
+            "libgcc_s.so.1": 104,
+            "libexpat.so.1.9.1": 92,
+            "libz.so.1.3": 80,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7011,
+      "trial": 5,
+      "exec_tools": true
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16294,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit"
+      ],
+      "system_bytes": 14852,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11608,
+            "Pss": 7264,
+            "Private_Clean": 4156,
+            "Private_Dirty": 1732
+          },
+          "rss_groups": {
+            "executable": 2252,
+            "anon_or_special": 660,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libcom_err.so.2.1": 20,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libnghttp2.so.14.26.0": 100,
+            "libidn2.so.0.4.0": 96,
+            "libm.so.6": 328,
+            "libcurl.so.4.8.0": 708,
+            "libc.so.6": 1560,
+            "libpsl.so.5.3.4": 24,
+            "libuv.so.1.0.0": 212,
+            "libutf8proc.so.3.0.0": 20,
+            "libgcc_s.so.1": 104,
+            "libzstd.so.1.5.5": 88,
+            "libexpat.so.1.9.1": 92,
+            "libsqlite3.so.0.8.6": 216,
+            "libz.so.1.3": 80,
+            "libssl.so.3": 288,
+            "libcrypto.so.3": 3644,
+            "libbrotlidec.so.1.1.0": 44,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7264,
+      "trial": 5,
+      "exec_tools": false
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16294,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit"
+      ],
+      "system_bytes": 14852,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11540,
+            "Pss": 7177,
+            "Private_Clean": 4056,
+            "Private_Dirty": 1732
+          },
+          "rss_groups": {
+            "executable": 2136,
+            "anon_or_special": 660,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libidn2.so.0.4.0": 96,
+            "libm.so.6": 364,
+            "libc.so.6": 1560,
+            "libcom_err.so.2.1": 20,
+            "libbrotlidec.so.1.1.0": 44,
+            "libuv.so.1.0.0": 192,
+            "libcurl.so.4.8.0": 732,
+            "libutf8proc.so.3.0.0": 20,
+            "libgcc_s.so.1": 104,
+            "libzstd.so.1.5.5": 88,
+            "libexpat.so.1.9.1": 92,
+            "libsqlite3.so.0.8.6": 224,
+            "libcrypto.so.3": 3644,
+            "libz.so.1.3": 80,
+            "libssl.so.3": 288,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7177,
+      "trial": 6,
+      "exec_tools": false
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16764,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit",
+        "bash"
+      ],
+      "system_bytes": 14954,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11480,
+            "Pss": 7136,
+            "Private_Clean": 4028,
+            "Private_Dirty": 1732
+          },
+          "rss_groups": {
+            "executable": 2140,
+            "anon_or_special": 660,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libcom_err.so.2.1": 20,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 124,
+            "libpsl.so.5.3.4": 24,
+            "libm.so.6": 328,
+            "libcurl.so.4.8.0": 708,
+            "libc.so.6": 1560,
+            "libnghttp2.so.14.26.0": 100,
+            "libbrotlidec.so.1.1.0": 44,
+            "libuv.so.1.0.0": 192,
+            "libutf8proc.so.3.0.0": 20,
+            "libgcc_s.so.1": 104,
+            "libzstd.so.1.5.5": 88,
+            "libexpat.so.1.9.1": 92,
+            "libsqlite3.so.0.8.6": 224,
+            "libssl.so.3": 288,
+            "libcrypto.so.3": 3644,
+            "libidn2.so.0.4.0": 96,
+            "libz.so.1.3": 80,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7136,
+      "trial": 6,
+      "exec_tools": true
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16764,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit",
+        "bash"
+      ],
+      "system_bytes": 14954,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11480,
+            "Pss": 7139,
+            "Private_Clean": 4036,
+            "Private_Dirty": 1732
+          },
+          "rss_groups": {
+            "executable": 2132,
+            "anon_or_special": 660,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libcom_err.so.2.1": 20,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libbrotlidec.so.1.1.0": 44,
+            "libm.so.6": 320,
+            "libuv.so.1.0.0": 192,
+            "libc.so.6": 1560,
+            "libcurl.so.4.8.0": 720,
+            "libutf8proc.so.3.0.0": 20,
+            "libzstd.so.1.5.5": 88,
+            "libsqlite3.so.0.8.6": 224,
+            "libssl.so.3": 288,
+            "libcrypto.so.3": 3644,
+            "libidn2.so.0.4.0": 96,
+            "libgcc_s.so.1": 104,
+            "libexpat.so.1.9.1": 92,
+            "libz.so.1.3": 80,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7139,
+      "trial": 7,
+      "exec_tools": true
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16294,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit"
+      ],
+      "system_bytes": 14852,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11484,
+            "Pss": 7121,
+            "Private_Clean": 3996,
+            "Private_Dirty": 1736
+          },
+          "rss_groups": {
+            "executable": 2076,
+            "anon_or_special": 664,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libm.so.6": 364,
+            "libc.so.6": 1560,
+            "libkrb5support.so.0.1": 44,
+            "libcom_err.so.2.1": 20,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libbrotlidec.so.1.1.0": 44,
+            "libidn2.so.0.4.0": 96,
+            "libcurl.so.4.8.0": 744,
+            "libutf8proc.so.3.0.0": 20,
+            "libzstd.so.1.5.5": 88,
+            "libsqlite3.so.0.8.6": 224,
+            "libcrypto.so.3": 3644,
+            "libuv.so.1.0.0": 200,
+            "libgcc_s.so.1": 104,
+            "libexpat.so.1.9.1": 92,
+            "libz.so.1.3": 80,
+            "libssl.so.3": 268,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7121,
+      "trial": 7,
+      "exec_tools": false
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16294,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit"
+      ],
+      "system_bytes": 14852,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11492,
+            "Pss": 7151,
+            "Private_Clean": 4044,
+            "Private_Dirty": 1736
+          },
+          "rss_groups": {
+            "executable": 2140,
+            "anon_or_special": 664,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libcom_err.so.2.1": 20,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libidn2.so.0.4.0": 96,
+            "libm.so.6": 320,
+            "libuv.so.1.0.0": 192,
+            "libc.so.6": 1560,
+            "libcurl.so.4.8.0": 720,
+            "libutf8proc.so.3.0.0": 20,
+            "libzstd.so.1.5.5": 88,
+            "libsqlite3.so.0.8.6": 224,
+            "libssl.so.3": 288,
+            "libcrypto.so.3": 3644,
+            "libbrotlidec.so.1.1.0": 44,
+            "libgcc_s.so.1": 104,
+            "libexpat.so.1.9.1": 92,
+            "libz.so.1.3": 80,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7151,
+      "trial": 8,
+      "exec_tools": false
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16764,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit",
+        "bash"
+      ],
+      "system_bytes": 14954,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11508,
+            "Pss": 7145,
+            "Private_Clean": 4024,
+            "Private_Dirty": 1732
+          },
+          "rss_groups": {
+            "executable": 2120,
+            "anon_or_special": 660,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libm.so.6": 364,
+            "libc.so.6": 1560,
+            "libcom_err.so.2.1": 20,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libbrotlidec.so.1.1.0": 44,
+            "libidn2.so.0.4.0": 96,
+            "libuv.so.1.0.0": 212,
+            "libcurl.so.4.8.0": 716,
+            "libzstd.so.1.5.5": 88,
+            "libsqlite3.so.0.8.6": 224,
+            "libcrypto.so.3": 3644,
+            "libutf8proc.so.3.0.0": 20,
+            "libgcc_s.so.1": 104,
+            "libexpat.so.1.9.1": 92,
+            "libz.so.1.3": 80,
+            "libssl.so.3": 268,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7145,
+      "trial": 8,
+      "exec_tools": true
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16764,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit",
+        "bash"
+      ],
+      "system_bytes": 14954,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11476,
+            "Pss": 7150,
+            "Private_Clean": 4048,
+            "Private_Dirty": 1732
+          },
+          "rss_groups": {
+            "executable": 2140,
+            "anon_or_special": 660,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libcom_err.so.2.1": 20,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libbrotlidec.so.1.1.0": 44,
+            "libm.so.6": 360,
+            "libuv.so.1.0.0": 212,
+            "libcurl.so.4.8.0": 708,
+            "libc.so.6": 1560,
+            "libutf8proc.so.3.0.0": 20,
+            "libgcc_s.so.1": 104,
+            "libsqlite3.so.0.8.6": 224,
+            "libcrypto.so.3": 3644,
+            "libidn2.so.0.4.0": 96,
+            "libzstd.so.1.5.5": 88,
+            "libexpat.so.1.9.1": 36,
+            "libz.so.1.3": 80,
+            "libssl.so.3": 284,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7150,
+      "trial": 9,
+      "exec_tools": true
+    },
+    {
+      "prompt_tool_list": [],
+      "request_bytes": 16294,
+      "stream": true,
+      "tools": [
+        "read",
+        "write",
+        "edit"
+      ],
+      "system_bytes": 14852,
+      "processes": [
+        {
+          "exe": "pangu",
+          "kib": {
+            "Rss": 11468,
+            "Pss": 7127,
+            "Private_Clean": 4024,
+            "Private_Dirty": 1732
+          },
+          "rss_groups": {
+            "executable": 2120,
+            "anon_or_special": 660,
+            "libresolv.so.2": 56,
+            "libkeyutils.so.1.10": 24,
+            "libkrb5support.so.0.1": 44,
+            "libcom_err.so.2.1": 20,
+            "libk5crypto.so.3.1": 88,
+            "libkrb5.so.3.3": 252,
+            "libbrotlicommon.so.1.1.0": 16,
+            "libunistring.so.5.0.0": 152,
+            "libgssapi_krb5.so.2.2": 128,
+            "libpsl.so.5.3.4": 24,
+            "libnghttp2.so.14.26.0": 100,
+            "libbrotlidec.so.1.1.0": 44,
+            "libm.so.6": 320,
+            "libuv.so.1.0.0": 192,
+            "libc.so.6": 1560,
+            "libcurl.so.4.8.0": 720,
+            "libutf8proc.so.3.0.0": 20,
+            "libzstd.so.1.5.5": 88,
+            "libsqlite3.so.0.8.6": 224,
+            "libssl.so.3": 288,
+            "libcrypto.so.3": 3644,
+            "libidn2.so.0.4.0": 96,
+            "libgcc_s.so.1": 104,
+            "libexpat.so.1.9.1": 92,
+            "libz.so.1.3": 80,
+            "libyaml-0.so.2.0.9": 80,
+            "ld-linux-x86-64.so.2": 232
+          }
+        }
+      ],
+      "tree_pss_kib": 7127,
+      "trial": 9,
+      "exec_tools": false
+    }
+  ],
+  "sha256": {
+    "pangu": "8e804339cf8fccecfc4a96b613b7ec2ec16e1f620f576ef789eb771e21e6f420",
+    "nullclaw": "a0fed27028028d5c7a24a9ca8969e56a318fda5d63e7a6a9b45071e672533783",
+    "zeroclaw": "fed4afac7d04401d39738da5546613067c212d69de8c298415978e0587d41be8"
+  }
+}

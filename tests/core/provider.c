@@ -4,7 +4,7 @@
 #include <string.h>
 #define CHECK(x) do { if (!(x)) abort(); } while (0)
 #define S(x) (pangu_slice){x,sizeof(x)-1}
-typedef struct { size_t allocations,fail,live; int mode,phase,sent,responses,trace; } host;
+typedef struct { size_t allocations,fail,live; int override_only,mode,phase,sent,responses,trace; } host;
 static void *allocate(void *ctx,size_t n) {
     host *h=ctx; if (++h->allocations==h->fail) return NULL;
     void *p=malloc(n); if (p) ++h->live; return p;
@@ -35,12 +35,19 @@ static pangu_status response_hook(void *ctx,pangu_core *owner,const pangu_model_
 /* Scripted direct protocol adapter: prepare -> send -> headers -> body. */
 static pangu_status provider(void *ctx,pangu_core *owner,const pangu_core *request,pangu_model_sink sink,void *target) {
     (void)request; host *h=ctx; pangu_core *payload=NULL;
-    pangu_status status=pangu_core_prepare_payload(owner,S("{\"original\":true}"),&payload);
+    pangu_slice input=S("{\"original\":true}");
+    pangu_status status=h->override_only
+        ? pangu_core_prepare_payload_override(owner,input,&payload)
+        : pangu_core_prepare_payload(owner,input,&payload);
     if (status!=PANGU_OK) { CHECK(!payload && !h->sent); return status; }
     CHECK(h->phase==(h->mode==7?0:1));
-    const pangu_message *message=pangu_core_message_at(payload,0);
-    CHECK(message && message->content_count==1);
-    pangu_slice body=message->content[0].data;
+    pangu_slice body=input;
+    if (h->override_only && (h->mode==1 || h->mode==7)) CHECK(!payload);
+    else {
+        const pangu_message *message=pangu_core_message_at(payload,0);
+        CHECK(message && message->content_count==1);
+        body=message->content[0].data;
+    }
     CHECK(same(body,h->mode==2?"null":h->mode==1 || h->mode==7?"{\"original\":true}":"{\"changed\":true}"));
     if (h->trace) printf("send:%.*s\n",(int)body.len,body.data);
     ++h->sent; h->phase=2; pangu_core_destroy(payload);
@@ -68,8 +75,9 @@ static pangu_status run(host *h) {
 }
 int main(int argc,char **argv) {
     int trace=argc==2 && !strcmp(argv[1],"--trace-hooks");
+    for (int borrow=0;borrow<(trace?1:2);borrow++)
     for (int mode=0;mode<(trace?3:8);++mode) {
-        host h={.mode=mode,.trace=trace};
+        host h={.mode=mode,.trace=trace,.override_only=borrow};
         CHECK(run(&h)==((mode>=3 && mode<=6)?PANGU_MODEL_ERROR:PANGU_OK));
         CHECK(h.sent==((mode>=3 && mode<=5)?0:1));
         CHECK(h.responses==((mode>=3 && mode<=5) || mode==7?0:1));

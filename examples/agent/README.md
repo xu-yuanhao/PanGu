@@ -21,7 +21,7 @@ python3 examples/agent/with-private.py .private/model-credentials.md -- \
   build/agent/pangu_agent_cli open build/agent/live.jsonl --tui --cwd /absolute/workdir
 ```
 
-`--sqlite` selects the SQLite snapshot backend. Repeated `--deepseek TEXT`
+`--sqlite` selects the SQLite journal backend. Repeated `--deepseek TEXT`
 arguments run consecutive prompts in one session. Environment configuration:
 `DEEPSEEK_API_KEY`, optional `PANGU_MODEL`, `PANGU_DEEPSEEK_ENDPOINT` (complete
 chat/completions URL), `PANGU_CONTEXT_TOKENS`, `PANGU_RESERVE_TOKENS` (16384),
@@ -96,28 +96,17 @@ same subscription and replay pattern without TUI dependencies.
 
 ## Native storage adaptation and limits
 
-JSONL v1 stores a revision-zero header and one complete JSON snapshot per
-commit. A same-directory exclusive temporary file is written/fsynced/closed,
-then replaces the log with libuv rename. A failed pre-rename operation leaves
-the committed file untouched. All revisions are validated on open; a malformed
-or truncated line returns CORRUPT and its one-based line without repair or
-mutation, including read-only opens. This is a PanGu checkpoint representation,
-not Pi's sidecar format. Directory fsync/power-loss durability, concurrent
-writer locking and interrupted-create recovery are not established. Full
-snapshots retain history at quadratic storage cost; compaction/indexed Durable
-records remain later work. No automatic salvage of a torn tail is performed.
-
-The SQLite snapshot adapter uses an existing-only connection or exclusive
-create, a single versioned envelope in `pangu_session`, and BEGIN IMMEDIATE /
-COMMIT before adoption. This verifies the actual SQLite link and transactional
-snapshot behavior; it is not the full R03 Durable tables, task scheduler or
-Memory implementation. JSONL and SQLite do not share disk formats.
+JSONL and SQLite store one ordered journal starting at revision zero.
+Each successful commit adds one incremental record. Reopening replays the
+journal and checks the revision chain. There is no snapshot import or migration.
+JSONL publishes a synchronized private file by rename. Existing readers keep
+their prior view. This does not guarantee survival of a power loss before
+directory synchronization. SQLite inserts one record in a transaction with
+FULL synchronization. Durable workflow state has a separate lifecycle.
 
 All Core message fields are encoded, including tools/sections, binary-safe
 length-delimited content, usage/costs, UINT64 duration, optional redacted,
-cache-write-1h, reasoning and provider-total provenance. The newly appended
-optional fields decode absent in older v1 snapshots as absent, preserving
-explicit zero/false in new snapshots.
+cache-write-1h, reasoning and provider-total provenance. Optional fields distinguish absence from explicit zero and false.
 
 USER steering/follow-up mailboxes and ONE/ALL modes persist on both backends.
 CLI controls: `--steer TEXT`, `--follow-up TEXT`, `--queues`, `--resume`,
@@ -139,11 +128,8 @@ acceptance still includes the outstanding TUI and provider/resource workflows.
 
 `pangu/agent/tree.h` exposes immutable entries (monotonic id, parent), active
 leaf, branch navigation, reset/handoff, manual/model summary, persisted automatic
-policy and archived usage. Snapshots append an optional `tree` and
-`compaction_policy`; legacy v1 files without them are migrated in memory, then
-written on the next commit. Both snapshot backends retain inactive branches.
-Reopen validates parent order, marker references and the active context against
-the serialized message view. A branch switch moves the leaf; the next message
+policy and archived usage. Both journals preserve inactive branches and the compaction policy.
+A branch switch moves the leaf; the next message
 forms a child, preserving the abandoned path. Reset retains system/tool baseline.
 
 CLI commands execute in argument order:

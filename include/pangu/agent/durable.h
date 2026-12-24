@@ -599,6 +599,19 @@ typedef struct {
 } pg_durable_service;
 
 const pg_plugin *pg_agent_durable_plugin(void);
+/* Install after the built-in Durable service as PG_APP_DRIVER (NULL/0 config).
+ * Owner-thread synchronous. A persistent session and its task DB form a pair.
+ * Reopen the same path and submit the same input or resume with no input after
+ * interruption. The driver journals model and unsafe tool phases before
+ * publishing a settled turn atomically to the session. A pending timer returns
+ * BUSY until a later resume. Cancellation signals the active operation.
+ * Memory sessions, memory task stores and unnamed sessions are rejected.
+ * Session steering precedes generation and is checked after tool batches.
+ * Follow-ups start a new generation after the previous one settles.
+ * ONE/ALL selection is checkpointed; queue removal and the resulting history
+ * commit together. Enqueue through the session on the owner thread. As in
+ * Core, a caller-provided prepare_next_turn_update owns its own mailbox. */
+const pg_plugin *pg_agent_durable_driver_plugin(void);
 
 #ifdef __cplusplus
 }

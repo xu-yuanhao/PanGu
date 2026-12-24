@@ -25,22 +25,40 @@ def line(process, timeout=60):
     return json.loads(data)
 
 
-def sample(command, shape, *, durable=False):
+def write_counters(pid):
+    # wchar counts successful system-call bytes, not physical device traffic.
+    values = dict(line.split(': ') for line in Path(f'/proc/{pid}/io').read_text().splitlines())
+    return {key: int(values[key]) for key in ('wchar', 'write_bytes', 'syscw')}
+
+
+def sample(command, shape, *, durable=False, core_counts=False, first_event=False, idle_seconds=.2, measure_io=False):
     started = time.perf_counter()
+    env = os.environ.copy()
+    env.pop('PANGU_PROFILE_FIRST', None)
+    if first_event:
+        env['PANGU_PROFILE_FIRST'] = '1'
     process = subprocess.Popen([*command, *map(str, shape)], stdin=subprocess.PIPE,
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, env=env)
     try:
         assert line(process) == {'ready': True}
         ready = time.perf_counter()
         ticks, idle_rss, _ = proc(process.pid)
-        time.sleep(.2)
+        time.sleep(idle_seconds)
         after_ticks, _, _ = proc(process.pid)
         idle_elapsed = time.perf_counter() - ready
+        if measure_io:
+            initial_io = write_counters(process.pid)
         work_started = time.perf_counter()
         process.stdin.write(b'\n')
+        if first_event:
+            if line(process) != {'first': True}:
+                raise RuntimeError('Missing first lifecycle event')
+            first_ms = (time.perf_counter()-work_started)*1000
         outcome = line(process)
         work_finished = time.perf_counter()
         _, retained_rss, high = proc(process.pid)
+        if measure_io:
+            final_io = write_counters(process.pid)
         process.stdin.write(b'\n')
         process.stdin.close()
         _, status, usage = os.wait4(process.pid, 0)
@@ -58,7 +76,14 @@ def sample(command, shape, *, durable=False):
                     'events': instances * turns * (chunks + overhead)}
         if outcome != expected:
             raise RuntimeError(f'Workload mismatch: {outcome} != {expected}')
-        return {'startup_ms': (ready-started)*1000,
+        counts = json.loads(errors) if core_counts else {}
+        if measure_io:
+            counts.update({k: final_io[k]-v for k,v in initial_io.items()})
+        if first_event:
+            counts['first_event_ms'] = first_ms
+        if core_counts and counts['live_heap']:
+            raise RuntimeError(f'Core leaked allocations: {counts}')
+        return {**counts, 'startup_ms': (ready-started)*1000,
                 'work_ms': (work_finished-work_started)*1000,
                 'cleanup_ms': (finished-work_finished)*1000,
                 'peak_rss_kib': high, 'retained_rss_kib': retained_rss, 'idle_rss_kib': idle_rss,

@@ -15,6 +15,9 @@ extern "C" {
  * and child IO have quiesced. Cancellation must stop the process tree. Hosts
  * may inject a restricted backend on mobile; a NULL backend is rejected.
  * poll is for same-thread UI/cancellation dispatch; contexts outlive scope.
+ * While a leased execution is active, scope withdrawal signals cancellation
+ * via request.poll on the execution thread. Environments should call it
+ * regularly and stop children when the owning Core reports cancellation.
  * Timeout is milliseconds, zero means unlimited. exit_code uses 128+signal.
  */
 typedef pangu_status (*pg_process_output)(void *, pangu_slice);

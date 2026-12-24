@@ -16,9 +16,6 @@ static int optional_str(yyjson_mut_doc *d, yyjson_mut_val *o,
                         const char *k, pangu_slice v) {
   return !v.data || str(d, o, k, v);
 }
-static pangu_slice optional_slice(yyjson_val *v, int legacy) {
-  return legacy && !yyjson_get_len(v) ? (pangu_slice){0} : slice(v);
-}
 yyjson_mut_val *pg_encode_message(yyjson_mut_doc *d, const pangu_message *m) {
   yyjson_mut_val *o = yyjson_mut_obj(d), *a = yyjson_mut_arr(d),
                  *u = yyjson_mut_obj(d);
@@ -198,12 +195,10 @@ pg_session_status pg_decode_message(yyjson_val *o, pangu_core *core) {
   pangu_slice *removed = NULL;
   yyjson_val *v, *a, *u;
   size_t i, max;
-  int legacy;
   if (!yyjson_is_obj(o))
     goto done;
   v = yyjson_obj_get(o, "presence");
-  legacy = v == NULL;
-  if (!legacy && (!yyjson_is_uint(v) || yyjson_get_uint(v) > UINT32_MAX))
+  if (!yyjson_is_uint(v) || yyjson_get_uint(v) > UINT32_MAX)
     goto done;
   m.presence = (uint32_t)yyjson_get_uint(v);
   v = yyjson_obj_get(o, "custom_role");
@@ -233,7 +228,7 @@ pg_session_status pg_decode_message(yyjson_val *o, pangu_core *core) {
   v = yyjson_obj_get(o, "error");
   if (v && !yyjson_is_str(v))
     goto done;
-  m.error = optional_slice(v, legacy);
+  m.error = slice(v);
   v = yyjson_obj_get(o, "details_json");
   if (!yyjson_is_str(v))
     goto done;
@@ -245,19 +240,19 @@ pg_session_status pg_decode_message(yyjson_val *o, pangu_core *core) {
   v = yyjson_obj_get(o, "provider_thinking_level");
   if (v && !yyjson_is_str(v))
     goto done;
-  m.provider_thinking_level = optional_slice(v, legacy);
+  m.provider_thinking_level = slice(v);
   v = yyjson_obj_get(o, "response_model");
   if (v && !yyjson_is_str(v))
     goto done;
-  m.response_model = optional_slice(v, legacy);
+  m.response_model = slice(v);
   v = yyjson_obj_get(o, "response_id");
   if (v && !yyjson_is_str(v))
     goto done;
-  m.response_id = optional_slice(v, legacy);
+  m.response_id = slice(v);
   v = yyjson_obj_get(o, "raw_stop_reason");
   if (v && !yyjson_is_str(v))
     goto done;
-  m.raw_stop_reason = optional_slice(v, legacy);
+  m.raw_stop_reason = slice(v);
   v = yyjson_obj_get(o, "diagnostics_json");
   if (v && !yyjson_is_str(v))
     goto done;
@@ -410,15 +405,15 @@ pg_session_status pg_decode_message(yyjson_val *o, pangu_core *core) {
     x = yyjson_obj_get(v, "signature");
     if (x && !yyjson_is_str(x))
       goto done;
-    c[i].signature = optional_slice(x, legacy);
+    c[i].signature = slice(x);
     x = yyjson_obj_get(v, "tool_namespace");
     if (x && !yyjson_is_str(x))
       goto done;
-    c[i].tool_namespace = optional_slice(x, legacy);
+    c[i].tool_namespace = slice(x);
     x = yyjson_obj_get(v, "arguments_error");
     if (x && !yyjson_is_str(x))
       goto done;
-    c[i].arguments_error = optional_slice(x, legacy);
+    c[i].arguments_error = slice(x);
     x = yyjson_obj_get(v, "has_redacted");
     if (x && !yyjson_is_bool(x))
       goto done;
@@ -486,13 +481,6 @@ pg_session_status pg_decode_message(yyjson_val *o, pangu_core *core) {
     if (!yyjson_is_str(v))
       goto done;
     removed[i] = slice(v);
-  }
-  /* Pre-marker writers projected these zero-valued fields unconditionally. */
-  if (legacy) {
-    if (m.role == PANGU_ASSISTANT)
-      m.presence |= PANGU_MESSAGE_HAS_THINKING_LEVEL;
-    if (m.role == PANGU_TOOL_RESULT)
-      m.presence |= PANGU_MESSAGE_HAS_USAGE;
   }
   {
     pangu_status r = pangu_core_append(core, &m);

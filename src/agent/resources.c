@@ -85,7 +85,8 @@ static pg_status acquire(pg_scope *scope, pg_lease **lease,
   if (z != PG_OK)
     return z;
   const pg_resources_service *api = pg_lease_table(*lease);
-  z = api->snapshot(pg_lease_context(*lease), snapshot);
+  z = api && api->snapshot ? api->snapshot(pg_lease_context(*lease), snapshot) : PG_ABI;
+  if (z == PG_OK && !*snapshot) z = PG_ABI;
   if (z != PG_OK) {
     pg_lease_release(*lease);
     *lease = NULL;
@@ -207,7 +208,7 @@ pg_status pg_agent_resources_reload(pg_scope *scope) {
       pg_service_acquire(scope, PG_NAME(PG_RESOURCES_SERVICE), 1, &lease);
   if (z == PG_OK) {
     const pg_resources_service *api = pg_lease_table(lease);
-    z = api->reload(pg_lease_context(lease));
+    z = api && api->reload ? api->reload(pg_lease_context(lease)) : PG_ABI;
     pg_lease_release(lease);
   }
   return z;

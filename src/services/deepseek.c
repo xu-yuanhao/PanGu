@@ -358,7 +358,11 @@ static pangu_status payload(pangu_core *owner, int deepseek, int subscription, c
     return ok ? PANGU_NOMEM : PANGU_INVALID;
   pangu_core *prepared = NULL;
   pangu_status status =
-      pangu_core_prepare_payload(owner, (pangu_slice){raw, *len}, &prepared);
+      pangu_core_prepare_payload_override(owner, (pangu_slice){raw, *len}, &prepared);
+  if (status==PANGU_OK && !prepared) {
+    *out=raw;
+    return PANGU_OK;
+  }
   free(raw);
   if (status != PANGU_OK)
     return status;

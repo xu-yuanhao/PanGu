@@ -2,6 +2,7 @@
  * (transactional). Encodes full durable state (conversations, submissions,
  * tasks, checkpoints, nested calls, usage) atomically on every commit. */
 #include "durable_internal.h"
+#include "sqlite_init.h"
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
@@ -106,6 +107,13 @@ pg_durable_status pg_d_store_encode(const pg_durable *d, char **out,
         !yyjson_mut_obj_add_val(doc, co, "inbox", inbox) ||
         !yyjson_mut_obj_add_val(doc, co, "usage", usage))
       goto nomem;
+    if (c->steering_count) {
+      yyjson_mut_val *positions = yyjson_mut_arr(doc);
+      if (!positions || !yyjson_mut_obj_add_val(doc,co,"steered",positions))
+        goto nomem;
+      for (size_t j=0;j<c->steering_count;j++)
+        if (!yyjson_mut_arr_add_uint(doc,positions,c->steered[j])) goto nomem;
+    }
     if (c->codemode_store &&
         !yyjson_mut_obj_add_str(doc, co, "codemode_store", c->codemode_store))
       goto nomem;
@@ -347,6 +355,20 @@ static pg_durable_status decode_snapshot(pg_durable *d, const char *data,
       if (mz != PG_SESSION_OK) {
         yyjson_doc_free(doc);
         return mz == PG_SESSION_NOMEM ? PG_DURABLE_NOMEM : PG_DURABLE_CORRUPT;
+      }
+    }
+    yyjson_val *positions = yyjson_obj_get(item,"steered");
+    if (positions && !yyjson_is_arr(positions)) goto corrupt;
+    if (yyjson_arr_size(positions)) {
+      c->steered = calloc(yyjson_arr_size(positions),sizeof(size_t));
+      if (!c->steered) goto nomem;
+      yyjson_arr_foreach(positions,j,jmax,mv) {
+        uint64_t pos = yyjson_get_uint(mv);
+        if (!yyjson_is_uint(mv) || pos >= pangu_core_message_count(c->messages) ||
+            (j && pos <= c->steered[j-1]) ||
+            pangu_core_message_at(c->messages,(size_t)pos)->role != PANGU_USER)
+          goto corrupt;
+        c->steered[c->steering_count++] = (size_t)pos;
       }
     }
     size_t in_n = yyjson_arr_size(inbox);
@@ -806,7 +828,8 @@ pg_durable_status pg_d_store_open(pg_durable *d, int create,
       return PG_DURABLE_IO;
     close_fd(fd);
   }
-  int rc = sqlite3_open_v2(
+  int rc = pg_sqlite_initialize();
+  if (rc == SQLITE_OK) rc = sqlite3_open_v2(
       d->path, &d->db,
       d->readonly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE, NULL);
   if (rc != SQLITE_OK) {

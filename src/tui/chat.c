@@ -16,6 +16,11 @@
 #include <utf8proc.h>
 #include <uv.h>
 
+/* Visual row of the wrapped transcript: byte range within tbuf. */
+typedef struct {
+  size_t off, len;
+} vrow;
+
 typedef struct command {
   pg_tui_input input;
   struct command *next;
@@ -54,6 +59,10 @@ struct pangu_tui_chat {
    * visual row source; feeds the alt-screen viewport. ANSI-free. */
   char *tbuf;
   size_t tlen, tcap;
+  /* Protected by the chat mutex. Offsets survive tbuf growth. */
+  vrow *wrapped;
+  size_t wrapped_cap, complete_rows, complete_bytes;
+  unsigned wrapped_cols;
   pg_overlay *overlay;
   char *panel;
   int expanded, preview, ctrl_follow, host_preferences;
@@ -69,7 +78,11 @@ struct pangu_tui_chat {
   size_t tm_count, tm_cap, tm_sel;
   /* Viewport diff state: transcript repaints only when dirty, scrolled,
    * resized, or when the bottom block height moves the boundary. */
-  int t_dirty;
+  int t_dirty, batching;
+  /* Coalesce small writes within one paint under the chat mutex. */
+  int painting;
+  uint8_t frame[2048];
+  size_t frame_len;
   size_t scroll_drawn, brows_drawn;
   unsigned alt_cols, alt_rows;
   /* Mouse selection over the transcript viewport (visual row + cell). */
@@ -95,9 +108,24 @@ static int enqueue_locked(pangu_tui_chat *c, const char *s, size_t n,
 static void copy_clipboard(pangu_tui_chat *c);
 static int clipboard_write(pangu_tui_chat *c, const char *data, size_t len);
 static void picker_close(pangu_tui_chat *c);
+static void flush_frame(pangu_tui_chat *c) {
+  if (c->frame_len)
+    pangu_tui_terminal_write(c->terminal, c->frame, c->frame_len);
+  c->frame_len = 0;
+}
 static void raw(pangu_tui_chat *c, const char *s, size_t n) {
-  if (c->terminal)
-    pangu_tui_terminal_write(c->terminal, (const uint8_t *)s, n);
+  if (!c->terminal || !n)
+    return;
+  if (c->painting) {
+    if (n > sizeof c->frame - c->frame_len)
+      flush_frame(c);
+    if (n <= sizeof c->frame) {
+      memcpy(c->frame + c->frame_len, s, n);
+      c->frame_len += n;
+      return;
+    }
+  }
+  pangu_tui_terminal_write(c->terminal, (const uint8_t *)s, n);
 }
 static void str(pangu_tui_chat *c, const char *s) { raw(c, s, strlen(s)); }
 /* Pi terminal-image.ts (d5b3de22). Preview is explicitly opened in
@@ -558,18 +586,31 @@ static size_t bottom_rows(pangu_tui_chat *c, const char *s, size_t n,
   }
   return spin + search + tsearch + picker + live_rows + count + mrows;
 }
-/* Visual row of the wrapped transcript: byte range within tbuf. */
-typedef struct {
-  size_t off, len;
-} vrow;
 /* Wrap every transcript line at cols display cells (same rule as window():
  * wrap before a grapheme that would reach the last column). */
-static vrow *wrap_transcript(pangu_tui_chat *c, unsigned cols, size_t *count) {
-  size_t cap = 128, n = 0;
-  vrow *v = malloc(cap * sizeof *v);
-  if (!v)
-    return NULL;
-  size_t pos = 0;
+static int add_row(pangu_tui_chat *c, size_t index, size_t off, size_t end) {
+  if (index == c->wrapped_cap) {
+    if (index > SIZE_MAX / sizeof(vrow) / 2)
+      return 0;
+    size_t cap = index ? index * 2 : 32;
+    vrow *rows = realloc(c->wrapped, cap * sizeof *rows);
+    if (!rows)
+      return 0;
+    c->wrapped = rows;
+    c->wrapped_cap = cap;
+  }
+  c->wrapped[index] = (vrow){off, end - off};
+  return 1;
+}
+
+/* Borrowed until the next wrap. Revisit the final logical line because
+ * appended combining marks and escape sequences can change its layout. */
+static const vrow *wrap_transcript(pangu_tui_chat *c, unsigned cols, size_t *count) {
+  if (c->wrapped_cols != cols) {
+    c->wrapped_cols = cols;
+    c->complete_rows = c->complete_bytes = 0;
+  }
+  size_t n = c->complete_rows, pos = c->complete_bytes;
   while (pos <= c->tlen) {
     size_t e = pos;
     while (e < c->tlen && c->tbuf[e] != '\n')
@@ -588,42 +629,24 @@ static vrow *wrap_transcript(pangu_tui_chat *c, unsigned cols, size_t *count) {
       }
       unsigned w = pg_editor_width(c->tbuf + p, next - p);
       if (col && col + w >= cols) {
-        if (n == cap) {
-          cap *= 2;
-          vrow *g = realloc(v, cap * sizeof *v);
-          if (!g) {
-            free(v);
-            return NULL;
-          }
-          v = g;
-        }
-        v[n].off = rs;
-        v[n].len = p - rs;
-        n++;
+        if (!add_row(c, n++, rs, p))
+          return NULL;
         rs = p;
         col = 0;
       }
       col += w;
       p = next;
     }
-    if (n == cap) {
-      cap *= 2;
-      vrow *g = realloc(v, cap * sizeof *v);
-      if (!g) {
-        free(v);
-        return NULL;
-      }
-      v = g;
-    }
-    v[n].off = rs;
-    v[n].len = e - rs;
-    n++;
+    if (!add_row(c, n++, rs, e))
+      return NULL;
     if (e >= c->tlen)
       break;
     pos = e + 1;
+    c->complete_bytes = pos;
+    c->complete_rows = n;
   }
   *count = n;
-  return v;
+  return c->wrapped;
 }
 /* Normalized selection rectangle: rows sel_r0..sel_r1, start col sel_c0 on
  * the first row, end col sel_c1 on the last row. */
@@ -696,7 +719,7 @@ static void draw_transcript(pangu_tui_chat *c, unsigned cols, unsigned trows) {
   if (!trows)
     return;
   size_t total = 0;
-  vrow *v = wrap_transcript(c, cols, &total);
+  const vrow *v = wrap_transcript(c, cols, &total);
   if (!v) {
     while (trows--)
       str(c, "\r\n");
@@ -719,7 +742,6 @@ static void draw_transcript(pangu_tui_chat *c, unsigned cols, unsigned trows) {
   }
   for (size_t i = end - start; i < trows; i++)
     str(c, "\r\n");
-  free(v);
 }
 /* Extract the normalized selection into a malloc'd string and copy it via
  * OSC 52. Selection coordinates are visual rows + display cells. */
@@ -727,13 +749,12 @@ static void sel_copy(pangu_tui_chat *c) {
   sel_norm(c);
   unsigned cols = pangu_tui_terminal_columns(c->terminal);
   size_t total = 0;
-  vrow *v = wrap_transcript(c, cols, &total);
+  const vrow *v = wrap_transcript(c, cols, &total);
   if (!v)
     return;
   size_t cap = 256, n = 0;
   char *out = malloc(cap);
   if (!out) {
-    free(v);
     return;
   }
   for (size_t r = c->sel_r0; r <= c->sel_r1 && r < total; r++) {
@@ -743,7 +764,6 @@ static void sel_copy(pangu_tui_chat *c) {
       char *g = realloc(out, cap);
       if (!g) {
         free(out);
-        free(v);
         return;
       }
       out = g;
@@ -766,7 +786,6 @@ static void sel_copy(pangu_tui_chat *c) {
           char *g = realloc(out, cap);
           if (!g) {
             free(out);
-            free(v);
             return;
           }
           out = g;
@@ -783,7 +802,6 @@ static void sel_copy(pangu_tui_chat *c) {
     } else
       out[n] = 0;
   }
-  free(v);
   if (n) {
     if (clipboard_write(c,out,n)) append(c,"Copied selection",16);
     else append(c,"Copy failed",11);
@@ -800,7 +818,7 @@ static int sel_wordch(unsigned char ch) {
 static void sel_word(pangu_tui_chat *c, size_t vr, size_t vc) {
   unsigned cols = pangu_tui_terminal_columns(c->terminal);
   size_t total = 0;
-  vrow *v = wrap_transcript(c, cols, &total);
+  const vrow *v = wrap_transcript(c, cols, &total);
   if (!v || vr >= total)
     return;
   /* Collect grapheme cell spans on this row, then expand around vc. */
@@ -811,7 +829,6 @@ static void sel_word(pangu_tui_chat *c, size_t vr, size_t vc) {
     free(goff);
     free(glen);
     free(gcol);
-    free(v);
     return;
   }
   unsigned col = 0;
@@ -863,7 +880,6 @@ static void sel_word(pangu_tui_chat *c, size_t vr, size_t vc) {
   free(goff);
   free(glen);
   free(gcol);
-  free(v);
 }
 /* ASCII case-insensitive substring search over tbuf. */
 static int ts_match_at(const char *h, size_t hn, const char *n, size_t nn,
@@ -916,7 +932,7 @@ static void ts_jump(pangu_tui_chat *c) {
                            rows, qs ? qs : "");
   unsigned trows = rows > brows ? (unsigned)(rows - brows) : 1;
   size_t total = 0;
-  vrow *v = wrap_transcript(c, cols, &total);
+  const vrow *v = wrap_transcript(c, cols, &total);
   if (!v)
     return;
   /* Find the visual row containing the match offset. */
@@ -928,7 +944,6 @@ static void ts_jump(pangu_tui_chat *c) {
     }
     row = i;
   }
-  free(v);
   size_t max_scroll = total > trows ? total - trows : 0;
   size_t want = total > row + trows / 2 ? total - row - trows / 2 : 0;
   c->scroll = want > max_scroll ? max_scroll : want;
@@ -976,7 +991,7 @@ static int prompt_jump(pangu_tui_chat *c, int direction) {
                            rows, qs ? qs : "");
   unsigned trows = rows > brows ? (unsigned)(rows - brows) : 1;
   size_t total = 0;
-  vrow *v = wrap_transcript(c, cols, &total);
+  const vrow *v = wrap_transcript(c, cols, &total);
   if (!v) {
     free(offs);
     return 0;
@@ -984,7 +999,6 @@ static int prompt_jump(pangu_tui_chat *c, int direction) {
   size_t end = total > c->scroll ? total - c->scroll : 0;
   size_t top = end > trows ? end - trows : 0;
   size_t top_off = top < total ? v[top].off : c->tlen;
-  free(v);
   /* Find the prompt nearest the viewport top in the requested direction. */
   size_t pick = (size_t)-1;
   if (direction < 0) {
@@ -1020,7 +1034,6 @@ static int prompt_jump(pangu_tui_chat *c, int direction) {
     }
     row = i;
   }
-  free(v);
   free(offs);
   size_t max_scroll = total > trows ? total - trows : 0;
   /* Want the prompt row at viewport row 1 (leave room for context above). */
@@ -1110,9 +1123,19 @@ static int ts_feed(pangu_tui_chat *c, const uint8_t *d, size_t n) {
   render(c);
   return 1;
 }
+void pg_tui_chat_batch(pangu_tui_chat *c, int begin) {
+  uv_mutex_lock(&c->mutex);
+  /* Scrollback terminals emit lines directly. Only defer viewport paints. */
+  c->batching = begin && c->alt;
+  if (!begin && c->alt)
+    render(c);
+  uv_mutex_unlock(&c->mutex);
+}
+
 static void render(pangu_tui_chat *c) {
-  if (!c->started || c->preview)
+  if (!c->started || c->preview || c->batching)
     return;
+  c->painting = 1;
   pangu_tui_editor *editor = c->overlay && !c->approval_id ? c->overlay->editor : c->editor;
   size_t n;
   const char *s = pg_editor_text(editor, &n);
@@ -1263,6 +1286,8 @@ static void render(pangu_tui_chat *c) {
   ansi_move(c, input.cursor_col, 'C');
   c->cursor_row = (unsigned)cr;
   c->drawn_rows = (unsigned)total;
+  flush_frame(c);
+  c->painting = 0;
 }
 static void append(pangu_tui_chat *c, const char *s, size_t n) {
   if (!c->started)
@@ -1943,6 +1968,7 @@ void pangu_tui_chat_destroy(pangu_tui_chat *c) {
   }
   free(c->live);
   free(c->clip);
+  free(c->wrapped);
   free(c->tbuf);
   free(c->tq);
   free(c->tm);
@@ -2450,6 +2476,9 @@ void pangu_tui_chat_clear(pangu_tui_chat *c) {
   c->click_at = 0;
   c->tm_count = c->tm_sel = c->tq_len = 0;
   if (c->tq) c->tq[0] = 0;
+  free(c->wrapped);
+  c->wrapped = NULL;
+  c->wrapped_cap = c->complete_rows = c->complete_bytes = 0;
   c->tlen = 0;
   if (c->tbuf)
     c->tbuf[0] = 0;

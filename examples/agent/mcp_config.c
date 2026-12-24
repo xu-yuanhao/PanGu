@@ -318,6 +318,9 @@ pg_status pg_cli_mcp_read(const char *path, const char *cwd,
       if (!enabled || yyjson_get_bool(enabled)) { status = PG_NOT_FOUND; goto fail; }
 #endif
     } else {
+#ifndef PANGU_AGENT_MCP_STDIO
+    if (!enabled || yyjson_get_bool(enabled)) { status = PG_NOT_FOUND; goto fail; }
+#endif
     size_t count = yyjson_arr_size(args);
     if (count > SIZE_MAX / sizeof(char *) - 2) {
       status = PG_NOMEM;

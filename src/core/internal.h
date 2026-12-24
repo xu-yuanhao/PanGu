@@ -1,8 +1,18 @@
 #ifndef PANGU_CORE_INTERNAL_H
 #define PANGU_CORE_INTERNAL_H
 #include <pangu/core/state.h>
+#include <pangu/core/clock.h>
 typedef struct pangu_subscription pangu_subscription;
+typedef struct pangu_history {
+    size_t count, refs;
+    int has_custom;
+    void (*release)(struct pangu_history *);
+} pangu_history;
+void pangu_release_history(pangu_core *);
 struct pangu_core {
+    pangu_history *history;
+    /* Optional index pin (end=0) or append reservation. */
+    int (*share_index)(const pangu_core *, size_t end);
     pangu_allocator memory;
     pangu_message **messages;
     size_t count, capacity;
@@ -47,7 +57,5 @@ static inline pangu_tool_declaration pangu_declaration(const pangu_tool *t) {
         .constrained_sampling=t->constrained_sampling,.sampling=t->sampling};
 }
 pangu_status pangu_core_declare_tools(pangu_core *,pangu_core *,const pangu_tool *,size_t);
-uint64_t pangu_core_monotonic_ns(void);
-int64_t pangu_core_wallclock_ms(void);
 pangu_status pangu_core_validate_json(pangu_core *,pangu_slice,int require_object);
 #endif

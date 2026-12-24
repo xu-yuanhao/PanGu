@@ -49,12 +49,22 @@ pg_session_status pg_session_manager_open(pg_session_manager *m,
                                           const pg_session_options *opts,
                                           uint64_t *id,
                                           pg_session_diagnostic *diag) {
+  return pg_session_manager_open_with_storage(
+      m, opts, opts ? pg_storage_builtin(opts->backend) : NULL, NULL, id, diag);
+}
+pg_session_status pg_session_manager_open_with_storage(
+    pg_session_manager *m,
+    const pg_session_options *opts,
+    const pg_storage_service *storage,
+    void *context,
+    uint64_t *id,
+    pg_session_diagnostic *diag) {
   if (id)
     *id = 0;
   if (!m || !opts)
     return PG_SESSION_INVALID;
   pangu_session *s = NULL;
-  pg_session_status z = pg_session_open(opts, &s, diag);
+  pg_session_status z = pg_session_open_with_storage(opts, storage, context, &s, diag);
   if (z != PG_SESSION_OK)
     return z;
   z = manager_add(m, s, id);
@@ -67,6 +77,22 @@ pg_session_status pg_session_manager_fork(pg_session_manager *m,
                                           const pg_session_fork_options *opts,
                                           uint64_t *id,
                                           pg_session_diagnostic *diag) {
+  pangu_session *src = !m ? NULL : source_id ? pg_session_manager_get(m, source_id)
+                                             : pg_session_manager_active(m);
+  if (src && src->custom_storage)
+    return pg_session_manager_fork_with_storage(
+        m, source_id, opts, src->storage, src->storage_context, id, diag);
+  return pg_session_manager_fork_with_storage(
+      m, source_id, opts, opts ? pg_storage_builtin(opts->target.backend) : NULL, NULL, id, diag);
+}
+pg_session_status pg_session_manager_fork_with_storage(
+    pg_session_manager *m,
+    uint64_t source_id,
+    const pg_session_fork_options *opts,
+    const pg_storage_service *storage,
+    void *context,
+    uint64_t *id,
+    pg_session_diagnostic *diag) {
   if (id)
     *id = 0;
   if (!m || !opts)
@@ -76,7 +102,7 @@ pg_session_status pg_session_manager_fork(pg_session_manager *m,
   if (!src)
     return PG_SESSION_NOT_FOUND;
   pangu_session *forked = NULL;
-  pg_session_status z = pg_session_fork(src, opts, &forked, diag);
+  pg_session_status z = pg_session_fork_with_storage(src, opts, storage, context, &forked, diag);
   if (z != PG_SESSION_OK)
     return z;
   z = manager_add(m, forked, id);

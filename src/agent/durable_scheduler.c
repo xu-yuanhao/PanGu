@@ -2,6 +2,7 @@
  * parking, version migration, sleep/wake, cancel_task vs cancel_wait, and
  * subscriptions (Pi Durable harness/{scheduler,submissions,inbox,task-graph}). */
 #include "durable_internal.h"
+#include "sqlite_init.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -117,6 +118,7 @@ void pg_d_free_conv(pg_d_conv *c) {
   pangu_core_destroy(c->messages);
   free(c->codemode_store);
   free(c->inbox_ids);
+  free(c->steered);
   *c = (pg_d_conv){0};
 }
 
@@ -1305,6 +1307,7 @@ pg_durable_status pg_durable_step(pg_durable *d, int *progressed) {
   /* 2. Finalize any COMPLETING tasks whose owned ordinary children finished */
   for (size_t i = 0; i < d->task_count; i++) {
     pg_d_task *t = &d->tasks[i];
+    if (d->driver_conversation && t->conversation_id != d->driver_conversation) continue;
     if (t->status == PG_TASK_COMPLETING &&
         !task_owns_live_ordinary_work(d, t->id)) {
       z = finalize_terminal_task(d, t->id, t->pending_outcome);
@@ -1317,6 +1320,7 @@ pg_durable_status pg_durable_step(pg_durable *d, int *progressed) {
   /* 3. Wake any WAITING tasks whose join condition is now satisfied */
   for (size_t i = 0; i < d->task_count; i++) {
     pg_d_task *t = &d->tasks[i];
+    if (d->driver_conversation && t->conversation_id != d->driver_conversation) continue;
     if (t->status == PG_TASK_WAITING && wait_satisfied(d, t)) {
       free(t->waiting_on);
       t->waiting_on = NULL;
@@ -1332,6 +1336,7 @@ pg_durable_status pg_durable_step(pg_durable *d, int *progressed) {
   /* 4. Pick the first runnable PENDING or RUNNING task (not blocked) */
   for (size_t i = 0; i < d->task_count; i++) {
     pg_d_task *t = &d->tasks[i];
+    if (d->driver_conversation && t->conversation_id != d->driver_conversation) continue;
     if (t->status != PG_TASK_PENDING && t->status != PG_TASK_RUNNING)
       continue;
     pg_task_blocked_reason blocked = pg_d_blocked_reason(d, t);

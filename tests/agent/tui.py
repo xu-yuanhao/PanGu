@@ -83,11 +83,7 @@ def cli_terminal(path, flags):
     t.until(b'/tree /switch ID /branch ID /reset /handoff TEXT /compact [keep tokens] /usage')
     return t
 
-def snapshot(path, backend):
-    if backend == 'jsonl':
-        return json.loads(path.read_text().splitlines()[-1])
-    with sqlite3.connect(path) as db:
-        return json.loads(db.execute('SELECT snapshot FROM pangu_session WHERE id=1').fetchone()[0])
+from journal_fixture import linear_history as snapshot
 
 with tempfile.TemporaryDirectory(prefix='pangu-app-history ') as directory:
     root = Path(directory)
@@ -150,7 +146,12 @@ with tempfile.TemporaryDirectory(prefix='pangu-app-history ') as directory:
             path.write_text(''.join(json.dumps(record, ensure_ascii=False) + '\n' for record in records))
         else:
             with sqlite3.connect(path) as db:
-                db.execute('UPDATE pangu_session SET snapshot=? WHERE id=1', (json.dumps(now) + '\n',))
+                for key, raw in db.execute('SELECT id,record FROM pangu_journal').fetchall():
+                    entry = json.loads(raw)
+                    for node in entry['tree']['nodes']:
+                        node.pop('original_input', None)
+                    db.execute('UPDATE pangu_journal SET record=? WHERE id=?',
+                               (json.dumps(entry) + '\n', key))
         t = cli_terminal(path, flags)
         try:
             t.send(b'\x12/hello')

@@ -4,6 +4,9 @@
 #include "yyjson.h"
 #include <string.h>
 #include <time.h>
+#ifdef _WIN32
+#include <sys/timeb.h>
+#endif
 #define CHECK(x) do { if (!(x)) abort(); } while (0)
 #define S(x) (pangu_slice){x,sizeof(x)-1}
 typedef struct { int finals,updates,mode; pangu_core *result; int64_t timestamp; } fixture;
@@ -22,6 +25,11 @@ static pangu_status capture(void *ctx,const pangu_message *m,int final) {
     return PANGU_OK;
 }
 static int64_t utc_ms(void) {
+#ifdef _WIN32
+    struct __timeb64 value;
+    CHECK(_ftime64_s(&value)==0);
+    return (int64_t)value.time*INT64_C(1000)+value.millitm;
+#else
     struct timespec value;
 #ifdef __ANDROID__
     CHECK(clock_gettime(CLOCK_REALTIME,&value)==0);
@@ -29,6 +37,7 @@ static int64_t utc_ms(void) {
     CHECK(timespec_get(&value,TIME_UTC)==TIME_UTC);
 #endif
     return (int64_t)value.tv_sec*INT64_C(1000)+value.tv_nsec/1000000;
+#endif
 }
 static void timestamp_metadata(int trace) {
     fixture f={0};pangu_core *owner=NULL;pangu_proxy *proxy=NULL;

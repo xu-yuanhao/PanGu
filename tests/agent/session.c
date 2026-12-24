@@ -3,6 +3,10 @@
 #include <assert.h>
 #include <pangu/agent/session.h>
 #include <stdio.h>
+#ifdef __linux__
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 #define S(x) ((pangu_slice){x, sizeof(x) - 1})
@@ -212,15 +216,192 @@ static void watch_documents(pg_session_backend backend) {
   if (backend != PG_STORE_MEMORY) assert(!remove(path));
 }
 
+static void document_draft(pg_session_backend backend) {
+  const char *path="document-draft.test";
+  remove(path);
+  pg_session_options o={.backend=backend,.create=1,.path={path,strlen(path)}};
+  pangu_session *s=NULL;
+  assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
+  pangu_content part;
+  pangu_message m=message("tail",&part);
+  write_docs(s,S("{\"key\":\"initial\"}"));
+  for (int commit=0;commit<2;++commit) {
+    assert(pg_session_begin(s)==PG_SESSION_OK);
+    assert(pg_session_set_documents(s,S("{\"key\":1}"))==PG_SESSION_OK);
+    assert(pg_session_append(s,&m)==PG_SESSION_OK);
+    assert(pg_session_set_documents(s,S("{\"key\":2}"))==PG_SESSION_OK);
+    assert(pg_session_set_documents(s,S("{\"key\":3}"))==PG_SESSION_OK);
+    assert(slice_contains(pg_session_documents(s),"initial"));
+    if (!commit) {
+      assert(pg_session_rollback(s)==PG_SESSION_OK);
+      assert(pg_session_sequence(s)==1 && !pangu_core_message_count(pg_session_messages(s)));
+    } else assert(pg_session_commit(s)==PG_SESSION_OK);
+  }
+  assert(pg_session_begin(s)==PG_SESSION_OK);
+  assert(pg_session_append(s,&m)==PG_SESSION_OK);
+  assert(pg_session_commit(s)==PG_SESSION_OK);
+  pg_session_destroy(s);
+  o.create=0;
+  assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
+  assert(pg_session_sequence(s)==3 && pangu_core_message_count(pg_session_messages(s))==2);
+  assert(slice_contains(pg_session_documents(s),"\"key\":3"));
+  pg_session_destroy(s);
+  assert(!remove(path));
+}
+
+/* Compare the public provider with a copied table across failures and reopen. */
+static void journal_bytes(size_t size) {
+  static char large[131074];
+  assert(size<sizeof large);
+  memset(large,'x',size);
+  large[size]=0;
+  pg_storage_service reference = *pg_storage_builtin(PG_STORE_JSONL);
+  const char *paths[] = {"journal-direct.jsonl", "journal-copied.jsonl"};
+  for (int k=0;k<2;k++) {
+    remove(paths[k]);
+    pg_session_options o = {{paths[k],strlen(paths[k])},PG_STORE_JSONL,1,0};
+    pangu_session *s = NULL;
+    for (int j=0;j<2;j++) {
+      assert(pg_session_open_with_storage(&o,k ? &reference : pg_storage_builtin(PG_STORE_JSONL),
+                                          NULL,&s,NULL)==PG_SESSION_OK);
+      assert(pg_session_sequence(s)==(uint64_t)(j*12));
+      for (int i=0;i<12;i++) {
+        pangu_content c;
+        pangu_message m=message((i==1 || (size==4096 && i%2==0)) ? large : i%2 ? "line\n\"nodes\":[]" : "会话",&c);
+        assert(pg_session_begin(s)==PG_SESSION_OK);
+        assert(pg_session_append(s,&m)==PG_SESSION_OK);
+        assert(pg_session_set_documents(s,i%3 ? S("{}") : S("{\"nodes\":[1]}"))==PG_SESSION_OK);
+#ifdef __linux__
+        if (!k && (i==6 || (j && i==0))) {
+          /* A modified public file must not contaminate the next revision. */
+          FILE *changed=fopen(paths[0],"r+b");
+          assert(changed && !fseek(changed,-4097,SEEK_END));
+          assert(fputc('!',changed)!=EOF && !fclose(changed));
+        }
+        if (!k && (i==0 || i==7)) {
+          /* Force rename failure both with a borrowed prefix and after reuse. */
+          assert(!rename(paths[0],"journal-held.jsonl"));
+          assert(!mkdir(paths[0],0700));
+          assert(pg_session_commit(s)==PG_SESSION_IO);
+          assert(pg_session_sequence(s)==(uint64_t)(j*12+i));
+          assert(!rmdir(paths[0]));
+          assert(!rename("journal-held.jsonl",paths[0]));
+        }
+#endif
+        assert(pg_session_commit(s)==PG_SESSION_OK);
+      }
+      pg_session_destroy(s);
+      o.create=0;
+    }
+    assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
+    assert(pg_session_sequence(s)==24);
+#ifdef __linux__
+    FILE *held=fopen(paths[k],"rb");
+    assert(held && !fseek(held,0,SEEK_END));
+    long held_size=ftell(held);
+    assert(held_size>65536);
+#endif
+    /* Alternate same-leaf replacement and reuse without any message changes. */
+    for (int n=0;n<4;n++) {
+      assert(pg_session_begin(s)==PG_SESSION_OK);
+      if (!(n%2)) {
+        assert(pg_session_set_documents(s,S("{\"staged\":true}"))==PG_SESSION_OK);
+        assert(pg_session_set_documents(s,n ? S("{}") : S("{\"a\":2}"))==PG_SESSION_OK);
+      }
+      assert(pg_session_commit(s)==PG_SESSION_OK);
+    }
+#ifdef __linux__
+    assert(!fseek(held,0,SEEK_END) && ftell(held)==held_size);
+    assert(!fclose(held));
+#endif
+    pg_session_destroy(s);
+    assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
+    assert(pg_session_sequence(s)==28);
+    pg_session_destroy(s);
+  }
+  FILE *a=fopen(paths[0],"rb"), *b=fopen(paths[1],"rb");
+  assert(a && b);
+  int ch;
+  do {
+    ch=fgetc(a);
+    assert(ch==fgetc(b));
+  } while (ch!=EOF);
+  assert(feof(a) && feof(b));
+  fclose(a);
+  fclose(b);
+  /* Replay through the normal read-only consumer as well. A torn record
+   * beyond the read buffer must not be silently skipped. */
+  pg_session_options opts={{paths[0],strlen(paths[0])},PG_STORE_JSONL,0,1};
+  pangu_session *reopened=NULL;
+  pg_session_diagnostic diag={0};
+  assert(pg_session_open(&opts,&reopened,&diag)==PG_SESSION_OK);
+  assert(pg_session_sequence(reopened)==28);
+  pg_session_destroy(reopened);
+  FILE *torn=fopen(paths[0],"ab");
+  assert(torn && fputs("{",torn)>=0 && !fclose(torn));
+  assert(pg_session_open(&opts,&reopened,&diag)==PG_SESSION_CORRUPT);
+  assert(!reopened && diag.line==30);
+  remove(paths[0]);
+  remove(paths[1]);
+}
+static void large_journal_recovery(void) {
+  static char payload[530001];
+  memset(payload,'x',sizeof(payload)-1);
+  const char *path="large-log.jsonl";
+  remove(path);
+  pg_session_options o={S("large-log.jsonl"),PG_STORE_JSONL,1,0};
+  pangu_session *s=NULL;
+  assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
+  o.create=0;
+  for (int i=0;i<6;i++) {
+    pangu_content c;
+    pangu_message m=message(i==0 || i==2 || i==3 ? payload : "tail",&c);
+    assert(pg_session_begin(s)==PG_SESSION_OK);
+    assert(pg_session_append(s,&m)==PG_SESSION_OK);
+    if (!i) assert(pg_session_set_documents(s,S("{\"kept\":true}"))==PG_SESSION_OK);
+#ifdef __linux__
+    if (i==1) {
+      assert(!rename(path,"large-held.jsonl") && !mkdir(path,0700));
+      assert(pg_session_commit(s)==PG_SESSION_IO);
+      assert(pg_session_sequence(s)==1);
+      assert(!rmdir(path) && !rename("large-held.jsonl",path));
+    }
+#endif
+    assert(pg_session_commit(s)==PG_SESSION_OK);
+    pg_session_destroy(s);
+    FILE *file=fopen(path,"rb");
+    assert(file);
+    int ch, lines=0;
+    while ((ch=fgetc(file))!=EOF) if (ch=='\n') lines++;
+    assert(!ferror(file) && !fclose(file) && lines==i+2);
+    assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
+    assert(pg_session_sequence(s)==(uint64_t)i+1);
+    assert(pangu_core_message_count(pg_session_messages(s))==(size_t)i+1);
+    assert(slice_contains(pg_session_documents(s),"kept"));
+    assert(pangu_core_message_at(pg_session_messages(s),0)->content[0].data.len==sizeof(payload)-1);
+  }
+  pg_session_destroy(s);
+  FILE *f=fopen(path,"ab");
+  assert(f && fputs("{torn",f)>=0 && !fclose(f));
+  pg_session_diagnostic diag={0};
+  assert(pg_session_open(&o,&s,&diag)==PG_SESSION_CORRUPT && !s && diag.line==8);
+  remove(path);
+}
 int main(void) {
+  large_journal_recovery();
+  journal_bytes(4096);
+  /* Non-page-aligned records spanning both sides of the writeback split. */
+  journal_bytes(131073);
+  document_draft(PG_STORE_JSONL);
+  if (pg_storage_builtin(PG_STORE_SQLITE)) document_draft(PG_STORE_SQLITE);
   watch_documents(PG_STORE_MEMORY);
   watch_documents(PG_STORE_JSONL);
-  watch_documents(PG_STORE_SQLITE);
+  if (pg_storage_builtin(PG_STORE_SQLITE)) watch_documents(PG_STORE_SQLITE);
   embedded(PG_STORE_JSONL);
-  embedded(PG_STORE_SQLITE);
+  if (pg_storage_builtin(PG_STORE_SQLITE)) embedded(PG_STORE_SQLITE);
   storage(PG_STORE_JSONL);
-  storage(PG_STORE_SQLITE);
-  puts("agent storage/core: 2 backends; "
+  if (pg_storage_builtin(PG_STORE_SQLITE)) storage(PG_STORE_SQLITE);
+  puts("agent storage/core: incremental journal; "
        "save/reopen/readonly/rollback/corruption/live/tool cancellation/recovery passed");
   return 0;
 }

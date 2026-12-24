@@ -1,0 +1,491 @@
+{
+  "platform": "Linux x86-64 WSL2, Ubuntu 24.04, 7827 MiB",
+  "builds": "PanGu GCC Release default, NullClaw Zig 0.16.0 ReleaseSmall, ZeroClaw rustc 1.100.0 cargo --locked --release defaults",
+  "workload": "One warmup, nine rotations per case, clean HOME per process. CLI help and one loopback chat completion, no tool calls. Not a TUI, hardware cold boot or model inference benchmark.",
+  "prompt": "Reply with the benchmark response only.",
+  "model": "deepseek-chat",
+  "timing": "Monotonic fork to server POST header read and process exit.",
+  "memory": "Linux wait4 ru_maxrss KiB, not simultaneous sum of descendants.",
+  "size": "Stripped executable, plus ldd files, plus separately probed curl and its additional libraries. Excludes CA, SDK and other external tools.",
+  "beats_both": {
+    "binary_bytes": true,
+    "elf_bytes": false,
+    "elf_plus_curl_bytes": false,
+    "help_median.elapsed_ms": false,
+    "help_median.peak_kib": false,
+    "turn_median.request_ms": true,
+    "turn_median.elapsed_ms": true,
+    "turn_median.peak_kib": false
+  },
+  "all_metrics_pass": false,
+  "samples": {
+    "pangu": {
+      "commit": null,
+      "sha256": "e3d2e2020ceca8e0bd234b21b5002ba1f5eb8d1ca9270341ecc01aa2c0f4bab6",
+      "binary_bytes": 3071712,
+      "elf_bytes": 33957840,
+      "libraries": {
+        "libgit2.so.1.9.1": 4764656,
+        "ld-linux-x86-64.so.2": 236616,
+        "libbrotlicommon.so.1.1.0": 141640,
+        "libbrotlidec.so.1.1.0": 51512,
+        "libc.so.6": 2125328,
+        "libcom_err.so.2.1": 18504,
+        "libcrypto.so.3": 5309400,
+        "libcurl.so.4.8.0": 786336,
+        "libexpat.so.1.9.1": 190728,
+        "libffi.so.8.1.4": 47672,
+        "libgcc_s.so.1": 183024,
+        "libgmp.so.10.5.0": 534896,
+        "libgnutls.so.30.37.1": 2065824,
+        "libgssapi_krb5.so.2.2": 338696,
+        "libhogweed.so.6.8": 288920,
+        "libidn2.so.0.4.0": 133192,
+        "libk5crypto.so.3.1": 178648,
+        "libkeyutils.so.1.10": 22600,
+        "libkrb5.so.3.3": 823488,
+        "libkrb5support.so.0.1": 47904,
+        "liblber.so.2.0.200": 59888,
+        "libldap.so.2.0.200": 372400,
+        "libm.so.6": 952616,
+        "libnettle.so.8.8": 342280,
+        "libnghttp2.so.14.26.0": 170352,
+        "libp11-kit.so.0.3.1": 1714008,
+        "libpsl.so.5.3.4": 75768,
+        "libresolv.so.2": 64008,
+        "librtmp.so.1": 121848,
+        "libsasl2.so.2.0.25": 101200,
+        "libsqlite3.so.0.8.6": 1468440,
+        "libssh.so.4.9.6": 462360,
+        "libssl.so.3": 696512,
+        "libstdc++.so.6.0.33": 2592224,
+        "libtasn1.so.6.6.3": 88216,
+        "libunistring.so.5.0.0": 1755312,
+        "libutf8proc.so.3.0.0": 350200,
+        "libuv.so.1.0.0": 211032,
+        "libyaml-0.so.2.0.9": 129016,
+        "libz.so.1.3": 113000,
+        "libzstd.so.1.5.5": 755864
+      },
+      "help": [
+        {
+          "exit": 0,
+          "elapsed_ms": 9.039571,
+          "peak_kib": 12756
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 11.413758,
+          "peak_kib": 12764
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 11.706288,
+          "peak_kib": 12748
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 8.950228,
+          "peak_kib": 12352
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 8.346922,
+          "peak_kib": 12704
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 13.974873,
+          "peak_kib": 13028
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 10.691783,
+          "peak_kib": 12960
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 13.839166,
+          "peak_kib": 12284
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 11.169915,
+          "peak_kib": 12880
+        }
+      ],
+      "turn": [
+        {
+          "exit": 0,
+          "elapsed_ms": 25.454642,
+          "peak_kib": 17100,
+          "request_ms": 19.530756
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 47.073349,
+          "peak_kib": 17104,
+          "request_ms": 32.789874
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 30.542438,
+          "peak_kib": 16800,
+          "request_ms": 25.130537
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 27.788017,
+          "peak_kib": 17160,
+          "request_ms": 21.331312
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 24.169813,
+          "peak_kib": 17000,
+          "request_ms": 19.076351
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 22.368565,
+          "peak_kib": 17144,
+          "request_ms": 17.810472
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 22.660714,
+          "peak_kib": 16844,
+          "request_ms": 17.182131
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 22.26282,
+          "peak_kib": 16704,
+          "request_ms": 17.284966
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 22.047367,
+          "peak_kib": 16928,
+          "request_ms": 17.392329
+        }
+      ],
+      "exec_curl": false,
+      "elf_plus_curl_bytes": 33957840,
+      "help_median": {
+        "exit": 0,
+        "elapsed_ms": 11.169915,
+        "peak_kib": 12756
+      },
+      "turn_median": {
+        "exit": 0,
+        "elapsed_ms": 24.169813,
+        "peak_kib": 17000,
+        "request_ms": 19.076351
+      }
+    },
+    "nullclaw": {
+      "commit": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+      "sha256": "a0fed27028028d5c7a24a9ca8969e56a318fda5d63e7a6a9b45071e672533783",
+      "binary_bytes": 5505272,
+      "elf_bytes": 7867216,
+      "libraries": {
+        "ld-linux-x86-64.so.2": 236616,
+        "libc.so.6": 2125328
+      },
+      "help": [
+        {
+          "exit": 0,
+          "elapsed_ms": 2.457581,
+          "peak_kib": 4348
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 2.149479,
+          "peak_kib": 4348
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 1.509556,
+          "peak_kib": 4348
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 1.771072,
+          "peak_kib": 4348
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 1.286846,
+          "peak_kib": 4348
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 1.719026,
+          "peak_kib": 4348
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 1.266887,
+          "peak_kib": 4348
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 0.943505,
+          "peak_kib": 4348
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 2.506473,
+          "peak_kib": 4348
+        }
+      ],
+      "turn": [
+        {
+          "exit": 0,
+          "elapsed_ms": 32.629496,
+          "peak_kib": 11836,
+          "request_ms": 30.140911
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 31.495349,
+          "peak_kib": 11992,
+          "request_ms": 28.767071
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 35.791306,
+          "peak_kib": 11920,
+          "request_ms": 32.522259
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 31.889549,
+          "peak_kib": 11948,
+          "request_ms": 29.091285
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 33.832165,
+          "peak_kib": 11840,
+          "request_ms": 31.132323
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 24.153388,
+          "peak_kib": 12044,
+          "request_ms": 22.421987
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 26.164066,
+          "peak_kib": 12116,
+          "request_ms": 24.145098
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 27.62954,
+          "peak_kib": 11964,
+          "request_ms": 25.418474
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 27.324192,
+          "peak_kib": 12024,
+          "request_ms": 25.237229
+        }
+      ],
+      "exec_curl": true,
+      "elf_plus_curl_bytes": 25846752,
+      "help_median": {
+        "exit": 0,
+        "elapsed_ms": 1.719026,
+        "peak_kib": 4348
+      },
+      "turn_median": {
+        "exit": 0,
+        "elapsed_ms": 31.495349,
+        "peak_kib": 11964,
+        "request_ms": 28.767071
+      }
+    },
+    "zeroclaw": {
+      "commit": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb",
+      "sha256": "fed4afac7d04401d39738da5546613067c212d69de8c298415978e0587d41be8",
+      "binary_bytes": 55656560,
+      "elf_bytes": 59154144,
+      "libraries": {
+        "ld-linux-x86-64.so.2": 236616,
+        "libc.so.6": 2125328,
+        "libgcc_s.so.1": 183024,
+        "libm.so.6": 952616
+      },
+      "help": [
+        {
+          "exit": 0,
+          "elapsed_ms": 16.859259,
+          "peak_kib": 19824
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 28.664791,
+          "peak_kib": 19928
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 15.141315,
+          "peak_kib": 19364
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 14.770015,
+          "peak_kib": 19864
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 14.268591,
+          "peak_kib": 19264
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 17.298852,
+          "peak_kib": 19008
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 15.339595,
+          "peak_kib": 19552
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 12.491172,
+          "peak_kib": 19948
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 16.778718,
+          "peak_kib": 19944
+        }
+      ],
+      "turn": [
+        {
+          "exit": 0,
+          "elapsed_ms": 142.401341,
+          "peak_kib": 39492,
+          "request_ms": 113.556387
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 145.358604,
+          "peak_kib": 38728,
+          "request_ms": 113.282474
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 148.738731,
+          "peak_kib": 38584,
+          "request_ms": 122.017402
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 126.516496,
+          "peak_kib": 39072,
+          "request_ms": 95.140367
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 116.984667,
+          "peak_kib": 38932,
+          "request_ms": 89.510125
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 106.529482,
+          "peak_kib": 39268,
+          "request_ms": 81.405483
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 97.802995,
+          "peak_kib": 39128,
+          "request_ms": 73.626694
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 99.183652,
+          "peak_kib": 38772,
+          "request_ms": 74.96227
+        },
+        {
+          "exit": 0,
+          "elapsed_ms": 98.741659,
+          "peak_kib": 38968,
+          "request_ms": 74.80662
+        }
+      ],
+      "exec_curl": false,
+      "elf_plus_curl_bytes": 59154144,
+      "help_median": {
+        "exit": 0,
+        "elapsed_ms": 15.339595,
+        "peak_kib": 19824
+      },
+      "turn_median": {
+        "exit": 0,
+        "elapsed_ms": 116.984667,
+        "peak_kib": 38968,
+        "request_ms": 89.510125
+      }
+    }
+  },
+  "jsonl_reopen": {
+    "bytes": 20959095,
+    "samples": {
+      "before": [
+        {
+          "elapsed_ms": 97.133815,
+          "peak_kib": 52644
+        },
+        {
+          "elapsed_ms": 112.722008,
+          "peak_kib": 52468
+        },
+        {
+          "elapsed_ms": 104.950285,
+          "peak_kib": 52608
+        }
+      ],
+      "after": [
+        {
+          "elapsed_ms": 103.624344,
+          "peak_kib": 34904
+        },
+        {
+          "elapsed_ms": 100.986569,
+          "peak_kib": 34956
+        },
+        {
+          "elapsed_ms": 112.776411,
+          "peak_kib": 35028
+        }
+      ]
+    },
+    "medians": {
+      "before": {
+        "elapsed_ms": 104.950285,
+        "peak_kib": 52608
+      },
+      "after": {
+        "elapsed_ms": 103.624344,
+        "peak_kib": 34956
+      }
+    },
+    "passed": true,
+    "sha256": {
+      "before": "9197aa60ddbcbce7094970e286a0a9139c7f5d1ff35670eeb0c8098c0a50ed90",
+      "pangu_agent_cli": "1f9d6b1d9aa0eb06b5d8b6f7f78c693cb5d7976a9f94e162e6dda93661b39c43"
+    },
+    "method": "64 turns 16 x 64 bytes. Same verified fixture, alternating CLI open 3 times per binary. Equal output and unchanged file required. Median peak <= 80%, elapsed <= 120%."
+  }
+}

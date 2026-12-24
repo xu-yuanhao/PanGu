@@ -1,6 +1,7 @@
 #ifndef PG_TUI_OVERLAY_H
 #define PG_TUI_OVERLAY_H
 #include <pangu/tui/chat.h>
+void pg_tui_chat_batch(pangu_tui_chat *c, int begin);
 /* Owner transfers a copied overlay to chat. Input thread only mutates
  * selection and the separate editor under the chat mutex. */
 typedef struct {

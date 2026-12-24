@@ -25,13 +25,16 @@ static int json_equals(pangu_slice a, const char *expected) {
   yyjson_doc_free(y);
   return ok;
 }
+#include "close-barrier.h"
 typedef struct {
+  close_barrier *closing;
   pangu_core *core;
   uint64_t deadline;
   int armed;
 } polling;
 static void poll(void *ctx) {
   polling *p = ctx;
+  if (p->closing) { enter_close(p->closing); return; }
   if (p->armed && uv_hrtime() / 1000000 >= p->deadline) {
     pangu_core_cancel(p->core);
     p->armed = 0;
@@ -339,6 +342,34 @@ int main(int argc, char **argv) {
         uv_hrtime() / 1000000 - start >= 40 &&
         uv_hrtime() / 1000000 - start < 2000);
   CHECK(uv_thread_join(&releasing) == 0);
+  tools = install(host, &cfg, &scope, &lease);
+  close_barrier barrier;
+  arm_close(&barrier, scope);
+  p.closing = &barrier;
+  loop.tools = tools->tools;
+  loop.tool_count = tools->count;
+  f = (model_context){.cancel = 1, .polling = &p};
+  CHECK(pangu_core_run(core, &user, 1, &loop) == PANGU_CANCELLED);
+  finish_close(&barrier, lease);
+  p.closing = NULL;
+  p.armed = 0;
+#ifdef PG_LIVE_MODULE
+  for (int round=0; round<2; ++round) {
+    live_probe probe = {.root=pg_host_root(host), .provider=&pg_mcp_stdio_plugin, .name=cfg.service_name};
+    load_live(&probe,(live_config){NULL,&cfg,sizeof(cfg),&cfg.poll,&cfg.poll_ctx},
+              &scope,&lease);
+    tools = pg_lease_table(lease);
+    loop.tools = tools->tools;
+    loop.tool_count = tools->count;
+    arm_live(&barrier, scope, &probe);
+    p.closing = &barrier;
+    f = (model_context){.cancel = 1, .polling = &p};
+    CHECK(pangu_core_run(core, &user, 1, &loop) == PANGU_CANCELLED);
+    finish_live(&barrier, lease, &probe, scope);
+    p.closing = NULL;
+    p.armed = 0;
+  }
+#endif
   const char *absent[] = {"/pangu-fixture-no-such-executable", NULL};
   cfg.argv = absent;
   CHECK(pg_plugin_install(pg_host_root(host), &pg_mcp_stdio_plugin, &cfg,

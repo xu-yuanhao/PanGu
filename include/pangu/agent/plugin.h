@@ -62,6 +62,8 @@ typedef struct {
   int (*has_thinking_level)(const pangu_session *);
   pg_session_status (*set_thinking_level)(pangu_session *, pangu_thinking_level);
   pg_session_status (*retry)(pangu_session *, const pangu_loop_config *);
+  /* The caller owns the child and must destroy it before releasing this
+   * session lease, which pins the selected storage provider and context. */
   pg_session_status (*fork)(const pangu_session *, const pg_session_fork_options *,
                             pangu_session **, pg_session_diagnostic *);
   size_t (*queue_count)(const pangu_session *, pangu_queue_kind);
@@ -72,6 +74,25 @@ typedef struct {
   pg_session_status (*set_compaction_policy)(pangu_session *, const pg_compaction_policy *);
   size_t (*context_tokens)(const pangu_session *);
 } pg_session_service;
+#define PG_DRIVER_SERVICE "pangu.execution"
+#define PG_DRIVER_ABI 1u
+/* Register under PG_DRIVER_SERVICE. Factory runs
+ * once per open/switch before storage creation, on the owner thread. Options
+ * and output are call-duration borrows. Use pg_scope_defer for owned data,
+ * including rollback on failure. Both output functions are required. */
+typedef struct {
+  size_t size;
+  pg_status (*create)(void *, pg_scope *, const pg_session_options *,
+                      pg_execution_driver *);
+} pg_driver_factory;
+const pg_plugin *pg_core_driver_plugin(void);
+/* Both take no config. The optional provider classifier needs the overflow
+ * library (returns PG_NOT_FOUND if omitted); off publishes no service.
+ * Registered callbacks and parser state live until scope disposal. */
+const pg_plugin *pg_context_classifier_plugin(void);
+const pg_plugin *pg_context_classifier_off_plugin(void);
+/* Session adapter consumes pg_session_options. Requires PG_DRIVER_SERVICE. */
+const pg_plugin *pg_driver_session_plugin(void);
 /* Config is pg_session_options, copied/consumed synchronously by installation.
  * This default plugin owns Core driver + selected storage and the session. */
 const pg_plugin *pg_agent_core_plugin(void);

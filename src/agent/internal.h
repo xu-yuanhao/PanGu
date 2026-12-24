@@ -5,7 +5,7 @@
 #include <pangu/agent/session.h>
 #include <pangu/agent/tree.h>
 #include "model_internal.h"
-#include <sqlite3.h>
+
 #include <yyjson.h>
 typedef struct {
   uint64_t id;
@@ -31,22 +31,29 @@ typedef struct {
   pg_tree_node *nodes;
   size_t count;
   uint64_t leaf;
+  size_t capacity;
+  size_t borrowed; /* immutable prefix shared with the committed tree */
+  int shared_array;
+  size_t edited_label; /* one-based, only a label transaction modifies a prefix */
 } pg_tree;
 typedef struct pg_notification {
   pg_session_event event;
   struct pg_notification *next;
 } pg_notification;
+
 struct pangu_session {
-  char *path, *documents, *draft_documents, *log;
+  pg_execution_driver driver;
+  int driver_active;
+  char *path, *documents, *draft_documents;
   char *name, *draft_name, *parent_path;
   uint64_t parent_entry;
   pg_doc_snapshot *doc_history, *draft_doc_history;
-  size_t doc_history_count, draft_doc_history_count;
+  /* The draft owns only the suffix after borrowed_docs. */
+  size_t doc_history_count, doc_capacity, draft_doc_history_count, borrowed_docs;
   char *approval_events, *draft_approval_events;
   uint64_t approval_active;
   int approval_settling, approval_answered;
   pg_approval_outcome approval_result;
-  size_t log_len;
   pangu_core *committed, *draft, *running, *compaction_core;
   pangu_core *accepted, *draft_queues, *queue_override;
   pangu_core *raw_queues, *draft_raw_queues, *raw_queue_override;
@@ -64,14 +71,17 @@ struct pangu_session {
   void *classifier_ctx;
   uint64_t seq, next_listener;
   pg_tree tree, draft_tree;
+  const struct pg_compaction_service *compactor;
+  void *compactor_ctx;
   pg_compaction_policy policy, draft_policy;
   int context_changed, documents_set;
   pg_document_watch *watches;
   pg_listener *listeners;
   size_t listener_count;
   int readonly, closed, dispatch, running_flag;
-  pg_session_backend backend;
-  sqlite3 *db;
+  const pg_storage_service *storage;
+  void *store_handle, *storage_context;
+  int custom_storage;
   pg_session_status run_error;
   /* Internal declaration-only refresh cannot inject messages or own queues. */
   pangu_prepare_update_fn refresh_declarations;
@@ -89,6 +99,10 @@ pg_session_status pg_session_run_attempt(pangu_session *, const pangu_message *,
                                          size_t, const pangu_loop_config *, uint64_t);
 pg_session_status pg_commit_route(pangu_session *, pangu_slice, pangu_slice, pangu_slice);
 pg_session_status pg_session_omit_attempt(pangu_session *, uint64_t);
+size_t pg_estimate_tokens(const pangu_message *);
+int pg_compaction_available(const pangu_session *);
+extern const struct pg_compaction_service pg_pi_compaction;
+size_t pg_estimate_message(const pangu_message *);
 pg_session_status pg_session_compact_internal(pangu_session *, size_t,
                                               const pangu_loop_config *);
 pg_session_status pg_session_compact_summary_internal(pangu_session *, uint64_t,
@@ -105,8 +119,7 @@ pg_session_status pg_queues_clone(const pangu_core *, pangu_core **);
 yyjson_mut_val *pg_queues_encode(yyjson_mut_doc *, const pangu_core *);
 pg_session_status pg_queues_decode(yyjson_val *, pangu_core **);
 void pg_doc_history_clear(pg_doc_snapshot **, size_t *);
-pg_session_status pg_doc_history_clone(const pg_doc_snapshot *, size_t,
-                                       pg_doc_snapshot **, size_t *);
+pg_session_status pg_stage_documents(pangu_session *, char *);
 pg_session_status pg_doc_history_record(pg_doc_snapshot **, size_t *,
                                         uint64_t entry_id, const char *docs);
 void pg_tree_clear(pg_tree *);
@@ -114,16 +127,18 @@ pg_session_status pg_tree_clone(const pg_tree *, pg_tree *);
 pg_session_status pg_tree_append(pg_tree *, pg_entry_kind,
                                  const pangu_message *, uint64_t);
 yyjson_mut_val *pg_tree_encode(yyjson_mut_doc *, const pg_tree *);
-pg_session_status pg_tree_decode(yyjson_val *, const pangu_core *, pg_tree *);
+pg_session_status pg_tree_decode(yyjson_val *, pg_tree *);
 pg_session_status pg_tree_project(const pg_tree *, pangu_core **, uint64_t **);
 pg_session_status pg_session_append_draft(pangu_session *,
                                           const pangu_message *);
+pangu_session *pg_driver_session(pangu_core *);
+pg_session_status pg_queues_consume(pangu_session *, pangu_queue_kind, size_t);
+pangu_status pg_driver_publish(pangu_session *, const pangu_core *, size_t,
+                               pangu_queue_kind, size_t, size_t, const size_t *, size_t);
 pg_session_status pg_session_commit_internal(pangu_session *);
 pg_session_status pg_session_begin_internal(pangu_session *);
 void pg_session_rollback_internal(pangu_session *);
 yyjson_mut_val *pg_encode_message(yyjson_mut_doc *, const pangu_message *);
 pg_session_status pg_decode_message(yyjson_val *, pangu_core *);
-pg_session_status pg_agent_store_open(pangu_session *, int,
-                                      pg_session_diagnostic *);
-pg_session_status pg_agent_store_write(pangu_session *, const char *, size_t);
+
 #endif

@@ -16,7 +16,8 @@ static char *dup_slice(pangu_slice s) {
   return v;
 }
 void pg_tree_clear(pg_tree *t) {
-  for (size_t i = 0; i < t->count; i++) {
+  if (t->edited_label) free(t->nodes[t->edited_label-1].label);
+  for (size_t i = t->borrowed; i < t->count; i++) {
     pangu_core_destroy(t->nodes[i].value);
     pangu_core_destroy(t->nodes[i].input);
     free(t->nodes[i].label);
@@ -24,12 +25,12 @@ void pg_tree_clear(pg_tree *t) {
     free(t->nodes[i].model_id);
     free(t->nodes[i].model_payload);
   }
-  free(t->nodes);
+  if (!t->shared_array) free(t->nodes);
   *t = (pg_tree){0};
 }
 pg_session_status pg_tree_append(pg_tree *t, pg_entry_kind kind,
                                  const pangu_message *m, uint64_t kept) {
-  if (t->count >= SIZE_MAX / sizeof(*t->nodes) || t->count == UINT64_MAX)
+  if (t->count >= SIZE_MAX / sizeof(*t->nodes))
     return PG_SESSION_NOMEM;
   pangu_core *c = NULL;
   if (m) {
@@ -42,12 +43,20 @@ pg_session_status pg_tree_append(pg_tree *t, pg_entry_kind kind,
       return z == PANGU_NOMEM ? PG_SESSION_NOMEM : PG_SESSION_INVALID;
     }
   }
-  pg_tree_node *nodes = realloc(t->nodes, (t->count + 1) * sizeof(*nodes));
-  if (!nodes) {
-    pangu_core_destroy(c);
-    return PG_SESSION_NOMEM;
+  if (t->count == t->capacity) {
+    const size_t limit = SIZE_MAX / sizeof(*t->nodes);
+    size_t cap = !t->capacity ? 8 : t->capacity > limit/2 ? limit : t->capacity*2;
+    pg_tree_node *nodes = malloc(cap * sizeof(*nodes));
+    if (!nodes) {
+      pangu_core_destroy(c);
+      return PG_SESSION_NOMEM;
+    }
+    if (t->count) memcpy(nodes,t->nodes,t->count*sizeof(*nodes));
+    if (!t->shared_array) free(t->nodes);
+    t->shared_array = 0;
+    t->nodes = nodes;
+    t->capacity = cap;
   }
-  t->nodes = nodes;
   t->nodes[t->count++] = (pg_tree_node){.parent=t->leaf, .first_kept=kept, .kind=kind, .value=c};
   t->leaf = t->count;
   return PG_SESSION_OK;
@@ -84,33 +93,25 @@ static pg_session_status copy_node_meta(const pg_tree_node *src,
   return PG_SESSION_OK;
 }
 pg_session_status pg_tree_clone(const pg_tree *src, pg_tree *dst) {
-  *dst = (pg_tree){0};
-  for (size_t i = 0; i < src->count; i++) {
-    const pg_tree_node *n = &src->nodes[i];
-    dst->leaf = n->parent;
-    pg_session_status z = pg_tree_append(
-        dst, n->kind, pangu_core_message_at(n->value, 0), n->first_kept);
-    if (z == PG_SESSION_OK && n->input)
-      z = pg_input_copy(pangu_core_message_at(n->input, 0),
-                         &dst->nodes[i].input);
-    if (z == PG_SESSION_OK)
-      z = copy_node_meta(n, &dst->nodes[i]);
-    if (z != PG_SESSION_OK) {
-      pg_tree_clear(dst);
-      return z;
-    }
-  }
-  dst->leaf = src->leaf;
+  /* A session has only one draft. It may append into unused slots; readers
+   * can only access the committed count. Growth never frees the old array. */
+  *dst = *src;
+  dst->borrowed = src->count;
+  dst->shared_array = 1;
   return PG_SESSION_OK;
 }
 yyjson_mut_val *pg_tree_encode(yyjson_mut_doc *d, const pg_tree *t) {
   yyjson_mut_val *r = yyjson_mut_obj(d), *a = yyjson_mut_arr(d);
   if (!r || !a)
     return NULL;
-  if (!yyjson_mut_obj_add_uint(d, r, "leaf", t->leaf) ||
-      !yyjson_mut_obj_add_val(d, r, "nodes", a))
-    return NULL;
-  for (size_t i = 0; i < t->count; i++) {
+  if (!yyjson_mut_obj_add_uint(d, r, "leaf", t->leaf)) return NULL;
+  if (t->edited_label) {
+    const pg_tree_node *n=&t->nodes[t->edited_label-1];
+    if (!yyjson_mut_obj_add_uint(d,r,"edited",t->edited_label) ||
+        !yyjson_mut_obj_add_strncpy(d,r,"label",n->label ? n->label : "",n->label_len))
+      return NULL;
+  }
+  for (size_t i = t->borrowed; i < t->count; i++) {
     const pg_tree_node *n = &t->nodes[i];
     yyjson_mut_val *v = yyjson_mut_obj(d);
     if (!v)
@@ -157,7 +158,7 @@ yyjson_mut_val *pg_tree_encode(yyjson_mut_doc *d, const pg_tree *t) {
     if (!yyjson_mut_arr_add_val(a, v))
       return NULL;
   }
-  return r;
+  return yyjson_mut_obj_add_val(d,r,"nodes",a) ? r : NULL;
 }
 static pg_session_status add(pangu_core *c, uint64_t *ids, uint64_t id,
                              const pangu_message *m) {
@@ -320,25 +321,30 @@ pg_session_status pg_tree_project(const pg_tree *t, pangu_core **out,
     free(ids);
   return PG_SESSION_OK;
 }
-pg_session_status pg_tree_decode(yyjson_val *v, const pangu_core *legacy,
-                                 pg_tree *t) {
-  *t = (pg_tree){0};
+pg_session_status pg_tree_decode(yyjson_val *v, pg_tree *t) {
+  const size_t base=t->count;
   pg_session_status z = PG_SESSION_OK;
-  if (!v) {
-    for (size_t i = 0; i < pangu_core_message_count(legacy); i++) {
-      z = pg_tree_append(t, PG_ENTRY_MESSAGE, pangu_core_message_at(legacy, i),
-                         0);
-      if (z != PG_SESSION_OK)
-        break;
-    }
-    return z;
-  }
   yyjson_val *leaf = yyjson_obj_get(v, "leaf"), *a = yyjson_obj_get(v, "nodes"),
              *node;
   size_t i, max;
   if (!yyjson_is_obj(v) || !yyjson_is_uint(leaf) || !yyjson_is_arr(a))
     return PG_SESSION_CORRUPT;
-  yyjson_arr_foreach(a, i, max, node) {
+  {
+    yyjson_val *edited=yyjson_obj_get(v,"edited"), *label=yyjson_obj_get(v,"label");
+    if (edited || label) {
+      if (!yyjson_is_uint(edited) || !yyjson_get_uint(edited) ||
+          yyjson_get_uint(edited)>base || !yyjson_is_str(label))
+        return PG_SESSION_CORRUPT;
+      pg_tree_node *n=&t->nodes[yyjson_get_uint(edited)-1];
+      free(n->label);
+      n->label_len=yyjson_get_len(label);
+      n->label=n->label_len ? dup_slice((pangu_slice){yyjson_get_str(label),n->label_len}) : NULL;
+      if (n->label_len && !n->label) return PG_SESSION_NOMEM;
+    }
+  }
+  size_t index;
+  yyjson_arr_foreach(a, index, max, node) {
+    i=base+index;
     yyjson_val *parent = yyjson_obj_get(node, "parent"),
                *kind = yyjson_obj_get(node, "kind"),
                *kept = yyjson_obj_get(node, "first_kept"),
@@ -439,7 +445,7 @@ pg_session_status pg_tree_decode(yyjson_val *v, const pangu_core *legacy,
       break;
   }
   if (z == PG_SESSION_OK) {
-    for (size_t j = 0; j < t->count; j++) {
+    for (size_t j = base; j < t->count; j++) {
       const pg_tree_node *entry = &t->nodes[j];
       if (entry->kind == PG_ENTRY_MESSAGE && entry->first_kept) {
         z = PG_SESSION_CORRUPT;
@@ -476,9 +482,7 @@ pg_session_status pg_tree_decode(yyjson_val *v, const pangu_core *legacy,
   }
   if (z == PG_SESSION_OK) {
     t->leaf = yyjson_get_uint(leaf);
-    pangu_core *projected = NULL;
-    z = pg_tree_project(t, &projected, NULL);
-    pangu_core_destroy(projected);
+    if (t->leaf>t->count) z=PG_SESSION_CORRUPT;
   }
   if (z != PG_SESSION_OK)
     pg_tree_clear(t);
@@ -694,7 +698,6 @@ pg_session_status pg_session_set_name(pangu_session *s, pangu_slice name) {
   pg_session_status z = mutation(s);
   if (z != PG_SESSION_OK)
     return z;
-  free(s->draft_name);
   s->draft_name = NULL;
   if (name.len) {
     s->draft_name = dup_slice(name);
@@ -732,8 +735,19 @@ pg_session_status pg_session_set_label(pangu_session *s, uint64_t entry_id,
   pg_session_status z = mutation(s);
   if (z != PG_SESSION_OK)
     return z;
-  pg_tree_node *n = &s->draft_tree.nodes[entry_id - 1];
-  free(n->label);
+  /* A label is the sole in-place edit. Isolate the index, but leave all
+   * other node payloads and metadata owned by the committed prefix. */
+  pg_tree *draft = &s->draft_tree;
+  pg_tree_node *index = malloc(draft->capacity * sizeof(*index));
+  if (!index) {
+    pg_session_rollback_internal(s);
+    return PG_SESSION_NOMEM;
+  }
+  memcpy(index, draft->nodes, draft->count * sizeof(*index));
+  draft->nodes = index;
+  draft->shared_array = 0;
+  draft->edited_label = (size_t)entry_id;
+  pg_tree_node *n = &index[entry_id - 1];
   n->label = NULL;
   n->label_len = 0;
   if (label.len) {
@@ -1030,6 +1044,19 @@ pg_session_status pg_session_fork(const pangu_session *src,
                                   const pg_session_fork_options *o,
                                   pangu_session **out,
                                   pg_session_diagnostic *diag) {
+  if (src && src->custom_storage)
+    return pg_session_fork_with_storage(src, o, src->storage,
+                                        src->storage_context, out, diag);
+  return pg_session_fork_with_storage(
+      src, o, o ? pg_storage_builtin(o->target.backend) : NULL, NULL, out, diag);
+}
+pg_session_status pg_session_fork_with_storage(
+    const pangu_session *src,
+    const pg_session_fork_options *o,
+    const pg_storage_service *storage,
+    void *context,
+    pangu_session **out,
+    pg_session_diagnostic *diag) {
   if (out)
     *out = NULL;
   if (diag)
@@ -1070,7 +1097,7 @@ pg_session_status pg_session_fork(const pangu_session *src,
     return z;
   }
   pangu_session *dst = NULL;
-  z = pg_session_open(&o->target, &dst, diag);
+  z = pg_session_open_with_storage(&o->target, storage, context, &dst, diag);
   if (z != PG_SESSION_OK) {
     free(fork_docs);
     free(lineage);
@@ -1111,13 +1138,11 @@ pg_session_status pg_session_fork(const pangu_session *src,
   }
   free(id_map);
   if (z == PG_SESSION_OK) {
-    free(dst->draft_documents);
-    dst->draft_documents = fork_docs;
+    if (strcmp(fork_docs, "{}") != 0)
+      z = pg_stage_documents(dst,fork_docs);
+    else
+      dst->draft_documents = fork_docs;
     fork_docs = NULL;
-    if (strcmp(dst->draft_documents, "{}") != 0)
-      z = pg_doc_history_record(&dst->draft_doc_history,
-                                &dst->draft_doc_history_count,
-                                dst->draft_tree.leaf, dst->draft_documents);
   }
   if (z == PG_SESSION_OK)
     dst->draft_policy = src->policy;

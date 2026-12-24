@@ -43,6 +43,9 @@ pangu_status pangu_core_set_thinking(pangu_core *c,pangu_thinking_level level) {
     c->state_thinking=level; return PANGU_OK;
 }
 pangu_status pangu_core_set_tools(pangu_core *c,const pangu_tool *tools,size_t count) {
+#ifdef PANGU_CORE_TEXT_ONLY
+    if (count) return PANGU_INVALID;
+#endif
     if(!c)return PANGU_INVALID;
     if(c->running)return PANGU_BUSY;
     if((count && !tools) || count>SIZE_MAX/sizeof(*tools))return PANGU_INVALID;
@@ -80,7 +83,7 @@ pangu_status pangu_core_replace_messages(pangu_core *c,const pangu_message *mess
         if(!error) { status=PANGU_NOMEM; goto fail; }
         memcpy(error,c->error.data,c->error.len);
     }
-    for(size_t i=0;i<c->count;++i)c->memory.free(c->memory.ctx,c->messages[i]);
+    pangu_release_history(c);
     if(c->messages)c->memory.free(c->memory.ctx,c->messages);
     if(c->retained_error)c->memory.free(c->memory.ctx,c->retained_error);
     c->retained_error=error; c->error=(pangu_slice){error,c->error.len};

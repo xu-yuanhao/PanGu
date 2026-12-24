@@ -1,11 +1,17 @@
 """CLI argument validation and backend selection; network-free."""
 from pathlib import Path
 import os
+import json
 import subprocess
 import sys
 import tempfile
 
 cli = str(Path(sys.argv[1]).resolve())
+for option in ('--help', '-h'):
+    help_run = subprocess.run([cli, option], capture_output=True, check=True)
+    assert b'create|open FILE' in help_run.stdout and not help_run.stderr
+bad = subprocess.run([cli, '--unknown'], capture_output=True)
+assert bad.returncode == 2 and b'create|open FILE' in bad.stderr
 for backend in ('jsonl', 'sqlite'):
     path = Path('cli-options.' + backend).resolve()
     path.unlink(missing_ok=True)
@@ -60,3 +66,23 @@ env['DEEPSEEK_API_KEY'] = 'synthetic-test-key'
 env['PANGU_CONTEXT_TOKENS'] = 'not-a-number'
 result = subprocess.run([cli, 'create', str(path), '--deepseek', 'invalid config'], env=env, capture_output=True)
 assert result.returncode != 0 and not path.exists()
+
+# No snapshot writer or silent format migration.
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp)/'session'
+    for flag in ('--v1', '--delta'):
+        assert subprocess.run([cli,'create',path,flag],capture_output=True).returncode == 2
+        assert not path.exists()
+    subprocess.run([cli,'create',path,'--demo','before'], check=True, capture_output=True)
+    before = path.read_bytes()
+    text = subprocess.check_output([cli,'open',path,'--demo','after'], text=True)
+    assert 'before' in text and 'after' in text and path.read_bytes().startswith(before)
+    rows = [json.loads(line) for line in path.read_bytes().splitlines()]
+    assert len(rows)==5 and all(row['version']==2 and 'messages' not in row for row in rows)
+    assert [len(row['tree']['nodes']) for row in rows] == [0,1,1,1,1]
+    for bad in [dict(format='pangu.session', version=1, seq=0, documents={}, messages=[]),
+                dict(rows[0], checkpoint=True, seq=15)]:
+        old = (json.dumps(bad)+'\n').encode()
+        path.write_bytes(old)
+        assert subprocess.run([cli,'open',path,'--demo','after'],capture_output=True).returncode
+        assert path.read_bytes() == old

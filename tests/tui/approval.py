@@ -1,17 +1,14 @@
 """Actual app/model/tool -> durable asked -> TUI reply -> exact effect gating."""
 import json
 from pathlib import Path
-import sqlite3
 import sys
 import tempfile
-from session_pty import Terminal
+from session_pty import Terminal, backends
 
 exe = str(Path(sys.argv[1]).resolve())
-def snapshot(path, backend):
-    if backend == 'jsonl':
-        return json.loads(path.read_text().splitlines()[-1])
-    with sqlite3.connect(path) as db:
-        return json.loads(db.execute('SELECT snapshot FROM pangu_session WHERE id=1').fetchone()[0])
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
+from journal_fixture import linear_history as snapshot
+
 def ready(t):
     t.until(b'/tree /switch ID /branch ID /reset /handoff TEXT /compact [keep tokens] /usage')
 def question(t):
@@ -22,7 +19,7 @@ def question(t):
     t.until(b'Approval: y allow once | n reject')
 
 with tempfile.TemporaryDirectory(prefix='pangu-tui-approval ') as root:
-    for backend in ('jsonl', 'sqlite'):
+    for backend in backends:
         path = Path(root)/(backend+'.session')
         extra = ('approval-'+backend,)
         t = Terminal(path, 'create', extra, executable=exe)

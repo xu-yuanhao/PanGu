@@ -47,7 +47,8 @@ static pg_session_status answer(void *ctx,pangu_session *s,uint64_t id,const pg_
       uv_fs_t req; assert(!uv_fs_mkdir(NULL,&req,f->path,0700,NULL)); uv_fs_req_cleanup(&req);
     } else {
       assert(sqlite3_open(f->path,&f->db)==SQLITE_OK);
-      assert(sqlite3_exec(f->db,"CREATE TRIGGER fail_approval BEFORE INSERT ON pangu_session BEGIN SELECT RAISE(ABORT,'fixture'); END",NULL,NULL,NULL)==SQLITE_OK);
+      assert(sqlite3_exec(f->db,
+          "CREATE TRIGGER fail_approval BEFORE INSERT ON pangu_journal BEGIN SELECT RAISE(ABORT,'fixture'); END",NULL,NULL,NULL)==SQLITE_OK);
     }
   }
   *out=f->want; return PG_SESSION_OK;

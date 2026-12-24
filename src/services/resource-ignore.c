@@ -71,47 +71,103 @@ static int memory_config(git_config_backend **out) {
                                .free = config_free};
   return 0;
 }
+/* On shared Linux builds the matcher owns its loader reference until after
+ * git_libgit2_shutdown. Concurrent traversals each hold a separate reference.
+ * Use the declarations of the configured ABI, including experimental APIs. */
+#ifdef PG_LAZY_GIT2
+#include <dlfcn.h>
+#define GIT_SYMBOLS(X) \
+  X(git_config_add_backend) \
+  X(git_config_free) \
+  X(git_config_new) \
+  X(git_ignore_add_rule) \
+  X(git_ignore_path_is_ignored) \
+  X(git_libgit2_init) \
+  X(git_libgit2_shutdown) \
+  X(git_repository_free) \
+  X(git_repository_new) \
+  X(git_repository_set_config) \
+  X(git_repository_set_workdir)
+#define GIT_CALL(m,name) ((m)->name)
+#else
+#define GIT_CALL(m,name) name
+#endif
 struct pg_resource_ignore {
+#ifdef PG_LAZY_GIT2
+  void *library;
+#define DECLARE(name) __typeof__(&name) name;
+  GIT_SYMBOLS(DECLARE)
+#undef DECLARE
+#endif
   git_repository *repo;
   const char *root;
   size_t length;
 };
+static void release_git(pg_resource_ignore *m) {
+#ifdef PG_LAZY_GIT2
+  dlclose(m->library);
+#else
+  (void)m;
+#endif
+}
+#ifdef PG_LAZY_GIT2
+static int resolve_git(pg_resource_ignore *m) {
+  m->library=dlopen("libgit2.so.1.9",RTLD_NOW|RTLD_LOCAL);
+  if (!m->library) return 0;
+#define RESOLVE(name) do { \
+    void *sym=dlsym(m->library,#name); \
+    if (!sym) { release_git(m); return 0; } \
+    _Static_assert(sizeof(m->name)==sizeof(sym),"POSIX function pointer size"); \
+    memcpy(&m->name,&sym,sizeof(sym)); \
+  } while (0);
+  GIT_SYMBOLS(RESOLVE)
+#undef RESOLVE
+  return 1;
+}
+#endif
 void pg_resource_ignore_destroy(pg_resource_ignore *m) {
   if (m) {
-    git_repository_free(m->repo);
+    GIT_CALL(m,git_repository_free)(m->repo);
+    GIT_CALL(m,git_libgit2_shutdown)();
+    release_git(m);
     free(m);
-    git_libgit2_shutdown();
   }
 }
 pg_status pg_resource_ignore_create(const char *root,
                                     pg_resource_ignore **out) {
   *out = NULL;
-  if (git_libgit2_init() < 0)
-    return PG_FAILED;
   pg_resource_ignore *m = calloc(1, sizeof(*m));
-  if (!m) {
-    git_libgit2_shutdown();
-    return PG_NOMEM;
+  if (!m) return PG_NOMEM;
+#ifdef PG_LAZY_GIT2
+  if (!resolve_git(m)) {
+    free(m);
+    return PG_FAILED;
+  }
+#endif
+  if (GIT_CALL(m,git_libgit2_init)() < 0) {
+    release_git(m);
+    free(m);
+    return PG_FAILED;
   }
   m->root = root;
   m->length = strlen(root);
   while (m->length > 1 && root[m->length - 1] == '/')
     --m->length;
 #ifdef GIT_EXPERIMENTAL_SHA256
-  int rc = git_repository_new(&m->repo, NULL);
+  int rc = GIT_CALL(m,git_repository_new)(&m->repo, NULL);
 #else
-  int rc = git_repository_new(&m->repo);
+  int rc = GIT_CALL(m,git_repository_new)(&m->repo);
 #endif
   git_config *config = NULL;
   if (!rc)
-    rc = git_config_new(&config);
+    rc = GIT_CALL(m,git_config_new)(&config);
   /* An in-memory config prevents user global excludes from changing the source
    * skill-root contract. npm ignore() defaults to case-insensitive matching. */
   git_config_backend *backend = NULL;
   if (!rc)
     rc = memory_config(&backend);
   if (!rc) {
-    rc = git_config_add_backend(config, backend, GIT_CONFIG_LEVEL_LOCAL,
+    rc = GIT_CALL(m,git_config_add_backend)(config, backend, GIT_CONFIG_LEVEL_LOCAL,
                                 m->repo, 0);
     if (!rc)
       backend = NULL; /* config owns the successfully added backend */
@@ -119,10 +175,10 @@ pg_status pg_resource_ignore_create(const char *root,
   if (backend)
     backend->free(backend);
   if (!rc)
-    rc = git_repository_set_config(m->repo, config);
-  git_config_free(config);
+    rc = GIT_CALL(m,git_repository_set_config)(m->repo, config);
+  GIT_CALL(m,git_config_free)(config);
   if (!rc)
-    rc = git_repository_set_workdir(m->repo, root, 0);
+    rc = GIT_CALL(m,git_repository_set_workdir)(m->repo, root, 0);
   if (rc) {
     pg_resource_ignore_destroy(m);
     return PG_FAILED;
@@ -225,7 +281,7 @@ static pg_status rules_file(pg_resource_ignore *m, const char *dir,
     at += n;
     rule[at++] = '\n';
     rule[at] = 0;
-    if (git_ignore_add_rule(m->repo, rule))
+    if (GIT_CALL(m,git_ignore_add_rule)(m->repo, rule))
       st = PG_FAILED;
     free(rule);
   }
@@ -246,6 +302,6 @@ pg_status pg_resource_ignore_test(pg_resource_ignore *m, const char *path,
   const char *relative = path + m->length;
   if (*relative == '/')
     ++relative;
-  return git_ignore_path_is_ignored(ignored, m->repo, relative) ? PG_FAILED
+  return GIT_CALL(m,git_ignore_path_is_ignored)(ignored, m->repo, relative) ? PG_FAILED
                                                                 : PG_OK;
 }

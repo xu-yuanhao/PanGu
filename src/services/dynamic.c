@@ -10,7 +10,7 @@ static const pg_plugin_host_api api = {
     pg_service_acquire,  pg_lease_table,
     pg_lease_context,    pg_lease_release,
     pg_scope_dependency, pg_event_on,
-    pg_event_emit};
+    pg_event_emit, pg_scope_on_close};
 typedef struct {
   uv_lib_t library;
 } loaded;

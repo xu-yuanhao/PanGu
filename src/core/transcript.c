@@ -94,6 +94,7 @@ pangu_status pangu_core_reset(pangu_core *c) {
     return PANGU_OK;
 }
 
+#ifndef PANGU_CORE_TEXT_ONLY
 #include "yyjson.h"
 static void *json_alloc(void *ctx,size_t n) { pangu_allocator *a=ctx; return a->alloc(a->ctx,n); }
 static void json_free(void *ctx,void *p) { pangu_allocator *a=ctx; if (p) a->free(a->ctx,p); }
@@ -275,3 +276,5 @@ done:
     if (baseline.messages) a.free(a.ctx,baseline.messages);
     return status;
 }
+
+#endif

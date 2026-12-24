@@ -31,11 +31,20 @@ static pangu_status failed_tool(void *ctx,pangu_core *owner,const pangu_content 
     pangu_status status=pangu_core_report_error(owner,(pangu_slice){text,sizeof(text)-1});
     memset(text,'x',sizeof(text)-1);return status==PANGU_OK?PANGU_TOOL_ERROR:status;
 }
-typedef struct { int requests,effects; } persistent_host;
+typedef struct { int requests,effects,updates; } persistent_host;
+static void progress(void *ctx,pangu_core *owner,const pangu_event *event) {
+    (void)owner;
+    if (event->kind==PANGU_TOOL_UPDATE) ++((persistent_host *)ctx)->updates;
+}
 static pangu_status persistent_tool(void *ctx,pangu_core *owner,const pangu_content *call,pangu_tool_sink sink,void *target) {
     (void)owner;(void)call;++((persistent_host *)ctx)->effects;
     pangu_content text={.kind=PANGU_TEXT,.data={"stored tool",11}};
-    pangu_message reply={.role=PANGU_TOOL_RESULT,.content=&text,.content_count=1};return sink(target,&reply,1);
+    pangu_message reply={.role=PANGU_TOOL_RESULT,.content=&text,.content_count=1};
+    text.data.len=6;
+    pangu_status z=sink(target,&reply,0);
+    if (z!=PANGU_OK) return z;
+    text.data.len=11;
+    return sink(target,&reply,1);
 }
 static pangu_status persistent_provider(void *ctx,pangu_core *owner,const pangu_core *view,pangu_model_sink sink,void *target) {
     (void)view;persistent_host *host=ctx;++host->requests;
@@ -54,9 +63,9 @@ static int installed_state(void) {
     int passed=pangu_core_set_model(owner,&model)==PANGU_OK && pangu_core_set_thinking(owner,PANGU_THINKING_HIGH)==PANGU_OK &&
         pangu_core_set_tools(owner,&tool,1)==PANGU_OK;
     memset(id,'x',7);tool.execute=NULL;tool.name=(pangu_slice){"lost",4};
-    pangu_loop_config config={.ctx=&host,.request=persistent_provider};pangu_message prompt={.role=PANGU_USER};
+    pangu_loop_config config={.ctx=&host,.request=persistent_provider,.event=progress};pangu_message prompt={.role=PANGU_USER};
     for(int run=0;passed && run<2;++run){
-        passed=pangu_core_run(owner,&prompt,1,&config)==PANGU_OK && host.effects==run+1 && host.requests==2*(run+1);
+        passed=pangu_core_run(owner,&prompt,1,&config)==PANGU_OK && host.effects==run+1 && host.updates==run+1 && host.requests==2*(run+1);
         passed=passed && !pangu_core_active_model(owner) && pangu_core_model(owner)->id.len==7 &&
             !memcmp(pangu_core_model(owner)->id.data,"model-A",7) && pangu_core_tool_count(owner)==1;
         if(passed)passed=pangu_core_reset(owner)==PANGU_OK;

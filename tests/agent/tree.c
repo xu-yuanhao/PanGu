@@ -37,6 +37,17 @@ static void tree(pg_session_backend backend) {
   changed = 0;
   assert(pg_session_subscribe(s, event, NULL, &subscription) == PG_SESSION_OK);
   append(s, PANGU_USER, "first");
+  /* A discarded branch must not release either of the shared histories. */
+  pg_session_entry original, after;
+  assert(pg_session_entry_at(s, 0, &original) == PG_SESSION_OK);
+  const pangu_message *first = pangu_core_message_at(pg_session_messages(s), 0);
+  assert(pg_session_begin(s) == PG_SESSION_OK);
+  assert(pg_session_append(s, original.message) == PG_SESSION_OK);
+  assert(pg_session_rollback(s) == PG_SESSION_OK);
+  assert(pg_session_entry_count(s) == 1);
+  assert(pg_session_entry_at(s, 0, &after) == PG_SESSION_OK);
+  assert(original.message == after.message && first == pangu_core_message_at(pg_session_messages(s), 0));
+  assert(!memcmp(after.message->content[0].data.data, "first", 5));
   append(s, PANGU_ASSISTANT, "answer1");
   append(s, PANGU_USER, "second");
   append(s, PANGU_ASSISTANT, "answer2");
@@ -272,7 +283,7 @@ typedef struct {
   sqlite3 *lock;
 } recovery_state;
 static void storage_fault(recovery_state *r, int enabled) {
-  if (r->backend == PG_STORE_SQLITE) {
+  if (r->backend==PG_STORE_SQLITE) {
     if (enabled) {
       assert(sqlite3_open(r->path, &r->lock) == SQLITE_OK);
       assert(sqlite3_exec(r->lock, "BEGIN EXCLUSIVE", NULL, NULL, NULL) ==
@@ -738,18 +749,63 @@ static void file_metadata(pg_session_backend backend) {
   pg_session_destroy(state.session);
   remove(path);
 }
+#ifndef _WIN32
+#ifdef __linux__
+#include <glob.h>
+#endif
+/* Readers holding a pre-rename descriptor must never see later drafts. */
+static void retained_reader(pg_session_backend backend) {
+  const char *path="held-reader.jsonl";
+  remove(path);
+  pg_session_options o={{path,strlen(path)},backend,1,0};
+  pangu_session *s=NULL;
+  assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
+  append(s,PANGU_USER,"stable");
+  FILE *reader=fopen(path,"rb");
+  assert(reader && !fseek(reader,0,SEEK_END));
+  long original=ftell(reader);
+  assert(original>0);
+  append(s,PANGU_ASSISTANT,"second");
+  append(s,PANGU_USER,"third");
+  assert(!fseek(reader,0,SEEK_END) && ftell(reader)==original);
+  assert(!fclose(reader));
+  append(s,PANGU_ASSISTANT,"fourth");
+#ifdef __linux__
+  glob_t files={0};
+  if (!glob("held-reader.jsonl.tmp.*",0,NULL,&files)) {
+    assert(files.gl_pathc==1);
+    FILE *stage=fopen(files.gl_pathv[0],"r+b");
+    assert(stage && fputc('!',stage)!=EOF && !fclose(stage));
+  }
+  globfree(&files);
+#endif
+  append(s,PANGU_USER,"fifth");
+  pg_session_destroy(s);
+  o.create=0;
+  assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
+  assert(pangu_core_message_count(pg_session_messages(s))==5);
+  pg_session_destroy(s);
+  assert(!remove(path));
+}
+#endif
+
 int main(void) {
+#ifndef _WIN32
+  retained_reader(PG_STORE_JSONL);
+#endif
   tree(PG_STORE_JSONL);
   tree(PG_STORE_SQLITE);
-  compaction();
   boundaries();
-  automatic();
   unicode_estimate();
+#ifndef PANGU_TEST_WITHOUT_PI
+  compaction();
+  automatic();
   file_metadata(PG_STORE_JSONL);
   file_metadata(PG_STORE_SQLITE);
   for (int backend = PG_STORE_JSONL; backend <= PG_STORE_SQLITE; backend++)
     for (int mode = 0; mode < 19; mode++)
       recovery((pg_session_backend)backend, mode);
-  puts("tree branches/reset/summary/model-cancel/reopen passed");
+#endif
+  puts("tree branches/reset/summary/reopen passed");
   return 0;
 }

@@ -14,6 +14,7 @@ typedef struct {
 struct pg_code_session {
   pg_agent_app *app;
   pg_app_codemode config;
+  pg_name cwd, path;
   pg_scope *scope;
   pg_lease *lease;
   pangu_loop_config nested;
@@ -60,11 +61,13 @@ static pangu_status poll_vm(void *ctx, pangu_core *owner) {
 }
 
 pg_status pg_code_create(pg_agent_app *app, const pg_app_codemode *config,
-                         pg_code_session **out) {
-  if (!config || !config->plugin || *out) return PG_INVALID;
+                         pg_name cwd, pg_name path, pg_code_session **out) {
+  if (!config || (!config->plugin && !path.size) || *out) return PG_INVALID;
   pg_code_session *s = calloc(1, sizeof(*s));
   if (!s) return PG_NOMEM;
   s->config = *config;
+  s->cwd = cwd;
+  s->path = path;
   s->app = app;
   *out = s;
   return PG_OK;
@@ -74,7 +77,11 @@ static pg_status install(pg_code_session *s) {
   if (s->lease) return PG_OK;
   pg_codemode_config cfg = {.loop = &s->nested, .ctx = s, .poll = poll_vm,
                             .activate = activate, .deferred = deferred};
-  pg_status z = pg_plugin_install(pg_agent_app_scope(s->app), s->config.plugin,
+  pg_dynamic_diagnostic diagnostic = {0};
+  pg_status z = s->path.size
+      ? pg_dynamic_plugin_load(pg_agent_app_scope(s->app), s->cwd, s->path,
+                               &cfg, sizeof(cfg), &s->scope, &diagnostic)
+      : pg_plugin_install(pg_agent_app_scope(s->app), s->config.plugin,
                                   &cfg, sizeof(cfg), &s->scope);
   if (z != PG_OK) return z;
   z = pg_service_acquire(s->scope, PG_NAME(PG_CODEMODE_TOOLS), 1, &s->lease);

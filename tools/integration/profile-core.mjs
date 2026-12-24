@@ -18,7 +18,7 @@ const agents=Array.from({length:instances},()=>{
   for(let i=1;i<chunks;++i)stream.push({type:'text_delta',contentIndex:0,delta:text.slice((i-1)*bytes,i*bytes),partial:message(text.slice(0,i*bytes))});
   stream.push({type:'done',reason:'stop',message:message(text,'stop')});return stream;
  }});
- agent.subscribe(()=>{++events;});return agent;
+ agent.subscribe(()=>{if (++events===1 && process.env.PANGU_PROFILE_FIRST) console.log(JSON.stringify({first:true}));});return agent;
 });
 console.log(JSON.stringify({ready:true}));
 const input=createInterface({input:process.stdin});

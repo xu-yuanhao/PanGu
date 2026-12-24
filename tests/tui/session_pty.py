@@ -46,3 +46,5 @@ class Terminal:
             self.proc.kill(); self.proc.wait()
         os.close(self.master); os.close(self.slave)
 
+
+backends = ('jsonl', 'sqlite') if os.getenv('PG_TEST_SQLITE', '1') == '1' else ('jsonl',)

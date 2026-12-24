@@ -204,11 +204,13 @@ static pg_status install(pg_scope *scope, const void *cfg, size_t n) {
   static const pg_model_service api = {provider};
   return pg_service_register(scope, PG_NAME(PG_MODEL_SERVICE), 1, &api, (void *)cfg);
 }
+#ifdef PANGU_TUI_LIVE
 static pangu_status live_poll(void *ctx, pangu_core *owner) {
   state *s = ctx;
   pg_agent_app_poll(s->app, owner);
   return pangu_core_is_cancelled(owner) ? PANGU_CANCELLED : PANGU_OK;
 }
+#endif
 static pangu_slice string(const char *s) {
   return (pangu_slice){s, s ? strlen(s) : 0};
 }
@@ -322,6 +324,7 @@ int main(int argc, char **argv) {
     sprintf(s.effect_path, "%s.effects", argv[1]);
   }
   int live = argc == 4 && !strcmp(argv[3], "live");
+#ifdef PANGU_TUI_LIVE
   pg_deepseek_config deepseek = {.poll=live_poll,.poll_ctx=&s};
   if (live) {
     const char *key = getenv("DEEPSEEK_API_KEY");
@@ -336,6 +339,9 @@ int main(int argc, char **argv) {
     cfg.loop.model_config.provider = string("deepseek");
     cfg.loop.model_config.api = string("openai-completions");
   }
+#else
+  if (live) { pg_agent_app_close(s.app); return 77; }
+#endif
   pg_status z;
   if (argc == 4 && !live && !app_legacy && !s.approval) {
     pg_scope *root = pg_agent_app_scope(s.app), *scope = NULL;
@@ -387,7 +393,12 @@ int main(int argc, char **argv) {
     s.view = NULL;
     pg_lease_release(lease);
     pg_scope_dispose(scope);
-  } else z = pg_agent_app_present(s.app,pg_tui_plugin(),&cfg,sizeof cfg);
+  } else {
+    size_t prefix = offsetof(pg_tui_config, actions);
+    assert(pg_agent_app_present(s.app, pg_tui_plugin(), &cfg, prefix - 1) == PG_INVALID);
+    assert(pg_agent_app_present(s.app, pg_tui_plugin(), &cfg, prefix + 1) == PG_INVALID);
+    z = pg_agent_app_present(s.app, pg_tui_plugin(), &cfg, sizeof cfg);
+  }
 #ifdef PANGU_TUI_RESOURCES_TEST
   if (s.resources && opt.create && !z) {
     /* Acceptance persists an original, but no USER placement has happened.

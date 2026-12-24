@@ -1,0 +1,1451 @@
+{
+  "platform": "WSL2 / QEMU 8.2.2 TCG, 1 vCPU, 256 MiB, no swap, Buildroot 2025.02.21 Linux 6.12.27 musl",
+  "build": "GCC 13.3 Release -O2 -g0 -DNDEBUG default product + profiles, libgit2 0060d9cf, curl 8.23.0 OpenSSL 3.5.10",
+  "conditions": "Three staggered pairs of guests, overlapping host regression. Guest monotonic clock. No hardware inference.",
+  "timing": "tui after guest drop_caches, warm-tui next. fork to Current leaf, 100x32 PTY. CPU ticks over next 500ms. startup-cli is fork to empty create exit.",
+  "peak": "Guest wait4 ru_maxrss KiB. CLI open measured separately. Profile includes internal validation. Maxima across three trials.",
+  "live": "deepseek-flash over HTTPS, defaultTools=[read], fresh random guest file, read result and final answer verified on reopen. No private data recorded.",
+  "load": "memory 2000 turns, jsonl/sqlite 64. long-* 64 via deterministic SSE, 16 x 64 B, sql means SQLite, otherwise JSONL.",
+  "limits": "C11 open. No same-board Pi or original-version comparison. Hardware, external utilities and optional plugins excluded.",
+  "boards": {
+    "arm32": {
+      "size": {
+        "sdk_files": {
+          "lib/libpangu_tui.a": 132724,
+          "lib/libpangu_core.a": 426174,
+          "lib/libpangu_services_resources.a": 113222,
+          "lib/libpangu_tui_plugin.a": 46154,
+          "lib/libpangu_services_mcp_http.a": 24044,
+          "lib/libpangu_services.a": 20194,
+          "lib/libpangu_agent.a": 187710,
+          "lib/libpangu_services_deepseek.a": 1386640,
+          "lib/libpangu_services_mcp_client.a": 34976,
+          "lib/libpangu_services_approval.a": 7656,
+          "lib/libpangu_services_schema.a": 1208244,
+          "lib/libpangu_services_tools.a": 55058,
+          "lib/libpangu_agent_app.a": 84800,
+          "lib/libpangu_services_mcp_oauth.a": 33230,
+          "lib/libpangu_agent_budget.a": 3392,
+          "lib/libpangu_services_mcp.a": 12844,
+          "lib/libpangu_services_snapshot.a": 17798,
+          "bin/pangu_agent_cli": 2732236,
+          "include/pangu/tui/terminal.h": 3319,
+          "include/pangu/tui/markdown.h": 1338,
+          "include/pangu/tui/image.h": 566,
+          "include/pangu/tui/completion.h": 1574,
+          "include/pangu/tui/plugin.h": 6556,
+          "include/pangu/tui/view.h": 716,
+          "include/pangu/tui/keys.h": 2602,
+          "include/pangu/tui/buffer.h": 3383,
+          "include/pangu/tui/editor.h": 3805,
+          "include/pangu/tui/chat.h": 10504,
+          "include/pangu/agent/recovery.h": 1859,
+          "include/pangu/agent/runtime.h": 6537,
+          "include/pangu/agent/session.h": 13287,
+          "include/pangu/agent/approval.h": 3145,
+          "include/pangu/agent/plugin.h": 5833,
+          "include/pangu/agent/storage.h": 469,
+          "include/pangu/agent/budget.h": 1573,
+          "include/pangu/agent/durable.h": 31302,
+          "include/pangu/agent/app.h": 15604,
+          "include/pangu/agent/compaction.h": 1718,
+          "include/pangu/agent/tree.h": 14629,
+          "include/pangu/core/loop.h": 26169,
+          "include/pangu/core/clock.h": 604,
+          "include/pangu/core/proxy_request.h": 1255,
+          "include/pangu/core/transcript.h": 628,
+          "include/pangu/core/proxy.h": 3087,
+          "include/pangu/core/state.h": 7390,
+          "include/pangu/core/core.h": 8040,
+          "include/pangu/core/proxy_http.h": 1446,
+          "include/pangu/core/overflow.h": 1933,
+          "include/pangu/services/execution.h": 3207,
+          "include/pangu/services/inference.h": 2543,
+          "include/pangu/services/dynamic.h": 4437,
+          "include/pangu/services/mcp-oauth.h": 2897,
+          "include/pangu/services/codemode.h": 5271,
+          "include/pangu/services/ui.h": 1731,
+          "include/pangu/services/host.h": 4192,
+          "include/pangu/services/approval.h": 4627,
+          "include/pangu/services/schema.h": 2604,
+          "include/pangu/services/extensions.h": 2543,
+          "include/pangu/services/tools.h": 4479,
+          "include/pangu/services/faux.h": 2175,
+          "include/pangu/services/resources.h": 7881,
+          "include/pangu/services/availability.h": 1981,
+          "include/pangu/services/mcp.h": 9248,
+          "include/pangu/services/virtual.h": 3023,
+          "include/pangu/services/images.h": 2020,
+          "include/pangu/services/oauth.h": 5577,
+          "include/pangu/services/model.h": 9143,
+          "include/pangu/services/composition.h": 1889,
+          "lib/cmake/PanGuTUI/PanGuTUITargets.cmake": 4467,
+          "lib/cmake/PanGuTUI/PanGuTUIConfig.cmake": 1619,
+          "lib/cmake/PanGuTUI/PanGuTUITargets-release.cmake": 827,
+          "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationTargets.cmake": 5361,
+          "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationTargets-release.cmake": 876,
+          "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationConfig.cmake": 1494,
+          "lib/cmake/PanGuServices/PanGuServicesConfig.cmake": 2309,
+          "lib/cmake/PanGuServices/PanGuServicesTargets-release.cmake": 6294,
+          "lib/cmake/PanGuServices/PanGuServicesTargets.cmake": 8121,
+          "lib/cmake/PanGuAgent/PanGuAgentConfig.cmake": 1979,
+          "lib/cmake/PanGuAgent/PanGuAgentTargets.cmake": 5996,
+          "lib/cmake/PanGuAgent/PanGuAgentTargets-release.cmake": 1844,
+          "lib/cmake/PanGuCore/PanGuCoreTargets-release.cmake": 834,
+          "lib/cmake/PanGuCore/PanGuCoreConfig.cmake": 1348,
+          "lib/cmake/PanGuCore/PanGuCoreTargets.cmake": 4253,
+          "share/licenses/PanGu/picojson-LICENSE": 1336,
+          "share/licenses/PanGu/sqlite-LICENSE": 3518,
+          "share/licenses/PanGu/curl-LICENSE": 1088,
+          "share/licenses/PanGu/Pi-LICENSE": 1069,
+          "share/licenses/PanGu/yyjson-LICENSE": 1084,
+          "share/licenses/PanGu/utf8proc-LICENSE.md": 5125,
+          "share/licenses/PanGu/valijson-LICENSE": 1346,
+          "share/licenses/PanGu/libgit2-COPYING": 72970,
+          "share/licenses/PanGu/services-NOTICES": 4527,
+          "share/licenses/PanGu/libyaml-LICENSE": 1101,
+          "share/licenses/PanGu/libuv-LICENSE": 1079
+        },
+        "libraries": {
+          "/usr/lib/libcrypto.so.3": {
+            "bytes": 3524552,
+            "sha256": "af496899fdc9a49c6dc2711d6e33de08baac82c0ede31943159abb48578d54e5"
+          },
+          "/usr/lib/libyaml-0.so.2.0.9": {
+            "bytes": 99504,
+            "sha256": "2c9f226a05e2777ab6befa7da7e9ca65e05536a6c27d5a8f3fd236edbc11ab68"
+          },
+          "/usr/lib/libgit2.so.1.9.1": {
+            "bytes": 1226808,
+            "sha256": "aee16435f111abafff8da8832ec7f6043512d3d41937ebbe947463452d91066c"
+          },
+          "/usr/lib/libsqlite3.so.3.50.4": {
+            "bytes": 943368,
+            "sha256": "82bc21fb6b3ac84a57521182880840bc00e15f0fa0568965b4e59f45e984a22a"
+          },
+          "/usr/lib/libexpat.so.1.14.0": {
+            "bytes": 156852,
+            "sha256": "5c055fb942ee099fca29e63b45448da1cda40a1954015e6d848478d182cc1742"
+          },
+          "/usr/lib/libzstd.so.1.6.0": {
+            "bytes": 607512,
+            "sha256": "72ed7d6eabc0a813f6eed42bd1a093c15fc3b9147e897051bed708e5c54ea2b6"
+          },
+          "/usr/lib/libstdc++.so.6.0.32": {
+            "bytes": 1995124,
+            "sha256": "f26cc8bedbe16b40bc51cec5f04d6843a0d50e0fbac704ddabda6da1355c76d7"
+          },
+          "/lib/libgcc_s.so.1": {
+            "bytes": 120248,
+            "sha256": "dd4a7ab1d3d97754ea44f498fd5ab822a79e962cad75b3cefcca5a10935c70f6"
+          },
+          "/lib/libc.so": {
+            "bytes": 689744,
+            "sha256": "06056666da5155495bd518eb09cfbc4158733d0f7621deb02c6217fa0b60521e"
+          },
+          "/usr/lib/libutf8proc.so.3.0.0": {
+            "bytes": 345116,
+            "sha256": "718642166925edf26f83da6143f36cdf757a85f177b35adb3e48a18948cbb24e"
+          },
+          "/usr/lib/libcurl.so.4.8.0": {
+            "bytes": 752136,
+            "sha256": "806e0be1926f15bb985e6f8538eee4fef020497b631988aee3a75875fe0e568b"
+          },
+          "/usr/lib/libuv.so.1.0.0": {
+            "bytes": 173180,
+            "sha256": "f5c5e2c8448927ab9e3cd77eeee3b7f7942866f4ed0cf55b883f42ec3ad66394"
+          },
+          "/usr/lib/libssl.so.3": {
+            "bytes": 803228,
+            "sha256": "f4effe3590e49187e973d69413595ecd29f655c64c809d09140f3042536eb68b"
+          },
+          "/lib/libatomic.so.1.2.0": {
+            "bytes": 17604,
+            "sha256": "c6f73525f8eeac711bc3a96fefab9dca4c0d1bb9b8c9de9f0d611d73e4246d4e"
+          }
+        },
+        "installed_bytes": 6931300,
+        "shared_bytes": 11454976,
+        "cli_bytes": 2732236,
+        "stripped_cli_bytes": 2480936,
+        "sdk_with_shared_bytes": 18386276,
+        "ca_bytes": 167431,
+        "runtime_with_ca_bytes": 14103343,
+        "cli_sha256": "3655f7ae4a45ebf6889ef9a84f103fa3b2fb2fa3dad8e6895b006af4a2890e52",
+        "disk_sha256": "d7e38a5e95e4e74817b323719f384e05ae44f2f79032e85eddf6f5639bfbc7f2",
+        "kernel_sha256": "76b940de359d332c5bd18c22bc5dc6d4693001af1cf07784c867a640a8834cc7",
+        "ca_sha256": "d6cf2a95932d769dc2159476c4c1cec628cad24716cf6187637b9c976796ba3a",
+        "sdk_with_shared_and_ca_bytes": 18553707
+      },
+      "trials": [
+        {
+          "boot": {
+            "machine": "armv7l",
+            "seconds": 7.283,
+            "physical_kib": 262144,
+            "usable_kib": 253840,
+            "swap_kib": 0
+          },
+          "loader": {
+            "files": [
+              "/usr/lib/libcrypto.so.3",
+              "/usr/lib/libyaml-0.so.2",
+              "/usr/lib/libgit2.so.1.9",
+              "/usr/lib/libsqlite3.so.0",
+              "/usr/lib/libexpat.so.1",
+              "/usr/lib/libzstd.so.1",
+              "/usr/lib/libstdc++.so.6",
+              "/lib/libgcc_s.so.1",
+              "/lib/ld-musl-armhf.so.1",
+              "/usr/lib/libutf8proc.so.3",
+              "/usr/lib/libcurl.so.4",
+              "/usr/lib/libuv.so.1",
+              "/lib/libatomic.so.1",
+              "/usr/lib/libssl.so.3"
+            ]
+          },
+          "tui": {
+            "peak_kib": 8772,
+            "reopen_kib": 5504,
+            "idle_rss_kib": 7688,
+            "startup_ms": 15305.613,
+            "idle_cpu_ms": 40.0,
+            "echo_ms": 365.615,
+            "work_ms": 2470.922,
+            "elapsed_ms": 19334.429,
+            "output_bytes": 8982
+          },
+          "warm-tui": {
+            "peak_kib": 8944,
+            "reopen_kib": 5460,
+            "idle_rss_kib": 7836,
+            "startup_ms": 591.817,
+            "idle_cpu_ms": 30.0,
+            "echo_ms": 80.351,
+            "work_ms": 769.486,
+            "elapsed_ms": 2164.633,
+            "output_bytes": 8953
+          },
+          "startup-cli": {
+            "peak_kib": 5104,
+            "elapsed_ms": 331.914,
+            "output_bytes": 0
+          },
+          "cli": {
+            "peak_kib": 8596,
+            "reopen_kib": 5172,
+            "elapsed_ms": 1407.927,
+            "output_bytes": 118
+          },
+          "stream-tui": {
+            "peak_kib": 9236,
+            "reopen_kib": 5208,
+            "idle_rss_kib": 8136,
+            "startup_ms": 948.609,
+            "idle_cpu_ms": 50.0,
+            "echo_ms": 69.798,
+            "first_ms": 776.39,
+            "work_ms": 2230.469,
+            "elapsed_ms": 4025.332,
+            "output_bytes": 43200
+          },
+          "live-cli": {
+            "peak_kib": 10804,
+            "reopen_kib": 5252,
+            "elapsed_ms": 9771.738,
+            "output_bytes": 190
+          },
+          "live-tui": {
+            "peak_kib": 10792,
+            "reopen_kib": 5260,
+            "idle_rss_kib": 7916,
+            "startup_ms": 1081.135,
+            "idle_cpu_ms": 30.0,
+            "work_ms": 8417.394,
+            "elapsed_ms": 10428.159,
+            "output_bytes": 17115
+          },
+          "memory": {
+            "peak_kib": 12968,
+            "elapsed_ms": 28054.235,
+            "output_bytes": 64
+          },
+          "jsonl": {
+            "peak_kib": 42068,
+            "elapsed_ms": 128375.549,
+            "output_bytes": 60
+          },
+          "sqlite": {
+            "peak_kib": 4992,
+            "elapsed_ms": 29476.483,
+            "output_bytes": 60
+          },
+          "long-cli": {
+            "peak_kib": 30940,
+            "reopen_kib": 47836,
+            "elapsed_ms": 83451.784,
+            "output_bytes": 67200
+          },
+          "long-sql": {
+            "peak_kib": 12480,
+            "reopen_kib": 8396,
+            "elapsed_ms": 67165.623,
+            "output_bytes": 67200
+          },
+          "long-tui": {
+            "peak_kib": 31264,
+            "reopen_kib": 47956,
+            "idle_rss_kib": 8068,
+            "startup_ms": 521.888,
+            "idle_cpu_ms": 40.0,
+            "work_ms": 90075.58,
+            "elapsed_ms": 91502.526,
+            "output_bytes": 2253274
+          },
+          "long-sql-tui": {
+            "peak_kib": 12816,
+            "reopen_kib": 8184,
+            "idle_rss_kib": 9052,
+            "startup_ms": 802.608,
+            "idle_cpu_ms": 20.0,
+            "work_ms": 27423.754,
+            "elapsed_ms": 29379.579,
+            "output_bytes": 2230638
+          }
+        },
+        {
+          "boot": {
+            "machine": "armv7l",
+            "seconds": 11.998,
+            "physical_kib": 262144,
+            "usable_kib": 253840,
+            "swap_kib": 0
+          },
+          "loader": {
+            "files": [
+              "/usr/lib/libcrypto.so.3",
+              "/usr/lib/libyaml-0.so.2",
+              "/usr/lib/libgit2.so.1.9",
+              "/usr/lib/libsqlite3.so.0",
+              "/usr/lib/libexpat.so.1",
+              "/usr/lib/libzstd.so.1",
+              "/usr/lib/libstdc++.so.6",
+              "/lib/libgcc_s.so.1",
+              "/lib/ld-musl-armhf.so.1",
+              "/usr/lib/libutf8proc.so.3",
+              "/usr/lib/libcurl.so.4",
+              "/usr/lib/libuv.so.1",
+              "/lib/libatomic.so.1",
+              "/usr/lib/libssl.so.3"
+            ]
+          },
+          "tui": {
+            "peak_kib": 8684,
+            "reopen_kib": 5176,
+            "idle_rss_kib": 7676,
+            "startup_ms": 21968.784,
+            "idle_cpu_ms": 30.0,
+            "echo_ms": 351.527,
+            "work_ms": 2435.079,
+            "elapsed_ms": 25948.749,
+            "output_bytes": 8989
+          },
+          "warm-tui": {
+            "peak_kib": 8936,
+            "reopen_kib": 5220,
+            "idle_rss_kib": 7888,
+            "startup_ms": 539.218,
+            "idle_cpu_ms": 30.0,
+            "echo_ms": 71.824,
+            "work_ms": 778.179,
+            "elapsed_ms": 2140.005,
+            "output_bytes": 8743
+          },
+          "startup-cli": {
+            "peak_kib": 4964,
+            "elapsed_ms": 337.832,
+            "output_bytes": 0
+          },
+          "cli": {
+            "peak_kib": 8780,
+            "reopen_kib": 5524,
+            "elapsed_ms": 1262.929,
+            "output_bytes": 118
+          },
+          "stream-tui": {
+            "peak_kib": 9092,
+            "reopen_kib": 5164,
+            "idle_rss_kib": 7732,
+            "startup_ms": 439.381,
+            "idle_cpu_ms": 30.0,
+            "echo_ms": 101.321,
+            "first_ms": 712.162,
+            "work_ms": 2205.108,
+            "elapsed_ms": 3486.105,
+            "output_bytes": 43211
+          },
+          "live-cli": {
+            "peak_kib": 10708,
+            "reopen_kib": 5584,
+            "elapsed_ms": 8974.807,
+            "output_bytes": 190
+          },
+          "live-tui": {
+            "peak_kib": 11104,
+            "reopen_kib": 5560,
+            "idle_rss_kib": 8148,
+            "startup_ms": 813.652,
+            "idle_cpu_ms": 70.0,
+            "work_ms": 8115.166,
+            "elapsed_ms": 9808.272,
+            "output_bytes": 16825
+          },
+          "memory": {
+            "peak_kib": 12864,
+            "elapsed_ms": 31720.275,
+            "output_bytes": 64
+          },
+          "jsonl": {
+            "peak_kib": 42132,
+            "elapsed_ms": 112686.061,
+            "output_bytes": 60
+          },
+          "sqlite": {
+            "peak_kib": 5012,
+            "elapsed_ms": 26102.791,
+            "output_bytes": 60
+          },
+          "long-cli": {
+            "peak_kib": 31196,
+            "reopen_kib": 47940,
+            "elapsed_ms": 102995.969,
+            "output_bytes": 67200
+          },
+          "long-sql": {
+            "peak_kib": 12384,
+            "reopen_kib": 8164,
+            "elapsed_ms": 43594.893,
+            "output_bytes": 67200
+          },
+          "long-tui": {
+            "peak_kib": 31596,
+            "reopen_kib": 47680,
+            "idle_rss_kib": 8244,
+            "startup_ms": 522.077,
+            "idle_cpu_ms": 30.0,
+            "work_ms": 83488.411,
+            "elapsed_ms": 84900.995,
+            "output_bytes": 2239272
+          },
+          "long-sql-tui": {
+            "peak_kib": 12868,
+            "reopen_kib": 8376,
+            "idle_rss_kib": 9096,
+            "startup_ms": 442.8,
+            "idle_cpu_ms": 30.0,
+            "work_ms": 43324.431,
+            "elapsed_ms": 45004.449,
+            "output_bytes": 2237861
+          }
+        },
+        {
+          "boot": {
+            "machine": "armv7l",
+            "seconds": 15.788,
+            "physical_kib": 262144,
+            "usable_kib": 253840,
+            "swap_kib": 0
+          },
+          "loader": {
+            "files": [
+              "/usr/lib/libcrypto.so.3",
+              "/usr/lib/libyaml-0.so.2",
+              "/usr/lib/libgit2.so.1.9",
+              "/usr/lib/libsqlite3.so.0",
+              "/usr/lib/libexpat.so.1",
+              "/usr/lib/libzstd.so.1",
+              "/usr/lib/libstdc++.so.6",
+              "/lib/libgcc_s.so.1",
+              "/lib/ld-musl-armhf.so.1",
+              "/usr/lib/libutf8proc.so.3",
+              "/usr/lib/libcurl.so.4",
+              "/usr/lib/libuv.so.1",
+              "/lib/libatomic.so.1",
+              "/usr/lib/libssl.so.3"
+            ]
+          },
+          "tui": {
+            "peak_kib": 8776,
+            "reopen_kib": 5392,
+            "idle_rss_kib": 7672,
+            "startup_ms": 21388.02,
+            "idle_cpu_ms": 40.0,
+            "echo_ms": 374.817,
+            "work_ms": 2810.41,
+            "elapsed_ms": 25949.653,
+            "output_bytes": 8806
+          },
+          "warm-tui": {
+            "peak_kib": 9032,
+            "reopen_kib": 5264,
+            "idle_rss_kib": 8024,
+            "startup_ms": 852.391,
+            "idle_cpu_ms": 40.0,
+            "echo_ms": 85.084,
+            "work_ms": 1323.69,
+            "elapsed_ms": 3155.22,
+            "output_bytes": 8896
+          },
+          "startup-cli": {
+            "peak_kib": 5144,
+            "elapsed_ms": 424.919,
+            "output_bytes": 0
+          },
+          "cli": {
+            "peak_kib": 8880,
+            "reopen_kib": 5492,
+            "elapsed_ms": 1968.686,
+            "output_bytes": 118
+          },
+          "stream-tui": {
+            "peak_kib": 9256,
+            "reopen_kib": 5484,
+            "idle_rss_kib": 7952,
+            "startup_ms": 1251.554,
+            "idle_cpu_ms": 50.0,
+            "echo_ms": 128.151,
+            "first_ms": 1995.37,
+            "work_ms": 3456.572,
+            "elapsed_ms": 5698.467,
+            "output_bytes": 43209
+          },
+          "live-cli": {
+            "peak_kib": 10692,
+            "reopen_kib": 5212,
+            "elapsed_ms": 11512.767,
+            "output_bytes": 190
+          },
+          "live-tui": {
+            "peak_kib": 11000,
+            "reopen_kib": 5512,
+            "idle_rss_kib": 7892,
+            "startup_ms": 760.788,
+            "idle_cpu_ms": 50.0,
+            "work_ms": 7155.445,
+            "elapsed_ms": 8842.631,
+            "output_bytes": 17178
+          },
+          "memory": {
+            "peak_kib": 12912,
+            "elapsed_ms": 28415.971,
+            "output_bytes": 64
+          },
+          "jsonl": {
+            "peak_kib": 42116,
+            "elapsed_ms": 107172.221,
+            "output_bytes": 60
+          },
+          "sqlite": {
+            "peak_kib": 5000,
+            "elapsed_ms": 21568.589,
+            "output_bytes": 60
+          },
+          "long-cli": {
+            "peak_kib": 31260,
+            "reopen_kib": 47956,
+            "elapsed_ms": 128154.659,
+            "output_bytes": 67200
+          },
+          "long-sql": {
+            "peak_kib": 12284,
+            "reopen_kib": 8256,
+            "elapsed_ms": 29109.247,
+            "output_bytes": 67200
+          },
+          "long-tui": {
+            "peak_kib": 31248,
+            "reopen_kib": 47568,
+            "idle_rss_kib": 7948,
+            "startup_ms": 375.472,
+            "idle_cpu_ms": 20.0,
+            "work_ms": 78138.288,
+            "elapsed_ms": 79448.347,
+            "output_bytes": 2241463
+          },
+          "long-sql-tui": {
+            "peak_kib": 12536,
+            "reopen_kib": 8352,
+            "idle_rss_kib": 8964,
+            "startup_ms": 868.477,
+            "idle_cpu_ms": 40.0,
+            "work_ms": 58334.748,
+            "elapsed_ms": 60148.787,
+            "output_bytes": 2247710
+          }
+        }
+      ],
+      "medians_and_maxima": {
+        "boot": {
+          "seconds": 11.998,
+          "max_seconds": 15.788
+        },
+        "tui": {
+          "peak_kib": 8772,
+          "reopen_kib": 5392,
+          "idle_rss_kib": 7676,
+          "startup_ms": 21388.02,
+          "idle_cpu_ms": 40.0,
+          "echo_ms": 365.615,
+          "work_ms": 2470.922,
+          "elapsed_ms": 25948.749,
+          "output_bytes": 8982,
+          "max_peak_kib": 8776,
+          "max_reopen_kib": 5504
+        },
+        "warm-tui": {
+          "peak_kib": 8944,
+          "reopen_kib": 5264,
+          "idle_rss_kib": 7888,
+          "startup_ms": 591.817,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 80.351,
+          "work_ms": 778.179,
+          "elapsed_ms": 2164.633,
+          "output_bytes": 8896,
+          "max_peak_kib": 9032,
+          "max_reopen_kib": 5460
+        },
+        "startup-cli": {
+          "peak_kib": 5104,
+          "elapsed_ms": 337.832,
+          "output_bytes": 0,
+          "max_peak_kib": 5144
+        },
+        "cli": {
+          "peak_kib": 8780,
+          "reopen_kib": 5492,
+          "elapsed_ms": 1407.927,
+          "output_bytes": 118,
+          "max_peak_kib": 8880,
+          "max_reopen_kib": 5524
+        },
+        "stream-tui": {
+          "peak_kib": 9236,
+          "reopen_kib": 5208,
+          "idle_rss_kib": 7952,
+          "startup_ms": 948.609,
+          "idle_cpu_ms": 50.0,
+          "echo_ms": 101.321,
+          "first_ms": 776.39,
+          "work_ms": 2230.469,
+          "elapsed_ms": 4025.332,
+          "output_bytes": 43209,
+          "max_peak_kib": 9256,
+          "max_reopen_kib": 5484
+        },
+        "live-cli": {
+          "peak_kib": 10708,
+          "reopen_kib": 5252,
+          "elapsed_ms": 9771.738,
+          "output_bytes": 190,
+          "max_peak_kib": 10804,
+          "max_reopen_kib": 5584
+        },
+        "live-tui": {
+          "peak_kib": 11000,
+          "reopen_kib": 5512,
+          "idle_rss_kib": 7916,
+          "startup_ms": 813.652,
+          "idle_cpu_ms": 50.0,
+          "work_ms": 8115.166,
+          "elapsed_ms": 9808.272,
+          "output_bytes": 17115,
+          "max_peak_kib": 11104,
+          "max_reopen_kib": 5560
+        },
+        "memory": {
+          "peak_kib": 12912,
+          "elapsed_ms": 28415.971,
+          "output_bytes": 64,
+          "max_peak_kib": 12968
+        },
+        "jsonl": {
+          "peak_kib": 42116,
+          "elapsed_ms": 112686.061,
+          "output_bytes": 60,
+          "max_peak_kib": 42132
+        },
+        "sqlite": {
+          "peak_kib": 5000,
+          "elapsed_ms": 26102.791,
+          "output_bytes": 60,
+          "max_peak_kib": 5012
+        },
+        "long-cli": {
+          "peak_kib": 31196,
+          "reopen_kib": 47940,
+          "elapsed_ms": 102995.969,
+          "output_bytes": 67200,
+          "max_peak_kib": 31260,
+          "max_reopen_kib": 47956
+        },
+        "long-sql": {
+          "peak_kib": 12384,
+          "reopen_kib": 8256,
+          "elapsed_ms": 43594.893,
+          "output_bytes": 67200,
+          "max_peak_kib": 12480,
+          "max_reopen_kib": 8396
+        },
+        "long-tui": {
+          "peak_kib": 31264,
+          "reopen_kib": 47680,
+          "idle_rss_kib": 8068,
+          "startup_ms": 521.888,
+          "idle_cpu_ms": 30.0,
+          "work_ms": 83488.411,
+          "elapsed_ms": 84900.995,
+          "output_bytes": 2241463,
+          "max_peak_kib": 31596,
+          "max_reopen_kib": 47956
+        },
+        "long-sql-tui": {
+          "peak_kib": 12816,
+          "reopen_kib": 8352,
+          "idle_rss_kib": 9052,
+          "startup_ms": 802.608,
+          "idle_cpu_ms": 30.0,
+          "work_ms": 43324.431,
+          "elapsed_ms": 45004.449,
+          "output_bytes": 2237861,
+          "max_peak_kib": 12868,
+          "max_reopen_kib": 8376
+        }
+      },
+      "idle_median_within_10ms": {
+        "tui": false,
+        "warm-tui": false,
+        "stream-tui": false,
+        "live-tui": false,
+        "long-tui": false,
+        "long-sql-tui": false
+      }
+    },
+    "arm64": {
+      "size": {
+        "sdk_files": {
+          "lib/libpangu_tui.a": 186732,
+          "lib/libpangu_core.a": 418826,
+          "lib/libpangu_services_resources.a": 143386,
+          "lib/libpangu_tui_plugin.a": 60114,
+          "lib/libpangu_services_mcp_http.a": 31316,
+          "lib/libpangu_services.a": 28162,
+          "lib/libpangu_agent.a": 245582,
+          "lib/libpangu_services_deepseek.a": 1822612,
+          "lib/libpangu_services_mcp_client.a": 40324,
+          "lib/libpangu_services_approval.a": 11264,
+          "lib/libpangu_services_schema.a": 1284010,
+          "lib/libpangu_services_tools.a": 70130,
+          "lib/libpangu_agent_app.a": 121076,
+          "lib/libpangu_services_mcp_oauth.a": 44526,
+          "lib/libpangu_agent_budget.a": 5080,
+          "lib/libpangu_services_mcp.a": 16836,
+          "lib/libpangu_services_snapshot.a": 22450,
+          "bin/pangu_agent_cli": 3063832,
+          "include/pangu/tui/terminal.h": 3319,
+          "include/pangu/tui/markdown.h": 1338,
+          "include/pangu/tui/image.h": 566,
+          "include/pangu/tui/completion.h": 1574,
+          "include/pangu/tui/plugin.h": 6556,
+          "include/pangu/tui/view.h": 716,
+          "include/pangu/tui/keys.h": 2602,
+          "include/pangu/tui/buffer.h": 3383,
+          "include/pangu/tui/editor.h": 3805,
+          "include/pangu/tui/chat.h": 10504,
+          "include/pangu/agent/recovery.h": 1859,
+          "include/pangu/agent/runtime.h": 6537,
+          "include/pangu/agent/session.h": 13287,
+          "include/pangu/agent/approval.h": 3145,
+          "include/pangu/agent/plugin.h": 5833,
+          "include/pangu/agent/storage.h": 469,
+          "include/pangu/agent/budget.h": 1573,
+          "include/pangu/agent/durable.h": 31302,
+          "include/pangu/agent/app.h": 15604,
+          "include/pangu/agent/compaction.h": 1718,
+          "include/pangu/agent/tree.h": 14629,
+          "include/pangu/core/loop.h": 26169,
+          "include/pangu/core/clock.h": 604,
+          "include/pangu/core/proxy_request.h": 1255,
+          "include/pangu/core/transcript.h": 628,
+          "include/pangu/core/proxy.h": 3087,
+          "include/pangu/core/state.h": 7390,
+          "include/pangu/core/core.h": 8040,
+          "include/pangu/core/proxy_http.h": 1446,
+          "include/pangu/core/overflow.h": 1933,
+          "include/pangu/services/execution.h": 3207,
+          "include/pangu/services/inference.h": 2543,
+          "include/pangu/services/dynamic.h": 4437,
+          "include/pangu/services/mcp-oauth.h": 2897,
+          "include/pangu/services/codemode.h": 5271,
+          "include/pangu/services/ui.h": 1731,
+          "include/pangu/services/host.h": 4192,
+          "include/pangu/services/approval.h": 4627,
+          "include/pangu/services/schema.h": 2604,
+          "include/pangu/services/extensions.h": 2543,
+          "include/pangu/services/tools.h": 4479,
+          "include/pangu/services/faux.h": 2175,
+          "include/pangu/services/resources.h": 7881,
+          "include/pangu/services/availability.h": 1981,
+          "include/pangu/services/mcp.h": 9248,
+          "include/pangu/services/virtual.h": 3023,
+          "include/pangu/services/images.h": 2020,
+          "include/pangu/services/oauth.h": 5577,
+          "include/pangu/services/model.h": 9143,
+          "include/pangu/services/composition.h": 1889,
+          "lib/cmake/PanGuTUI/PanGuTUITargets.cmake": 4467,
+          "lib/cmake/PanGuTUI/PanGuTUIConfig.cmake": 1619,
+          "lib/cmake/PanGuTUI/PanGuTUITargets-release.cmake": 827,
+          "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationTargets.cmake": 5361,
+          "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationTargets-release.cmake": 876,
+          "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationConfig.cmake": 1494,
+          "lib/cmake/PanGuServices/PanGuServicesConfig.cmake": 2309,
+          "lib/cmake/PanGuServices/PanGuServicesTargets-release.cmake": 6294,
+          "lib/cmake/PanGuServices/PanGuServicesTargets.cmake": 8121,
+          "lib/cmake/PanGuAgent/PanGuAgentConfig.cmake": 1979,
+          "lib/cmake/PanGuAgent/PanGuAgentTargets.cmake": 5996,
+          "lib/cmake/PanGuAgent/PanGuAgentTargets-release.cmake": 1844,
+          "lib/cmake/PanGuCore/PanGuCoreTargets-release.cmake": 834,
+          "lib/cmake/PanGuCore/PanGuCoreConfig.cmake": 1348,
+          "lib/cmake/PanGuCore/PanGuCoreTargets.cmake": 4253,
+          "share/licenses/PanGu/picojson-LICENSE": 1336,
+          "share/licenses/PanGu/sqlite-LICENSE": 3518,
+          "share/licenses/PanGu/curl-LICENSE": 1088,
+          "share/licenses/PanGu/Pi-LICENSE": 1069,
+          "share/licenses/PanGu/yyjson-LICENSE": 1084,
+          "share/licenses/PanGu/utf8proc-LICENSE.md": 5125,
+          "share/licenses/PanGu/valijson-LICENSE": 1346,
+          "share/licenses/PanGu/libgit2-COPYING": 72970,
+          "share/licenses/PanGu/services-NOTICES": 4527,
+          "share/licenses/PanGu/libyaml-LICENSE": 1101,
+          "share/licenses/PanGu/libuv-LICENSE": 1079
+        },
+        "libraries": {
+          "/usr/lib/libcrypto.so.3": {
+            "bytes": 5241672,
+            "sha256": "85f7da732dd282047b82c76365d24c92243a9111946d55b78cfd921a75cf9938"
+          },
+          "/usr/lib/libyaml-0.so.2.0.9": {
+            "bytes": 104128,
+            "sha256": "81fcceec717e21268be374437037ec003e289919834ff98ec06ac65af73e465e"
+          },
+          "/usr/lib/libgit2.so.1.9.1": {
+            "bytes": 1405088,
+            "sha256": "5d25f22604b503ba5dd847c52f61ff5fd9565c2970cffadb5ad65d3674184209"
+          },
+          "/usr/lib/libsqlite3.so.3.50.4": {
+            "bytes": 1052912,
+            "sha256": "c425aebece0562095956a57ddf6c23c8bedb65ebe6df244ceb842c410b09676b"
+          },
+          "/usr/lib/libexpat.so.1.14.0": {
+            "bytes": 169648,
+            "sha256": "24fc29c999b8bfc0170e10717036f22466a0391da085b86861a49b78c7166fee"
+          },
+          "/usr/lib/libzstd.so.1.6.0": {
+            "bytes": 599824,
+            "sha256": "47e93c4a5c6512916f3a793d57659cd92a211c0a42ec6a3323eb809a55fa5998"
+          },
+          "/usr/lib/libstdc++.so.6.0.32": {
+            "bytes": 2325416,
+            "sha256": "9953710171c4486580806a9b8d12198d679d3bf40e789f781a4fa0089bbfbbc7"
+          },
+          "/lib/libgcc_s.so.1": {
+            "bytes": 100480,
+            "sha256": "bb9df7ae79a4e8e71b57e67310793e03fcfecd16241506db97d8bfd8e8c2be55"
+          },
+          "/lib/libc.so": {
+            "bytes": 723216,
+            "sha256": "a3933062fdf150b286bb1a63e88df297e395bd43ac2ed57a73053ba5a2362c29"
+          },
+          "/usr/lib/libutf8proc.so.3.0.0": {
+            "bytes": 349672,
+            "sha256": "f0b60e0389d323bdfbd1dabc6b0c77ecc50a24517efadcee95f1f42b41efc39c"
+          },
+          "/usr/lib/libcurl.so.4.8.0": {
+            "bytes": 864312,
+            "sha256": "10efb3addea575cd093ba25f1e5203f70c8b05161af57af1086ee1e96c9cb621"
+          },
+          "/usr/lib/libuv.so.1.0.0": {
+            "bytes": 210464,
+            "sha256": "176dff3de111d728529daa87336f86cf7beda7b8708658ef900c49cf66fb7bb3"
+          },
+          "/usr/lib/libssl.so.3": {
+            "bytes": 925368,
+            "sha256": "71376ca7c9072de987d2fb7a516f9e28d7bc6442c912f2d94d8fd17d1fc22c4a"
+          }
+        },
+        "installed_bytes": 8020462,
+        "shared_bytes": 14072200,
+        "cli_bytes": 3063832,
+        "stripped_cli_bytes": 2818744,
+        "sdk_with_shared_bytes": 22092662,
+        "ca_bytes": 167431,
+        "runtime_with_ca_bytes": 17058375,
+        "cli_sha256": "ce592c6942c42681b55720d45d341795c56242601990661d60b74b377f0fbdaf",
+        "disk_sha256": "f017accae473c9fa70208a3e48c6b1cb8fa9f57f9d60c34318ad549f6488aeee",
+        "kernel_sha256": "61dc0f180bfb91495c23a0af3c68cd78747e3c54936d7c6c8a0ef93e66a5df27",
+        "ca_sha256": "d6cf2a95932d769dc2159476c4c1cec628cad24716cf6187637b9c976796ba3a",
+        "sdk_with_shared_and_ca_bytes": 22260093
+      },
+      "trials": [
+        {
+          "boot": {
+            "machine": "aarch64",
+            "seconds": 4.05,
+            "physical_kib": 262144,
+            "usable_kib": 249732,
+            "swap_kib": 0
+          },
+          "loader": {
+            "files": [
+              "/usr/lib/libcrypto.so.3",
+              "/usr/lib/libyaml-0.so.2",
+              "/usr/lib/libgit2.so.1.9",
+              "/usr/lib/libsqlite3.so.0",
+              "/usr/lib/libexpat.so.1",
+              "/usr/lib/libzstd.so.1",
+              "/usr/lib/libstdc++.so.6",
+              "/lib/libgcc_s.so.1",
+              "/lib/ld-musl-aarch64.so.1",
+              "/usr/lib/libutf8proc.so.3",
+              "/usr/lib/libcurl.so.4",
+              "/usr/lib/libuv.so.1",
+              "/usr/lib/libssl.so.3"
+            ]
+          },
+          "tui": {
+            "peak_kib": 11628,
+            "reopen_kib": 8188,
+            "idle_rss_kib": 10748,
+            "startup_ms": 375.78,
+            "idle_cpu_ms": 10.0,
+            "echo_ms": 21.912,
+            "work_ms": 402.061,
+            "elapsed_ms": 1460.596,
+            "output_bytes": 8878
+          },
+          "warm-tui": {
+            "peak_kib": 11964,
+            "reopen_kib": 8252,
+            "idle_rss_kib": 11148,
+            "startup_ms": 197.869,
+            "idle_cpu_ms": 10.0,
+            "echo_ms": 26.93,
+            "work_ms": 285.004,
+            "elapsed_ms": 1147.623,
+            "output_bytes": 8971
+          },
+          "startup-cli": {
+            "peak_kib": 8036,
+            "elapsed_ms": 108.312,
+            "output_bytes": 0
+          },
+          "cli": {
+            "peak_kib": 11756,
+            "reopen_kib": 8248,
+            "elapsed_ms": 499.15,
+            "output_bytes": 118
+          },
+          "stream-tui": {
+            "peak_kib": 12076,
+            "reopen_kib": 8208,
+            "idle_rss_kib": 10824,
+            "startup_ms": 183.51,
+            "idle_cpu_ms": 20.0,
+            "echo_ms": 18.246,
+            "first_ms": 281.548,
+            "work_ms": 1596.64,
+            "elapsed_ms": 2468.706,
+            "output_bytes": 43200
+          },
+          "live-cli": {
+            "peak_kib": 13648,
+            "reopen_kib": 8204,
+            "elapsed_ms": 4397.226,
+            "output_bytes": 190
+          },
+          "live-tui": {
+            "peak_kib": 13948,
+            "reopen_kib": 8204,
+            "idle_rss_kib": 11140,
+            "startup_ms": 337.073,
+            "idle_cpu_ms": 30.0,
+            "work_ms": 4353.81,
+            "elapsed_ms": 5434.088,
+            "output_bytes": 17077
+          },
+          "memory": {
+            "peak_kib": 17196,
+            "elapsed_ms": 16424.028,
+            "output_bytes": 64
+          },
+          "jsonl": {
+            "peak_kib": 42268,
+            "elapsed_ms": 37564.182,
+            "output_bytes": 60
+          },
+          "sqlite": {
+            "peak_kib": 5132,
+            "elapsed_ms": 16441.346,
+            "output_bytes": 60
+          },
+          "long-cli": {
+            "peak_kib": 34408,
+            "reopen_kib": 50744,
+            "elapsed_ms": 41143.286,
+            "output_bytes": 67200
+          },
+          "long-sql": {
+            "peak_kib": 15512,
+            "reopen_kib": 11252,
+            "elapsed_ms": 21382.615,
+            "output_bytes": 67200
+          },
+          "long-tui": {
+            "peak_kib": 34436,
+            "reopen_kib": 50720,
+            "idle_rss_kib": 11220,
+            "startup_ms": 446.734,
+            "idle_cpu_ms": 30.0,
+            "work_ms": 39640.752,
+            "elapsed_ms": 41047.051,
+            "output_bytes": 2223666
+          },
+          "long-sql-tui": {
+            "peak_kib": 15628,
+            "reopen_kib": 11336,
+            "idle_rss_kib": 11868,
+            "startup_ms": 738.237,
+            "idle_cpu_ms": 20.0,
+            "work_ms": 26718.026,
+            "elapsed_ms": 28404.122,
+            "output_bytes": 2224541
+          }
+        },
+        {
+          "boot": {
+            "machine": "aarch64",
+            "seconds": 6.757,
+            "physical_kib": 262144,
+            "usable_kib": 249732,
+            "swap_kib": 0
+          },
+          "loader": {
+            "files": [
+              "/usr/lib/libcrypto.so.3",
+              "/usr/lib/libyaml-0.so.2",
+              "/usr/lib/libgit2.so.1.9",
+              "/usr/lib/libsqlite3.so.0",
+              "/usr/lib/libexpat.so.1",
+              "/usr/lib/libzstd.so.1",
+              "/usr/lib/libstdc++.so.6",
+              "/lib/libgcc_s.so.1",
+              "/lib/ld-musl-aarch64.so.1",
+              "/usr/lib/libutf8proc.so.3",
+              "/usr/lib/libcurl.so.4",
+              "/usr/lib/libuv.so.1",
+              "/usr/lib/libssl.so.3"
+            ]
+          },
+          "tui": {
+            "peak_kib": 11808,
+            "reopen_kib": 8300,
+            "idle_rss_kib": 10660,
+            "startup_ms": 655.541,
+            "idle_cpu_ms": 30.0,
+            "echo_ms": 62.13,
+            "work_ms": 661.823,
+            "elapsed_ms": 2114.185,
+            "output_bytes": 8967
+          },
+          "warm-tui": {
+            "peak_kib": 12080,
+            "reopen_kib": 8192,
+            "idle_rss_kib": 11136,
+            "startup_ms": 372.62,
+            "idle_cpu_ms": 30.0,
+            "echo_ms": 60.31,
+            "work_ms": 595.512,
+            "elapsed_ms": 1750.059,
+            "output_bytes": 8964
+          },
+          "startup-cli": {
+            "peak_kib": 8048,
+            "elapsed_ms": 355.343,
+            "output_bytes": 0
+          },
+          "cli": {
+            "peak_kib": 11996,
+            "reopen_kib": 8252,
+            "elapsed_ms": 1060.275,
+            "output_bytes": 118
+          },
+          "stream-tui": {
+            "peak_kib": 11824,
+            "reopen_kib": 8328,
+            "idle_rss_kib": 10892,
+            "startup_ms": 410.438,
+            "idle_cpu_ms": 40.0,
+            "echo_ms": 50.399,
+            "first_ms": 485.073,
+            "work_ms": 1904.619,
+            "elapsed_ms": 3100.549,
+            "output_bytes": 43185
+          },
+          "live-cli": {
+            "peak_kib": 13936,
+            "reopen_kib": 8200,
+            "elapsed_ms": 6183.601,
+            "output_bytes": 190
+          },
+          "live-tui": {
+            "peak_kib": 14160,
+            "reopen_kib": 8364,
+            "idle_rss_kib": 11328,
+            "startup_ms": 479.163,
+            "idle_cpu_ms": 40.0,
+            "work_ms": 6497.381,
+            "elapsed_ms": 7795.109,
+            "output_bytes": 16812
+          },
+          "memory": {
+            "peak_kib": 17168,
+            "elapsed_ms": 23228.724,
+            "output_bytes": 64
+          },
+          "jsonl": {
+            "peak_kib": 42268,
+            "elapsed_ms": 41407.47,
+            "output_bytes": 60
+          },
+          "sqlite": {
+            "peak_kib": 5140,
+            "elapsed_ms": 18510.547,
+            "output_bytes": 60
+          },
+          "long-cli": {
+            "peak_kib": 34416,
+            "reopen_kib": 50756,
+            "elapsed_ms": 34203.844,
+            "output_bytes": 67200
+          },
+          "long-sql": {
+            "peak_kib": 15348,
+            "reopen_kib": 11264,
+            "elapsed_ms": 15122.863,
+            "output_bytes": 67200
+          },
+          "long-tui": {
+            "peak_kib": 34432,
+            "reopen_kib": 50864,
+            "idle_rss_kib": 11084,
+            "startup_ms": 462.447,
+            "idle_cpu_ms": 30.0,
+            "work_ms": 37001.692,
+            "elapsed_ms": 38607.109,
+            "output_bytes": 2217602
+          },
+          "long-sql-tui": {
+            "peak_kib": 15760,
+            "reopen_kib": 11192,
+            "idle_rss_kib": 11872,
+            "startup_ms": 558.701,
+            "idle_cpu_ms": 30.0,
+            "work_ms": 22676.44,
+            "elapsed_ms": 24189.258,
+            "output_bytes": 2219295
+          }
+        },
+        {
+          "boot": {
+            "machine": "aarch64",
+            "seconds": 9.58,
+            "physical_kib": 262144,
+            "usable_kib": 249732,
+            "swap_kib": 0
+          },
+          "loader": {
+            "files": [
+              "/usr/lib/libcrypto.so.3",
+              "/usr/lib/libyaml-0.so.2",
+              "/usr/lib/libgit2.so.1.9",
+              "/usr/lib/libsqlite3.so.0",
+              "/usr/lib/libexpat.so.1",
+              "/usr/lib/libzstd.so.1",
+              "/usr/lib/libstdc++.so.6",
+              "/lib/libgcc_s.so.1",
+              "/lib/ld-musl-aarch64.so.1",
+              "/usr/lib/libutf8proc.so.3",
+              "/usr/lib/libcurl.so.4",
+              "/usr/lib/libuv.so.1",
+              "/usr/lib/libssl.so.3"
+            ]
+          },
+          "tui": {
+            "peak_kib": 11824,
+            "reopen_kib": 8192,
+            "idle_rss_kib": 10840,
+            "startup_ms": 1010.821,
+            "idle_cpu_ms": 40.0,
+            "echo_ms": 76.553,
+            "work_ms": 853.98,
+            "elapsed_ms": 2748.27,
+            "output_bytes": 8836
+          },
+          "warm-tui": {
+            "peak_kib": 11772,
+            "reopen_kib": 8452,
+            "idle_rss_kib": 10848,
+            "startup_ms": 515.915,
+            "idle_cpu_ms": 30.0,
+            "echo_ms": 102.699,
+            "work_ms": 791.919,
+            "elapsed_ms": 2178.593,
+            "output_bytes": 8797
+          },
+          "startup-cli": {
+            "peak_kib": 8296,
+            "elapsed_ms": 359.213,
+            "output_bytes": 0
+          },
+          "cli": {
+            "peak_kib": 11636,
+            "reopen_kib": 8252,
+            "elapsed_ms": 1154.506,
+            "output_bytes": 118
+          },
+          "stream-tui": {
+            "peak_kib": 12136,
+            "reopen_kib": 8196,
+            "idle_rss_kib": 11068,
+            "startup_ms": 490.56,
+            "idle_cpu_ms": 30.0,
+            "echo_ms": 63.87,
+            "first_ms": 550.433,
+            "work_ms": 1895.221,
+            "elapsed_ms": 3194.696,
+            "output_bytes": 43198
+          },
+          "live-cli": {
+            "peak_kib": 13708,
+            "reopen_kib": 8120,
+            "elapsed_ms": 5481.872,
+            "output_bytes": 190
+          },
+          "live-tui": {
+            "peak_kib": 14004,
+            "reopen_kib": 8360,
+            "idle_rss_kib": 11024,
+            "startup_ms": 408.762,
+            "idle_cpu_ms": 30.0,
+            "work_ms": 4961.743,
+            "elapsed_ms": 6147.108,
+            "output_bytes": 18473
+          },
+          "memory": {
+            "peak_kib": 17148,
+            "elapsed_ms": 23687.081,
+            "output_bytes": 64
+          },
+          "jsonl": {
+            "peak_kib": 42112,
+            "elapsed_ms": 40381.118,
+            "output_bytes": 60
+          },
+          "sqlite": {
+            "peak_kib": 5176,
+            "elapsed_ms": 17008.453,
+            "output_bytes": 60
+          },
+          "long-cli": {
+            "peak_kib": 34400,
+            "reopen_kib": 50848,
+            "elapsed_ms": 29939.124,
+            "output_bytes": 67200
+          },
+          "long-sql": {
+            "peak_kib": 15424,
+            "reopen_kib": 11280,
+            "elapsed_ms": 15231.051,
+            "output_bytes": 67200
+          },
+          "long-tui": {
+            "peak_kib": 34196,
+            "reopen_kib": 50772,
+            "idle_rss_kib": 10920,
+            "startup_ms": 499.652,
+            "idle_cpu_ms": 30.0,
+            "work_ms": 35717.05,
+            "elapsed_ms": 37140.452,
+            "output_bytes": 2218734
+          },
+          "long-sql-tui": {
+            "peak_kib": 15840,
+            "reopen_kib": 11372,
+            "idle_rss_kib": 12140,
+            "startup_ms": 500.82,
+            "idle_cpu_ms": 30.0,
+            "work_ms": 21755.252,
+            "elapsed_ms": 22979.68,
+            "output_bytes": 2220311
+          }
+        }
+      ],
+      "medians_and_maxima": {
+        "boot": {
+          "seconds": 6.757,
+          "max_seconds": 9.58
+        },
+        "tui": {
+          "peak_kib": 11808,
+          "reopen_kib": 8192,
+          "idle_rss_kib": 10748,
+          "startup_ms": 655.541,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 62.13,
+          "work_ms": 661.823,
+          "elapsed_ms": 2114.185,
+          "output_bytes": 8878,
+          "max_peak_kib": 11824,
+          "max_reopen_kib": 8300
+        },
+        "warm-tui": {
+          "peak_kib": 11964,
+          "reopen_kib": 8252,
+          "idle_rss_kib": 11136,
+          "startup_ms": 372.62,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 60.31,
+          "work_ms": 595.512,
+          "elapsed_ms": 1750.059,
+          "output_bytes": 8964,
+          "max_peak_kib": 12080,
+          "max_reopen_kib": 8452
+        },
+        "startup-cli": {
+          "peak_kib": 8048,
+          "elapsed_ms": 355.343,
+          "output_bytes": 0,
+          "max_peak_kib": 8296
+        },
+        "cli": {
+          "peak_kib": 11756,
+          "reopen_kib": 8252,
+          "elapsed_ms": 1060.275,
+          "output_bytes": 118,
+          "max_peak_kib": 11996,
+          "max_reopen_kib": 8252
+        },
+        "stream-tui": {
+          "peak_kib": 12076,
+          "reopen_kib": 8208,
+          "idle_rss_kib": 10892,
+          "startup_ms": 410.438,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 50.399,
+          "first_ms": 485.073,
+          "work_ms": 1895.221,
+          "elapsed_ms": 3100.549,
+          "output_bytes": 43198,
+          "max_peak_kib": 12136,
+          "max_reopen_kib": 8328
+        },
+        "live-cli": {
+          "peak_kib": 13708,
+          "reopen_kib": 8200,
+          "elapsed_ms": 5481.872,
+          "output_bytes": 190,
+          "max_peak_kib": 13936,
+          "max_reopen_kib": 8204
+        },
+        "live-tui": {
+          "peak_kib": 14004,
+          "reopen_kib": 8360,
+          "idle_rss_kib": 11140,
+          "startup_ms": 408.762,
+          "idle_cpu_ms": 30.0,
+          "work_ms": 4961.743,
+          "elapsed_ms": 6147.108,
+          "output_bytes": 17077,
+          "max_peak_kib": 14160,
+          "max_reopen_kib": 8364
+        },
+        "memory": {
+          "peak_kib": 17168,
+          "elapsed_ms": 23228.724,
+          "output_bytes": 64,
+          "max_peak_kib": 17196
+        },
+        "jsonl": {
+          "peak_kib": 42268,
+          "elapsed_ms": 40381.118,
+          "output_bytes": 60,
+          "max_peak_kib": 42268
+        },
+        "sqlite": {
+          "peak_kib": 5140,
+          "elapsed_ms": 17008.453,
+          "output_bytes": 60,
+          "max_peak_kib": 5176
+        },
+        "long-cli": {
+          "peak_kib": 34408,
+          "reopen_kib": 50756,
+          "elapsed_ms": 34203.844,
+          "output_bytes": 67200,
+          "max_peak_kib": 34416,
+          "max_reopen_kib": 50848
+        },
+        "long-sql": {
+          "peak_kib": 15424,
+          "reopen_kib": 11264,
+          "elapsed_ms": 15231.051,
+          "output_bytes": 67200,
+          "max_peak_kib": 15512,
+          "max_reopen_kib": 11280
+        },
+        "long-tui": {
+          "peak_kib": 34432,
+          "reopen_kib": 50772,
+          "idle_rss_kib": 11084,
+          "startup_ms": 462.447,
+          "idle_cpu_ms": 30.0,
+          "work_ms": 37001.692,
+          "elapsed_ms": 38607.109,
+          "output_bytes": 2218734,
+          "max_peak_kib": 34436,
+          "max_reopen_kib": 50864
+        },
+        "long-sql-tui": {
+          "peak_kib": 15760,
+          "reopen_kib": 11336,
+          "idle_rss_kib": 11872,
+          "startup_ms": 558.701,
+          "idle_cpu_ms": 30.0,
+          "work_ms": 22676.44,
+          "elapsed_ms": 24189.258,
+          "output_bytes": 2220311,
+          "max_peak_kib": 15840,
+          "max_reopen_kib": 11372
+        }
+      },
+      "idle_median_within_10ms": {
+        "tui": false,
+        "warm-tui": false,
+        "stream-tui": false,
+        "live-tui": false,
+        "long-tui": false,
+        "long-sql-tui": false
+      }
+    }
+  }
+}

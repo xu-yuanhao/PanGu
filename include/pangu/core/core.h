@@ -126,6 +126,13 @@ typedef struct pangu_core pangu_core;
 typedef struct { pangu_allocator allocator; } pangu_core_config;
 /* On failure *out is NULL. A NULL config selects malloc/free. */
 pangu_status pangu_core_create(const pangu_core_config *config, pangu_core **out);
+/* Create an independently owned transcript on the standard heap. Only messages
+ * are copied, never queues, hooks or runtime settings. The first fork of an
+ * ordinary Core copies payloads; subsequent forks share immutable blocks.
+ * Serialize use and destruction of all related forks on one owner thread.
+ * Synchronous, no callbacks or cancellation. BUSY for a running source.
+ * On failure *out is NULL. Destroy each result with pangu_core_destroy. */
+pangu_status pangu_core_fork_messages(const pangu_core *source, pangu_core **out);
 /* Destruction during a callback is ignored. Destroy after the run settles. */
 void pangu_core_destroy(pangu_core *core);
 /* Deep-copy append is transactional, including allocation failure. */

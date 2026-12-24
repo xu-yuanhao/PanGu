@@ -84,6 +84,8 @@ typedef pangu_status (*pangu_model_fn)(void *ctx, pangu_core *transcript,
     pangu_model_sink sink, void *sink_ctx);
 /* Providers that consume a transformed/converted request receive immutable
  * request messages separately from the owner used for state/cancellation.
+ * The default conversion borrows non-custom messages in source order.
+ * Do not retain a message or its slices beyond provider return.
  * Request views expire on provider return. transform/convert write deep copies
  * to output using pangu_core_append; errors must be returned, never thrown. */
 typedef pangu_status (*pangu_request_fn)(void *ctx,pangu_core *owner,
@@ -360,6 +362,9 @@ pangu_slice pangu_core_active_api_key(const pangu_core *);
 pangu_slice pangu_core_active_options(const pangu_core *);
 /* Adapter entry for on_provider_event. INVALID outside a run or for invalid
  * pointer/length, OK when no observer is installed. Does not retain event data. */
+/* PANGU_CORE_TEXT_ONLY accepts text blocks only. Tool registration,
+ * execution and JSON payload preparation return PANGU_INVALID. Queueing,
+ * reset, model events and cancellation retain the regular Core contract. */
 /* Direct adapter helpers, INVALID outside run. prepare_payload validates JSON
  * using yyjson and returns an owned single JSON block in *out, or NULL on error.
  * Destroy output after sending; allocator context must outlive it. Replacement
@@ -367,6 +372,11 @@ pangu_slice pangu_core_active_options(const pangu_core *);
  * observe_response does not retain data and is OK without an installed hook.
  * Proxy adapters do not invoke these unsupported provider-specific hooks. */
 pangu_status pangu_core_prepare_payload(pangu_core *,pangu_slice,pangu_core **out);
+/* For adapters already owning input.data[0..input.len). Validates JSON and
+ * invokes the same synchronous hook on the calling run thread, without
+ * retaining input or polling cancellation. OK with *out NULL keeps input.
+ * A replacement is owned as above. Errors leave *out NULL. */
+pangu_status pangu_core_prepare_payload_override(pangu_core *,pangu_slice input,pangu_core **out);
 pangu_status pangu_core_observe_response(pangu_core *,const pangu_provider_response *);
 pangu_status pangu_core_observe_provider_event(pangu_core *,pangu_slice event_json);
 const pangu_model_config *pangu_core_active_model(const pangu_core *);

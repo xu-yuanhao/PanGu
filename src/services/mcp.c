@@ -1,6 +1,7 @@
 /* Pi MCP client/stdio semantics.
  * Native synchronous private libuv loop; no second protocol implementation in
  * Core. */
+#include "scope-stop.h"
 #include "mcp-client.h"
 #include <signal.h>
 #include <stdio.h>
@@ -17,6 +18,7 @@
 #define SL(s) ((pangu_slice){s, sizeof(s) - 1})
 typedef struct {
   client base;
+  atomic_int stop;
   uv_loop_t loop;
 #ifdef _WIN32
   HANDLE process, job;
@@ -33,6 +35,11 @@ typedef struct {
   size_t used, capacity, limit;
   int discard;
 } stdio_client;
+static int stopped(stdio_client *c, pangu_core *core) {
+  if (!atomic_load(&c->stop)) return core && pangu_core_is_cancelled(core);
+  if (core) pangu_core_cancel(core);
+  return 1;
+}
 static int same(yyjson_val *v, const char *s) {
   return yyjson_is_str(v) && yyjson_get_len(v) == strlen(s) &&
          !memcmp(yyjson_get_str(v), s, strlen(s));
@@ -314,7 +321,7 @@ static pangu_status request(client *base, const char *method,
       c->busy ? "MCP connection busy" : "MCP connection closed";
   if (c->busy || c->closed || c->io_error)
     return PANGU_TOOL_ERROR;
-  if (core && pangu_core_is_cancelled(core))
+  if (stopped(c, core))
     return PANGU_CANCELLED;
   c->busy = 1;
   c->waiting = ++c->next_id;
@@ -324,7 +331,7 @@ static pangu_status request(client *base, const char *method,
   while (st == PANGU_OK && !c->response) {
     if (c->base.cfg.poll)
       c->base.cfg.poll(c->base.cfg.poll_ctx);
-    if (core && pangu_core_is_cancelled(core)) {
+    if (stopped(c, core)) {
       st = PANGU_CANCELLED;
       break;
     }
@@ -395,6 +402,8 @@ static pg_status apply(pg_scope *scope, const void *config, size_t size) {
     free(c);
     return st;
   }
+  st = watch_scope_stop(scope, &c->stop);
+  if (st) return st;
   if (uv_timer_init(&c->loop, &c->tick))
     return PG_FAILED;
   c->timer = 1;

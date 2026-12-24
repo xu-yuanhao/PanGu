@@ -9,6 +9,7 @@ import tempfile
 import termios
 import time
 
+pi = os.getenv("PG_TEST_PI", "1") == "1"
 exe = str(Path(sys.argv[1]).resolve())
 from session_pty import Terminal as BaseTerminal
 
@@ -34,12 +35,15 @@ with tempfile.TemporaryDirectory() as d:
         t.send(b'/switch 6\r'); t.until(b'Current leaf: 6')
         t.until(b'Assistant: new-branch')
         t.send(b'/compact 0\r'); t.until(b'Compacting context')
-        # Cancel + immediate input must wait for compaction return, then run.
-        t.send(b'\x03after-cancel\r')
-        t.until(b'Compaction cancelled; context unchanged')
-        t.until(b'Assistant: after-cancel'); t.until(b'Tokens:')
-        t.send(b'/compact 0\r'); t.until(b'Compaction complete')
-        t.until(b'fixture model summary')
+        if pi:
+            # Cancel + immediate input must wait for compaction return, then run.
+            t.send(b'\x03after-cancel\r')
+            t.until(b'Compaction cancelled; context unchanged')
+            t.until(b'Assistant: after-cancel'); t.until(b'Tokens:')
+            t.send(b'/compact 0\r'); t.until(b'Compaction complete')
+            t.until(b'fixture model summary')
+        else:
+            t.until(b'Compaction failed; context unchanged')
         t.send(b'slow\r')
         # Provider polls while busy: mutation must be diagnosed, never enqueued.
         time.sleep(.08)
@@ -62,7 +66,7 @@ with tempfile.TemporaryDirectory() as d:
         assert b'new-branch' not in replay and b'fixture model summary' not in replay
         t.send(b'/expand\r'); t.until(b'Details expanded')
         t.send(b'/fold\r'); t.until(b'Details folded')
-        t.send(b'/tree\r'); t.until(b'compaction')
+        t.send(b'/tree\r'); t.until(b'compaction' if pi else b'4 message')
         t.send(b'\x03')
         t.close()
     finally:
@@ -75,9 +79,12 @@ with tempfile.TemporaryDirectory() as d:
             t.until(b'Assistant: old-branch')
             t.send(b'/compact 0\r')
             if mode in ('direct', 'legacy-config', 'oldprefix', 'history-prefix'):
-                t.until(b'Compaction complete')
-                t.until(b'fixture model summary')
-                t.send(b'/switch 4\r'); t.until(b'Assistant: old-branch')
+                if pi:
+                    t.until(b'Compaction complete')
+                    t.until(b'fixture model summary')
+                    t.send(b'/switch 4\r'); t.until(b'Assistant: old-branch')
+                else:
+                    t.until(b'Compaction failed; context unchanged')
             elif mode == 'missing':
                 t.until(b'Compaction requires an available pangu.model provider')
             else:

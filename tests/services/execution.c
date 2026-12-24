@@ -50,9 +50,11 @@ static pangu_status model(void *ctx,pangu_core *c,pangu_model_sink sink,void *ou
   }
   return sink(out,&m,1);
 }
-typedef struct { pangu_core *core; uint64_t start; int enabled; } polling;
+#include "close-barrier.h"
+typedef struct { close_barrier *closing; pangu_core *core; uint64_t start; int enabled; } polling;
 static void poll(void *ctx) {
   polling *p=ctx;
+  enter_close(p->closing);
   if(p->enabled && uv_hrtime()-p->start>100000000) pangu_core_cancel(p->core);
 }
 static pangu_status injected(void *ctx,pangu_core *c,const pg_process_request *r,pg_process_output emit,void *out,int *code) {
@@ -135,7 +137,33 @@ int main(int argc,char **argv) {
     CHECK(pangu_core_run(c,&m,1,&loop)==PANGU_CANCELLED);
     polling_state.enabled=0; uv_sleep(650);
     char marker[4096]; snprintf(marker,sizeof(marker),"%s/cancelled-child",argv[1]); f=fopen(marker,"r"); CHECK(!f);
-    pangu_core_destroy(c); pg_lease_release(lease); CHECK(pg_scope_dispose(scope)==PG_OK);
+    close_barrier barrier;
+    arm_close(&barrier, scope);
+    polling_state.closing = &barrier;
+    step = 0;
+    CHECK(pangu_core_run(c,&m,1,&loop)==PANGU_CANCELLED);
+    finish_close(&barrier, lease);
+    polling_state.closing = NULL;
+#ifdef PG_LIVE_MODULE
+    for (int round=0; round<2; ++round) {
+      live_probe probe = {.root=pg_host_root(host), .provider=&pg_execution_tools_plugin,
+                          .name=PG_NAME(PG_EXECUTION_TOOLS_SERVICE)};
+      load_live(&probe,(live_config){NULL,&config,sizeof(config),&config.poll,&config.poll_ctx},
+                &scope,&lease);
+      s=pg_lease_table(lease);
+      loop.tools=s->tools;
+      loop.tool_count=s->count;
+      arm_live(&barrier, scope, &probe);
+      polling_state.closing=&barrier;
+      step=0;
+      CHECK(pangu_core_run(c,&m,1,&loop)==PANGU_CANCELLED);
+      finish_live(&barrier,lease,&probe,scope);
+      polling_state.closing=NULL;
+    }
+#endif
+    pangu_core_destroy(c);
+    uv_sleep(650);
+    CHECK(!fopen(marker, "r"));
     CHECK(pg_service_acquire(pg_host_root(host),PG_NAME(PG_EXECUTION_TOOLS_SERVICE),1,&lease)==PG_NOT_FOUND);
   }
   config.environment=(pg_execution_environment){NULL,injected}; config.shell="host-shell";

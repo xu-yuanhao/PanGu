@@ -55,7 +55,7 @@ static void run_core(const pg_tools_service *tools) {
 }
 typedef struct {
   pg_lease *lease;
-  uv_sem_t started;
+  uv_sem_t started, closing;
   int *cleaned;
 } pending;
 static pangu_status capture(void *ctx, const pangu_message *m, int final) {
@@ -64,10 +64,14 @@ static pangu_status capture(void *ctx, const pangu_message *m, int final) {
   CHECK(equals(m->content[0].data, SL("external native result")));
   return PANGU_OK;
 }
+static void signal_close(void *ctx) {
+  pending *p = ctx;
+  uv_sem_post(&p->closing);
+}
 static void use_lease(void *ctx) {
   pending *p = ctx;
   uv_sem_post(&p->started);
-  uv_sleep(60);
+  uv_sem_wait(&p->closing);
   CHECK(*p->cleaned == 0);
   const pg_tools_service *tools = pg_lease_table(p->lease);
   pangu_content call = {
@@ -100,6 +104,8 @@ int main(int argc, char **argv) {
   run_core(pg_lease_table(lease));
   pending p = {.lease = lease, .cleaned = &cleaned};
   CHECK(uv_sem_init(&p.started, 0) == 0);
+  CHECK(uv_sem_init(&p.closing, 0) == 0);
+  CHECK(pg_scope_on_close(scope, signal_close, &p) == PG_OK);
   uv_thread_t thread;
   CHECK(uv_thread_create(&thread, use_lease, &p) == 0);
   uv_sem_wait(&p.started);
@@ -107,6 +113,7 @@ int main(int argc, char **argv) {
   CHECK(cleaned == 1);
   CHECK(uv_thread_join(&thread) == 0);
   uv_sem_destroy(&p.started);
+  uv_sem_destroy(&p.closing);
   CHECK(pg_service_acquire(pg_host_root(h), PG_NAME(PG_NATIVE_FIXTURE_SERVICE),
                            1, &lease) == PG_NOT_FOUND);
   CHECK(pg_scope_dispose(scope) == PG_OK); /* idempotent, no double dlclose */

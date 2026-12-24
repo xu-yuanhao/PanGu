@@ -2,7 +2,7 @@
 #define PANGU_CORE_SAMPLING_INTERNAL_H
 
 #include <pangu/core/core.h>
-#include "yyjson.h"
+
 
 static inline int pangu_sampling_valid(pangu_sampling_config s) {
     if ((unsigned)s.kind > PANGU_SAMPLING_GRAMMAR) return 0;
@@ -12,6 +12,8 @@ static inline int pangu_sampling_valid(pangu_sampling_config s) {
            (s.openai_lark.len != 0 || s.openai_regex.len != 0);
 }
 
+#ifndef PANGU_CORE_TEXT_ONLY
+#include "yyjson.h"
 static inline yyjson_mut_val *pangu_sampling_json(yyjson_mut_doc *d, pangu_sampling_config s) {
     yyjson_mut_val *obj = yyjson_mut_obj(d);
     if (!obj) return NULL;
@@ -51,4 +53,5 @@ static inline int pangu_sampling_read(yyjson_val *json, pangu_sampling_config *s
     } else return 0;
     return pangu_sampling_valid(*s);
 }
+#endif
 #endif

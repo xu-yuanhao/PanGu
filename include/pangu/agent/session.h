@@ -21,7 +21,9 @@ typedef enum {
   PG_SESSION_CANCELLED,
   PG_SESSION_CORE_ERROR
 } pg_session_status;
-typedef enum { PG_STORE_JSONL, PG_STORE_SQLITE, PG_STORE_MEMORY } pg_session_backend;
+typedef enum {
+  PG_STORE_JSONL, PG_STORE_SQLITE, PG_STORE_MEMORY
+} pg_session_backend;
 typedef struct {
   pangu_slice path;
   pg_session_backend backend;
@@ -51,6 +53,42 @@ typedef struct {
  * (or until their active callback returns). No callback may destroy session. */
 typedef void (*pg_session_listener)(void *, pangu_session *,
                                     const pg_session_event *);
+/* A driver instance is owned by its session scope. All callbacks run on the
+ * session owner thread. run borrows the draft Core, count prompts and config
+ * only until return. Produce Core events on that draft for transactional
+ * publication. cancel may run reentrantly during run, must not destroy or
+ * reenter the session. Never retain the draft or borrowed prompt data. */
+typedef struct {
+  void *context;
+  pangu_status (*run)(void *, pangu_core *, const pangu_message *, size_t,
+                      const pangu_loop_config *);
+  void (*cancel)(void *, pangu_core *);
+} pg_execution_driver;
+/* A plugin registers this table and its context on the application scope.
+ * The options backend selects only the built-in provider when no override exists.
+ * All calls are synchronous on the session owner thread, never reentrant or
+ * asynchronously cancelled. Table and context must outlive session close.
+ * open exclusively creates from initial or loads an existing record; pass
+ * its complete bytes exactly once to receive, propagating any error. All
+ * slices and receive context are borrowed only during the call. On success
+ * transfer a non-null handle to the session; on failure clean up locally.
+ * append receives one borrowed LF-terminated revision. Commit it atomically
+ * on OK or preserve the previous journal. Serialize writers per path.
+ * close releases the handle exactly once, including on restore failure. */
+#define PG_STORAGE_SERVICE "pangu.session.storage"
+#define PG_STORAGE_ABI 2u
+typedef pg_session_status (*pg_storage_receive)(void *, pangu_slice);
+typedef struct {
+  size_t size;
+  pg_session_status (*open)(void *, const pg_session_options *, pangu_slice initial,
+                            pg_storage_receive, void *, void **, pg_session_diagnostic *);
+  pg_session_status (*append)(void *, pangu_slice);
+  void (*close)(void *);
+} pg_storage_service;
+/* Borrowed static table (NULL for an unavailable backend), context is NULL. */
+const pg_storage_service *pg_storage_builtin(pg_session_backend);
+pg_session_status pg_session_open_with_storage(const pg_session_options *,
+    const pg_storage_service *, void *context, pangu_session **, pg_session_diagnostic *);
 pg_session_status pg_session_open(const pg_session_options *, pangu_session **,
                                   pg_session_diagnostic *);
 pg_session_status pg_session_subscribe(pangu_session *, pg_session_listener,
@@ -108,13 +146,13 @@ pg_session_status pg_session_rollback(pangu_session *);
  * Caller owns config and credentials; neither is serialized. Actual provider
  * response_model/response_id/raw_stop_reason slices are stored verbatim with
  * messages, independently of requested model/provider. Empty fields are omitted
- * from snapshots; old snapshots without these fields load as empty.
+ * from the journal.
  * diagnostics_json/deferred_json/nested_calls_json are copied encoded JSON
  * bytes, preserving []/{}/null members/zero values without normalization.
  * Encoding uses JSON strings, as details_json does; interpretation/shape
  * validation at model protocol boundaries remains with the producer/provider.
  * end_turn is an optional boolean: explicit false keeps has_end_turn=1;
- * missing legacy fields yield has_end_turn=0 and empty metadata slices.
+ * absent fields yield has_end_turn=0 and empty metadata slices.
  * Producers redact sensitive metadata before submission. */
 pg_session_status pg_session_run(pangu_session *, const pangu_message *, size_t,
                                  const pangu_loop_config *);
@@ -123,9 +161,9 @@ pg_session_status pg_session_run(pangu_session *, const pangu_message *, size_t,
  * USER TEXT blocks are concatenated, without separators, for input history.
  * Both arrays are copied through synchronous run return. History is attached
  * atomically to the actual committed USER, never to failed/unplaced inputs.
- * Legacy run/append do not assert raw provenance. Enqueue keeps original text
+ * Direct run/append do not assert raw provenance. Enqueue keeps original text
  * pending until placement; queue acceptance alone is not history. Enqueue
- * accepts NULL original to mark legacy/unknown provenance explicitly. A
+ * accepts NULL original to mark unknown provenance explicitly. A
  * non-NULL original must be USER; both messages are copied before acceptance
  * publication and may be released when enqueue returns. All calls use the
  * session owner thread; run cancellation keeps only actually committed USERs. */
@@ -138,7 +176,7 @@ pg_session_status pg_session_enqueue_input(pangu_session *, pangu_queue_kind,
 typedef pg_session_status (*pg_input_history_sink)(void *, pangu_slice);
 /* Active branch/projected context, oldest to newest, excluding synthetic
  * compaction/reset messages and pending queues. No raw text for any projected
- * USER means NOT_FOUND with no sink calls (legacy unavailable, not inferred).
+ * USER means NOT_FOUND with no sink calls (provenance unavailable, not inferred).
  * Slices borrow only through sink return; a copied snapshot pins callbacks.
  * Synchronous owner thread, no model calls/mutations/cancellation operation.
  * Stop and propagate sink errors; no callback is retained. */

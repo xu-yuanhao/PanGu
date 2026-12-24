@@ -1,4 +1,5 @@
 #include <pangu/services/tools.h>
+#include "extension-internal.h"
 #include <stdlib.h>
 #include <string.h>
 typedef struct {
@@ -79,4 +80,12 @@ pg_status pg_tools_aggregate_install(pg_scope *parent, pg_name output,
                       count,
                       apply};
   return pg_plugin_install(parent, &plugin, &cfg, sizeof(cfg), out);
+}
+
+pg_status pg_tools_aggregate_publish(pg_scope *owner, pg_name output,
+                                     const pg_dependency *sources, size_t count,
+                                     pg_scope **out) {
+  pg_status rc = pg_tools_aggregate_install(owner, output, sources, count, out);
+  if (rc == PG_OK) pg_export_child(*out);
+  return rc;
 }

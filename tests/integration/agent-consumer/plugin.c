@@ -13,13 +13,30 @@ static pangu_status request(void *ctx,pangu_core *owner,const pangu_core *input,
     pangu_message reply={.role=PANGU_ASSISTANT,.content=&content,.content_count=1,.stop_reason=PANGU_DEFERRED,
         .diagnostics_json={"[]",2},.deferred_json={handle,sizeof(handle)-1},.has_end_turn=1};
     pangu_assistant_event event={.kind=PANGU_ASSISTANT_DONE,.reason=PANGU_DEFERRED};
+#ifdef TEST_DURABLE
+    size_t count = pangu_core_message_count(input);
+    const pangu_message *last = NULL;
+    while (count) {
+        last = pangu_core_message_at(input, --count);
+        if (last->role == PANGU_USER) break;
+    }
+    if (last && last->role == PANGU_USER && last->content_count &&
+        last->content[0].data.len == 4 && !memcmp(last->content[0].data.data, "next", 4))
+        requests = 1;
+    reply.stop_reason = event.reason = PANGU_STOP;
+    reply.deferred_json = (pangu_slice){0};
+#endif
+#ifdef TEST_CODEMODE
+    static const char echo[]="codemode";
+#else
     static const char echo[]="mcp__sdk__echo";
+#endif
     pg_lease *lease=0;
     if (requests++==0 && host->acquire(installed_scope,PG_NAME(PG_TOOLS_SERVICE),1,&lease)==PG_OK) {
         const pg_tools_service *tools=host->table(lease);
         for (size_t i=0;tools && i<tools->count;++i) {
             pangu_slice name=tools->tools[i].name;
-            if (name.len!=sizeof(echo)-1 || memcmp(name.data,echo,sizeof(echo)-1)) continue;
+            if (name.len!=14 || memcmp(name.data,"mcp__sdk__echo",14)) continue;
             content=(pangu_content){.kind=PANGU_TOOL_CALL,.name={echo,sizeof(echo)-1},
                 .id={"installed-mcp",13},.data={"{\"text\":\"SDK\"}",14}};
             reply.stop_reason=PANGU_TOOL_USE;event.reason=PANGU_TOOL_USE;

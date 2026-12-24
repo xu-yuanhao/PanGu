@@ -3,7 +3,7 @@
 #include <limits.h>
 #include <stdio.h>
 #include <pangu/services/tools.h>
-#include <pangu/services/schema.h>
+#include "tool-schema.h"
 #include <pangu/services/images.h>
 #include <stdlib.h>
 #include <string.h>
@@ -253,7 +253,7 @@ static pangu_status validate_arguments(void *ctx, pangu_slice schema,
   file_tools *f=ctx;
   if (f->config.validate_arguments)
     return f->config.validate_arguments(f->config.validator_ctx,schema,args,sink,sink_ctx);
-  return pg_schema_normalize(NULL,schema,args,sink,sink_ctx);
+  return pg_tool_normalize(schema,args,sink,sink_ctx);
 }
 /* Pi Coding Agent read/truncateHead: select first, then bound whole lines. */
 static pangu_status page(yyjson_val *root, char **bytes, size_t *length,
@@ -630,8 +630,8 @@ static pg_status install(pg_scope *scope, const void *cfg, size_t size) {
           ",\"required\":[\"path\"],\"additionalProperties\":false}"),
       .ctx = f,
       .validate = config->validate ? validate : NULL,
-      .validate_call = (!config->validate_arguments && config->validate==pg_schema_validate)?pg_schema_normalize_tool:NULL,
-      .validate_arguments = (config->validate_arguments || config->validate==pg_schema_validate)?validate_arguments:NULL,
+      .validate_call = PG_TOOL_NORMALIZER(config),
+      .validate_arguments = PG_TOOL_ARGUMENTS(config)?validate_arguments:NULL,
       .execute = execute};
   f->tools[1] = (pangu_tool){
       .name = SL("write"),
@@ -643,8 +643,8 @@ static pg_status install(pg_scope *scope, const void *cfg, size_t size) {
              "\"path\",\"content\"],\"additionalProperties\":false}"),
       .ctx = f,
       .validate = config->validate ? validate : NULL,
-      .validate_call = (!config->validate_arguments && config->validate==pg_schema_validate)?pg_schema_normalize_tool:NULL,
-      .validate_arguments = (config->validate_arguments || config->validate==pg_schema_validate)?validate_arguments:NULL,
+      .validate_call = PG_TOOL_NORMALIZER(config),
+      .validate_arguments = PG_TOOL_ARGUMENTS(config)?validate_arguments:NULL,
       .execute = execute,
       .execution_mode = PANGU_TOOLS_SEQUENTIAL};
   f->tools[2] = (pangu_tool){
@@ -652,8 +652,8 @@ static pg_status install(pg_scope *scope, const void *cfg, size_t size) {
       .description = SL("Replace unique non-overlapping original text regions in one file"),
       .schema_json = SL("{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"edits\":{\"type\":\"array\",\"minItems\":1,\"items\":{\"type\":\"object\",\"properties\":{\"oldText\":{\"type\":\"string\",\"minLength\":1},\"newText\":{\"type\":\"string\"}},\"required\":[\"oldText\",\"newText\"],\"additionalProperties\":false}}},\"required\":[\"path\",\"edits\"],\"additionalProperties\":false}"),
       .ctx = f, .validate = config->validate ? validate : NULL,
-      .validate_call = (!config->validate_arguments && config->validate==pg_schema_validate)?pg_schema_normalize_tool:NULL,
-      .validate_arguments = (config->validate_arguments || config->validate==pg_schema_validate)?validate_arguments:NULL, .execute = execute,
+      .validate_call = PG_TOOL_NORMALIZER(config),
+      .validate_arguments = PG_TOOL_ARGUMENTS(config)?validate_arguments:NULL, .execute = execute,
       .execution_mode = PANGU_TOOLS_SEQUENTIAL};
   f->service = (pg_tools_service){f->tools, 3};
   pg_status st = pg_scope_defer(scope, destroy, f);

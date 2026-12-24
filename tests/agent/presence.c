@@ -1,4 +1,4 @@
-/* Session codec regression: actual JSONL/SQLite consumers and legacy decode. */
+/* Session codec regression: actual JSONL/SQLite consumers and strict decoding. */
 #include "internal.h"
 #include <assert.h>
 #include <pangu/core/proxy_request.h>
@@ -131,76 +131,6 @@ static void release(void *ctx, void *p) {
   (void)ctx;
   free(p);
 }
-static void legacy_sessions(void) {
-  for (int b = PG_STORE_JSONL; b <= PG_STORE_SQLITE; b++) {
-    const char *path = b == PG_STORE_JSONL ? "legacy-presence.jsonl"
-                                           : "legacy-presence.sqlite";
-    remove(path);
-    pg_session_options options = {{path, strlen(path)}, b, 1, 0};
-    pangu_session *session = NULL;
-    assert(pg_session_open(&options, &session, NULL) == PG_SESSION_OK);
-    yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
-    yyjson_mut_val *root = yyjson_mut_obj(d), *messages = yyjson_mut_arr(d);
-    assert(root && messages);
-    yyjson_mut_doc_set_root(d, root);
-    assert(yyjson_mut_obj_add_str(d, root, "format", "pangu.session"));
-    assert(yyjson_mut_obj_add_uint(d, root, "version", 1));
-    assert(yyjson_mut_obj_add_uint(d, root, "seq", 1));
-    assert(yyjson_mut_obj_add_obj(d, root, "documents"));
-    assert(yyjson_mut_obj_add_val(d, root, "messages", messages));
-    pangu_core *expected = NULL;
-    assert(pangu_core_create(NULL, &expected) == PANGU_OK);
-    for (int role = PANGU_ASSISTANT; role <= PANGU_TOOL_RESULT; role++) {
-      pangu_content c = {.kind = PANGU_TEXT,
-                         .data = S(""),
-                         .signature = S(""),
-                         .tool_namespace = S(""),
-                         .arguments_error = S("")};
-      pangu_message m = {.role = role,
-                         .content = &c,
-                         .content_count = 1,
-                         .tool_call_id = S("id"),
-                         .tool_name = S("tool"),
-                         .error = S(""),
-                         .provider_thinking_level = S("")};
-      yyjson_mut_val *v = pg_encode_message(d, &m);
-      assert(v && yyjson_mut_obj_remove_key(v, "presence"));
-      assert(yyjson_mut_arr_add_val(messages, v));
-      m.presence = role == PANGU_ASSISTANT ? PANGU_MESSAGE_HAS_THINKING_LEVEL
-                                           : PANGU_MESSAGE_HAS_USAGE;
-      m.error = m.provider_thinking_level = c.signature = c.tool_namespace =
-          c.arguments_error = (pangu_slice){0};
-      assert(pangu_core_append(expected, &m) == PANGU_OK);
-    }
-    size_t len = 0;
-    char *text = yyjson_mut_write(d, 0, &len);
-    assert(text);
-    /* Exercise the real storage write and open/restore consumers. */
-    size_t prefix = b == PG_STORE_JSONL ? session->log_len : 0;
-    char *log = malloc(prefix + len + 1);
-    assert(log);
-    if (prefix)
-      memcpy(log, session->log, prefix);
-    memcpy(log + prefix, text, len);
-    log[prefix + len] = '\n';
-    assert(pg_agent_store_write(session, log, prefix + len + 1) == PG_SESSION_OK);
-    free(log);
-    free(text);
-    yyjson_mut_doc_free(d);
-    pg_session_destroy(session);
-    options.create = 0;
-    assert(pg_session_open(&options, &session, NULL) == PG_SESSION_OK);
-    equal_wire(expected, pg_session_messages(session));
-    assert(pg_session_begin(session) == PG_SESSION_OK);
-    assert(pg_session_commit(session) == PG_SESSION_OK);
-    pg_session_destroy(session);
-    assert(pg_session_open(&options, &session, NULL) == PG_SESSION_OK);
-    equal_wire(expected, pg_session_messages(session));
-    pg_session_destroy(session);
-    pangu_core_destroy(expected);
-    remove(path);
-  }
-}
 static void codec(void) {
   for (int role = PANGU_ASSISTANT; role <= PANGU_TOOL_RESULT; role++) {
     pangu_content c = {.kind = PANGU_TEXT, .data = S("")};
@@ -219,12 +149,8 @@ static void codec(void) {
     assert(r);
     pangu_core *core = NULL;
     assert(pangu_core_create(NULL, &core) == PANGU_OK);
-    assert(pg_decode_message(yyjson_doc_get_root(r), core) == PG_SESSION_OK);
-    const pangu_message *got = pangu_core_message_at(core, 0);
-    assert(got->presence &
-           (role == PANGU_ASSISTANT ? PANGU_MESSAGE_HAS_THINKING_LEVEL
-                                    : PANGU_MESSAGE_HAS_USAGE));
-    assert(!got->error.data);
+    assert(pg_decode_message(yyjson_doc_get_root(r), core) == PG_SESSION_CORRUPT);
+    assert(!pangu_core_message_count(core));
     pangu_core_destroy(core);
     yyjson_doc_free(r);
     assert(yyjson_mut_obj_add_sint(d, v, "presence", -1));
@@ -236,6 +162,7 @@ static void codec(void) {
     pangu_core_destroy(core);
     yyjson_doc_free(r);
     yyjson_mut_obj_remove_key(v, "presence");
+    assert(yyjson_mut_obj_add_uint(d,v,"presence",0));
     r = yyjson_mut_doc_imut_copy(d, NULL);
     /* Core deep-copy allocation failure propagates and leaves no message. */
     int failing = 0;
@@ -286,7 +213,6 @@ static void codec(void) {
 }
 int main(void) {
   sessions();
-  legacy_sessions();
   codec();
   puts("presence");
   return 0;
