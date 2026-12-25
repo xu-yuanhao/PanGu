@@ -82,7 +82,7 @@ mkdir -p "$b/cxx-runtime"
 ln -sfn "$("$triple-g++" -print-file-name=libstdc++.a)" "$b/cxx-runtime/libstdc++.a"
 exe_flags="-L$b/cxx-runtime -static-libstdc++ -Wl,--gc-sections"
 exe_flags+=" $relr_flags"
-cmake -S . -B "$b/app" "${flags[@]}" -DCMAKE_C_FLAGS_RELEASE="-Os -DNDEBUG -ffunction-sections -fdata-sections" -DCMAKE_CXX_FLAGS_RELEASE="-Os -DNDEBUG -ffunction-sections -fdata-sections" -DCMAKE_EXE_LINKER_FLAGS="$exe_flags" -DPANGU_BUILD_TUI=ON -DPANGU_BUILD_PROFILES=ON -DPANGU_BUILD_AGENT=ON -DPANGU_BUILD_SERVICES=ON -DPANGU_AGENT_SQLITE=ON -DPANGU_AGENT_SQLITE_LAZY=ON -DPANGU_SERVICES_LAZY_GIT2=ON
+cmake -S . -B "$b/app" "${flags[@]}" -DCMAKE_C_FLAGS_RELEASE="-Os -DNDEBUG -ffunction-sections -fdata-sections" -DCMAKE_CXX_FLAGS_RELEASE="-Os -DNDEBUG -ffunction-sections -fdata-sections" -DCMAKE_EXE_LINKER_FLAGS="$exe_flags" -DPANGU_BUILD_TUI=ON -DPANGU_BUILD_PROFILES=ON -DPANGU_BUILD_AGENT=ON -DPANGU_BUILD_SERVICES=ON -DPANGU_AGENT_SQLITE=ON -DPANGU_AGENT_SQLITE_LAZY=ON -DPANGU_SERVICES_CURL_LAZY=ON -DPANGU_SERVICES_CRYPTO_LAZY=ON -DPANGU_SERVICES_LAZY_GIT2=ON
 cmake --build "$b/app" --target pangu_agent_budget pangu_agent_profile pangu_agent_cli -j3
 "$triple-gcc" -O2 -Wall -Wextra -Werror tools/integration/boards/measure.c -o "$b/measure"
 PATH=/usr/sbin:$PATH python3 tools/integration/boards/full_image.py "$arch"

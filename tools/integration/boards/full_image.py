@@ -46,6 +46,14 @@ while queue:
     elf = sp.check_output(['readelf', '-ld', path], text=True)
     names = re.findall(r'Shared library: \[(.*?)\]', elf)
     names += re.findall(r'Requesting program interpreter: /lib/(.*?)\]', elf)
+    if path == overlay['/usr/bin/pangu'] and 'PANGU_SERVICES_CURL_LAZY:BOOL=ON' in (b/'app/CMakeCache.txt').read_text():
+        if any(name.startswith('libcurl.') for name in names):
+            raise RuntimeError('libcurl unexpectedly loaded on startup')
+        names.append('libcurl.so.4')
+    if path == overlay['/usr/bin/pangu'] and 'PANGU_SERVICES_CRYPTO_LAZY:BOOL=ON' in (b/'app/CMakeCache.txt').read_text():
+        if any(name.startswith('libcrypto.') for name in names):
+            raise RuntimeError('libcrypto unexpectedly loaded on startup')
+        names.append('libcrypto.so.3')
     if path == overlay['/usr/bin/pangu'] and 'PANGU_AGENT_SQLITE_LAZY:BOOL=ON' in (b/'app/CMakeCache.txt').read_text():
         if 'libsqlite3.so.0' in names:
             raise RuntimeError('SQLite unexpectedly loaded on startup')

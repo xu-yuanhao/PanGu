@@ -1,0 +1,940 @@
+{
+  "platform": "QEMU 8.2.2 TCG, 1 vCPU, 256 MiB, no swap, Buildroot 2025.02.21 Linux 6.12.27 musl; ARMv7 vexpress-a9 Cortex-A9 and AArch64 virt Cortex-A53",
+  "build": "GCC 13.3 Release -Os -g0 -DNDEBUG full product; PANGU_SERVICES_CURL_LAZY=ON, PANGU_SERVICES_CRYPTO_LAZY=ON, PANGU_AGENT_SQLITE_LAZY=ON, PANGU_SERVICES_LAZY_GIT2=ON; static selected libstdc++ archive members; ARM64 DT_RELR",
+  "measurement": "Three independent cold boots per architecture, same deterministic local model/service workload. Raw rows are in the two sibling JSONL files. Live DeepSeek cases were not run because .private/deepseek.env is absent; no real-model result is claimed.",
+  "closure": "runtime_with_ca_bytes includes the stripped CLI, CA bundle and the complete runtime shared-library closure, including lazily loaded curl/OpenSSL/SQLite/libgit2. Loader files are only startup mappings.",
+  "comparison": "delta_vs_p1_full_qemu_linux compares medians with the prior p1-full-qemu-linux.json build on the same virtual-board configuration; it is not a reference-project victory claim.",
+  "limitations": "Virtual boards only; no physical flash, power-loss timing, hardware thermals, live model, or real board inference. idle_cpu_ms uses 100 Hz guest tick accounting over 500 ms.",
+  "boards": {
+    "arm32": {
+      "boot": {
+        "seconds_median": 5.694,
+        "seconds_max": 6.099,
+        "physical_kib": 262144,
+        "swap_kib": 0,
+        "machine": "armv7l"
+      },
+      "loader_files": [
+        "/usr/lib/libyaml-0.so.2",
+        "/usr/lib/libexpat.so.1",
+        "/usr/lib/libzstd.so.1",
+        "/lib/libgcc_s.so.1",
+        "/lib/ld-musl-armhf.so.1",
+        "/usr/lib/libutf8proc.so.3",
+        "/usr/lib/libuv.so.1"
+      ],
+      "size": {
+        "stripped_cli_bytes": 2550720,
+        "shared_bytes": 9459852,
+        "ca_bytes": 167431,
+        "runtime_with_ca_bytes": 12178003,
+        "sdk_with_shared_bytes": 16940646,
+        "cli_sha256": "13c9d01b80b8f37ab81fa86d0392936dfb3aa8f0ecdaa5a399bb40b314c4be93",
+        "disk_sha256": "ac2bde77450edafe5c9b32152e46e2f6566e9813b9b0dfaff5f174dcc7990dd7"
+      },
+      "medians_and_maxima": {
+        "tui": {
+          "echo_ms": 161.539,
+          "elapsed_ms": 6818.663,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 10.0,
+          "idle_rss_kib": 6332,
+          "output_bytes": 8982,
+          "peak_kib": 7416,
+          "reopen_kib": 2628,
+          "startup_ms": 4906.986,
+          "work_ms": 906.003,
+          "max_peak_kib": 7476,
+          "max_reopen_kib": 2728
+        },
+        "warm-tui": {
+          "echo_ms": 17.365,
+          "elapsed_ms": 1066.94,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 20.0,
+          "idle_rss_kib": 6616,
+          "output_bytes": 8915,
+          "peak_kib": 7632,
+          "reopen_kib": 2656,
+          "startup_ms": 186.18,
+          "work_ms": 201.717,
+          "max_peak_kib": 7768,
+          "max_reopen_kib": 2784
+        },
+        "startup-cli": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 82.052,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 0,
+          "peak_kib": 2412,
+          "reopen_kib": 0,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 2704,
+          "max_reopen_kib": 0
+        },
+        "cli": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 330.821,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 118,
+          "peak_kib": 7452,
+          "reopen_kib": 2712,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 7708,
+          "max_reopen_kib": 2724
+        },
+        "stream-tui": {
+          "echo_ms": 27.712,
+          "elapsed_ms": 2348.139,
+          "first_ms": 206.272,
+          "idle_cpu_ms": 20.0,
+          "idle_rss_kib": 6604,
+          "output_bytes": 43335,
+          "peak_kib": 7504,
+          "reopen_kib": 2632,
+          "startup_ms": 175.872,
+          "work_ms": 1486.433,
+          "max_peak_kib": 7596,
+          "max_reopen_kib": 2692
+        },
+        "memory": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 1997.644,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 64,
+          "peak_kib": 7448,
+          "reopen_kib": 0,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 7460,
+          "max_reopen_kib": 0
+        },
+        "jsonl": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 667.996,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 60,
+          "peak_kib": 1328,
+          "reopen_kib": 0,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 1420,
+          "max_reopen_kib": 0
+        },
+        "sqlite": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 2143.391,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 60,
+          "peak_kib": 2608,
+          "reopen_kib": 0,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 2612,
+          "max_reopen_kib": 0
+        },
+        "long-cli": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 2946.109,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 67200,
+          "peak_kib": 7676,
+          "reopen_kib": 2788,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 7820,
+          "max_reopen_kib": 2968
+        },
+        "long-sql": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 3811.357,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 67200,
+          "peak_kib": 9256,
+          "reopen_kib": 4020,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 9308,
+          "max_reopen_kib": 4020
+        },
+        "long-tui": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 8289.077,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 10.0,
+          "idle_rss_kib": 6680,
+          "output_bytes": 2241290,
+          "peak_kib": 8160,
+          "reopen_kib": 2932,
+          "startup_ms": 169.021,
+          "work_ms": 7317.135,
+          "max_peak_kib": 8172,
+          "max_reopen_kib": 3092
+        },
+        "long-sql-tui": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 9704.891,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 10.0,
+          "idle_rss_kib": 7656,
+          "output_bytes": 2239952,
+          "peak_kib": 9192,
+          "reopen_kib": 3948,
+          "startup_ms": 267.41,
+          "work_ms": 8710.622,
+          "max_peak_kib": 9320,
+          "max_reopen_kib": 4008
+        }
+      },
+      "delta_vs_p1_full_qemu_linux": {
+        "tui": {
+          "peak_kib": {
+            "before": 8772,
+            "after": 7416,
+            "change_percent": -15.5
+          },
+          "reopen_kib": {
+            "before": 5392,
+            "after": 2628,
+            "change_percent": -51.3
+          },
+          "idle_rss_kib": {
+            "before": 7676,
+            "after": 6332,
+            "change_percent": -17.5
+          },
+          "startup_ms": {
+            "before": 21388.02,
+            "after": 4906.986,
+            "change_percent": -77.1
+          },
+          "work_ms": {
+            "before": 2470.922,
+            "after": 906.003,
+            "change_percent": -63.3
+          },
+          "elapsed_ms": {
+            "before": 25948.749,
+            "after": 6818.663,
+            "change_percent": -73.7
+          }
+        },
+        "warm-tui": {
+          "peak_kib": {
+            "before": 8944,
+            "after": 7632,
+            "change_percent": -14.7
+          },
+          "reopen_kib": {
+            "before": 5264,
+            "after": 2656,
+            "change_percent": -49.5
+          },
+          "idle_rss_kib": {
+            "before": 7888,
+            "after": 6616,
+            "change_percent": -16.1
+          },
+          "startup_ms": {
+            "before": 591.817,
+            "after": 186.18,
+            "change_percent": -68.5
+          },
+          "work_ms": {
+            "before": 778.179,
+            "after": 201.717,
+            "change_percent": -74.1
+          },
+          "elapsed_ms": {
+            "before": 2164.633,
+            "after": 1066.94,
+            "change_percent": -50.7
+          }
+        },
+        "startup-cli": {
+          "peak_kib": {
+            "before": 5104,
+            "after": 2412,
+            "change_percent": -52.7
+          },
+          "elapsed_ms": {
+            "before": 337.832,
+            "after": 82.052,
+            "change_percent": -75.7
+          }
+        },
+        "cli": {
+          "peak_kib": {
+            "before": 8780,
+            "after": 7452,
+            "change_percent": -15.1
+          },
+          "reopen_kib": {
+            "before": 5492,
+            "after": 2712,
+            "change_percent": -50.6
+          },
+          "elapsed_ms": {
+            "before": 1407.927,
+            "after": 330.821,
+            "change_percent": -76.5
+          }
+        },
+        "stream-tui": {
+          "peak_kib": {
+            "before": 9236,
+            "after": 7504,
+            "change_percent": -18.8
+          },
+          "reopen_kib": {
+            "before": 5208,
+            "after": 2632,
+            "change_percent": -49.5
+          },
+          "idle_rss_kib": {
+            "before": 7952,
+            "after": 6604,
+            "change_percent": -17.0
+          },
+          "startup_ms": {
+            "before": 948.609,
+            "after": 175.872,
+            "change_percent": -81.5
+          },
+          "work_ms": {
+            "before": 2230.469,
+            "after": 1486.433,
+            "change_percent": -33.4
+          },
+          "elapsed_ms": {
+            "before": 4025.332,
+            "after": 2348.139,
+            "change_percent": -41.7
+          }
+        },
+        "memory": {
+          "peak_kib": {
+            "before": 12912,
+            "after": 7448,
+            "change_percent": -42.3
+          },
+          "elapsed_ms": {
+            "before": 28415.971,
+            "after": 1997.644,
+            "change_percent": -93.0
+          }
+        },
+        "jsonl": {
+          "peak_kib": {
+            "before": 42116,
+            "after": 1328,
+            "change_percent": -96.8
+          },
+          "elapsed_ms": {
+            "before": 112686.061,
+            "after": 667.996,
+            "change_percent": -99.4
+          }
+        },
+        "sqlite": {
+          "peak_kib": {
+            "before": 5000,
+            "after": 2608,
+            "change_percent": -47.8
+          },
+          "elapsed_ms": {
+            "before": 26102.791,
+            "after": 2143.391,
+            "change_percent": -91.8
+          }
+        },
+        "long-cli": {
+          "peak_kib": {
+            "before": 31196,
+            "after": 7676,
+            "change_percent": -75.4
+          },
+          "reopen_kib": {
+            "before": 47940,
+            "after": 2788,
+            "change_percent": -94.2
+          },
+          "elapsed_ms": {
+            "before": 102995.969,
+            "after": 2946.109,
+            "change_percent": -97.1
+          }
+        },
+        "long-sql": {
+          "peak_kib": {
+            "before": 12384,
+            "after": 9256,
+            "change_percent": -25.3
+          },
+          "reopen_kib": {
+            "before": 8256,
+            "after": 4020,
+            "change_percent": -51.3
+          },
+          "elapsed_ms": {
+            "before": 43594.893,
+            "after": 3811.357,
+            "change_percent": -91.3
+          }
+        },
+        "long-tui": {
+          "peak_kib": {
+            "before": 31264,
+            "after": 8160,
+            "change_percent": -73.9
+          },
+          "reopen_kib": {
+            "before": 47680,
+            "after": 2932,
+            "change_percent": -93.9
+          },
+          "idle_rss_kib": {
+            "before": 8068,
+            "after": 6680,
+            "change_percent": -17.2
+          },
+          "startup_ms": {
+            "before": 521.888,
+            "after": 169.021,
+            "change_percent": -67.6
+          },
+          "work_ms": {
+            "before": 83488.411,
+            "after": 7317.135,
+            "change_percent": -91.2
+          },
+          "elapsed_ms": {
+            "before": 84900.995,
+            "after": 8289.077,
+            "change_percent": -90.2
+          }
+        },
+        "long-sql-tui": {
+          "peak_kib": {
+            "before": 12816,
+            "after": 9192,
+            "change_percent": -28.3
+          },
+          "reopen_kib": {
+            "before": 8352,
+            "after": 3948,
+            "change_percent": -52.7
+          },
+          "idle_rss_kib": {
+            "before": 9052,
+            "after": 7656,
+            "change_percent": -15.4
+          },
+          "startup_ms": {
+            "before": 802.608,
+            "after": 267.41,
+            "change_percent": -66.7
+          },
+          "work_ms": {
+            "before": 43324.431,
+            "after": 8710.622,
+            "change_percent": -79.9
+          },
+          "elapsed_ms": {
+            "before": 45004.449,
+            "after": 9704.891,
+            "change_percent": -78.4
+          }
+        }
+      },
+      "idle_median_within_10ms": {
+        "tui": true,
+        "warm-tui": false,
+        "stream-tui": false,
+        "long-tui": true,
+        "long-sql-tui": true
+      }
+    },
+    "arm64": {
+      "boot": {
+        "seconds_median": 2.545,
+        "seconds_max": 3.773,
+        "physical_kib": 262144,
+        "swap_kib": 0,
+        "machine": "aarch64"
+      },
+      "loader_files": [
+        "/usr/lib/libyaml-0.so.2",
+        "/usr/lib/libexpat.so.1",
+        "/usr/lib/libzstd.so.1",
+        "/lib/libgcc_s.so.1",
+        "/lib/ld-musl-aarch64.so.1",
+        "/usr/lib/libutf8proc.so.3",
+        "/usr/lib/libuv.so.1"
+      ],
+      "size": {
+        "stripped_cli_bytes": 2540568,
+        "shared_bytes": 11062072,
+        "ca_bytes": 167431,
+        "runtime_with_ca_bytes": 13770071,
+        "sdk_with_shared_bytes": 19403364,
+        "cli_sha256": "86d5481e4aa636eded991b017525e41154e2fbf0269528ed7ac5b108ea9b2dbf",
+        "disk_sha256": "5ae1da3d6c968d66990f7dca753a9e4849d3b4587e6cf748c996d03218746885"
+      },
+      "medians_and_maxima": {
+        "tui": {
+          "echo_ms": 10.872,
+          "elapsed_ms": 1048.924,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 10.0,
+          "idle_rss_kib": 8616,
+          "output_bytes": 8905,
+          "peak_kib": 9204,
+          "reopen_kib": 3532,
+          "startup_ms": 207.731,
+          "work_ms": 191.958,
+          "max_peak_kib": 9216,
+          "max_reopen_kib": 3640
+        },
+        "warm-tui": {
+          "echo_ms": 12.953,
+          "elapsed_ms": 956.016,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 10.0,
+          "idle_rss_kib": 8740,
+          "output_bytes": 8631,
+          "peak_kib": 9232,
+          "reopen_kib": 3596,
+          "startup_ms": 143.711,
+          "work_ms": 156.758,
+          "max_peak_kib": 9284,
+          "max_reopen_kib": 3608
+        },
+        "startup-cli": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 62.872,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 0,
+          "peak_kib": 3568,
+          "reopen_kib": 0,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 3608,
+          "max_reopen_kib": 0
+        },
+        "cli": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 300.301,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 118,
+          "peak_kib": 9076,
+          "reopen_kib": 3528,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 9128,
+          "max_reopen_kib": 3548
+        },
+        "stream-tui": {
+          "echo_ms": 15.649,
+          "elapsed_ms": 2350.596,
+          "first_ms": 149.201,
+          "idle_cpu_ms": 10.0,
+          "idle_rss_kib": 8876,
+          "output_bytes": 43400,
+          "peak_kib": 9332,
+          "reopen_kib": 3556,
+          "startup_ms": 180.829,
+          "work_ms": 1443.321,
+          "max_peak_kib": 9360,
+          "max_reopen_kib": 3600
+        },
+        "memory": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 1507.215,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 64,
+          "peak_kib": 10888,
+          "reopen_kib": 0,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 10912,
+          "max_reopen_kib": 0
+        },
+        "jsonl": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 662.614,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 60,
+          "peak_kib": 1520,
+          "reopen_kib": 0,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 1552,
+          "max_reopen_kib": 0
+        },
+        "sqlite": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 840.482,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 60,
+          "peak_kib": 2660,
+          "reopen_kib": 0,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 2664,
+          "max_reopen_kib": 0
+        },
+        "long-cli": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 2000.636,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 67200,
+          "peak_kib": 9644,
+          "reopen_kib": 3860,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 9840,
+          "max_reopen_kib": 3960
+        },
+        "long-sql": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 1634.193,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 0,
+          "output_bytes": 67200,
+          "peak_kib": 10884,
+          "reopen_kib": 5028,
+          "startup_ms": 0.0,
+          "work_ms": 0.0,
+          "max_peak_kib": 10936,
+          "max_reopen_kib": 5100
+        },
+        "long-tui": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 6210.65,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 10.0,
+          "idle_rss_kib": 8828,
+          "output_bytes": 2215430,
+          "peak_kib": 9876,
+          "reopen_kib": 3860,
+          "startup_ms": 190.053,
+          "work_ms": 5462.761,
+          "max_peak_kib": 9888,
+          "max_reopen_kib": 3864
+        },
+        "long-sql-tui": {
+          "echo_ms": 0.0,
+          "elapsed_ms": 6312.2,
+          "first_ms": 0.0,
+          "idle_cpu_ms": 10.0,
+          "idle_rss_kib": 9928,
+          "output_bytes": 2213956,
+          "peak_kib": 11108,
+          "reopen_kib": 4896,
+          "startup_ms": 195.362,
+          "work_ms": 5427.075,
+          "max_peak_kib": 11228,
+          "max_reopen_kib": 5056
+        }
+      },
+      "delta_vs_p1_full_qemu_linux": {
+        "tui": {
+          "peak_kib": {
+            "before": 11808,
+            "after": 9204,
+            "change_percent": -22.1
+          },
+          "reopen_kib": {
+            "before": 8192,
+            "after": 3532,
+            "change_percent": -56.9
+          },
+          "idle_rss_kib": {
+            "before": 10748,
+            "after": 8616,
+            "change_percent": -19.8
+          },
+          "startup_ms": {
+            "before": 655.541,
+            "after": 207.731,
+            "change_percent": -68.3
+          },
+          "work_ms": {
+            "before": 661.823,
+            "after": 191.958,
+            "change_percent": -71.0
+          },
+          "elapsed_ms": {
+            "before": 2114.185,
+            "after": 1048.924,
+            "change_percent": -50.4
+          }
+        },
+        "warm-tui": {
+          "peak_kib": {
+            "before": 11964,
+            "after": 9232,
+            "change_percent": -22.8
+          },
+          "reopen_kib": {
+            "before": 8252,
+            "after": 3596,
+            "change_percent": -56.4
+          },
+          "idle_rss_kib": {
+            "before": 11136,
+            "after": 8740,
+            "change_percent": -21.5
+          },
+          "startup_ms": {
+            "before": 372.62,
+            "after": 143.711,
+            "change_percent": -61.4
+          },
+          "work_ms": {
+            "before": 595.512,
+            "after": 156.758,
+            "change_percent": -73.7
+          },
+          "elapsed_ms": {
+            "before": 1750.059,
+            "after": 956.016,
+            "change_percent": -45.4
+          }
+        },
+        "startup-cli": {
+          "peak_kib": {
+            "before": 8048,
+            "after": 3568,
+            "change_percent": -55.7
+          },
+          "elapsed_ms": {
+            "before": 355.343,
+            "after": 62.872,
+            "change_percent": -82.3
+          }
+        },
+        "cli": {
+          "peak_kib": {
+            "before": 11756,
+            "after": 9076,
+            "change_percent": -22.8
+          },
+          "reopen_kib": {
+            "before": 8252,
+            "after": 3528,
+            "change_percent": -57.2
+          },
+          "elapsed_ms": {
+            "before": 1060.275,
+            "after": 300.301,
+            "change_percent": -71.7
+          }
+        },
+        "stream-tui": {
+          "peak_kib": {
+            "before": 12076,
+            "after": 9332,
+            "change_percent": -22.7
+          },
+          "reopen_kib": {
+            "before": 8208,
+            "after": 3556,
+            "change_percent": -56.7
+          },
+          "idle_rss_kib": {
+            "before": 10892,
+            "after": 8876,
+            "change_percent": -18.5
+          },
+          "startup_ms": {
+            "before": 410.438,
+            "after": 180.829,
+            "change_percent": -55.9
+          },
+          "work_ms": {
+            "before": 1895.221,
+            "after": 1443.321,
+            "change_percent": -23.8
+          },
+          "elapsed_ms": {
+            "before": 3100.549,
+            "after": 2350.596,
+            "change_percent": -24.2
+          }
+        },
+        "memory": {
+          "peak_kib": {
+            "before": 17168,
+            "after": 10888,
+            "change_percent": -36.6
+          },
+          "elapsed_ms": {
+            "before": 23228.724,
+            "after": 1507.215,
+            "change_percent": -93.5
+          }
+        },
+        "jsonl": {
+          "peak_kib": {
+            "before": 42268,
+            "after": 1520,
+            "change_percent": -96.4
+          },
+          "elapsed_ms": {
+            "before": 40381.118,
+            "after": 662.614,
+            "change_percent": -98.4
+          }
+        },
+        "sqlite": {
+          "peak_kib": {
+            "before": 5140,
+            "after": 2660,
+            "change_percent": -48.2
+          },
+          "elapsed_ms": {
+            "before": 17008.453,
+            "after": 840.482,
+            "change_percent": -95.1
+          }
+        },
+        "long-cli": {
+          "peak_kib": {
+            "before": 34408,
+            "after": 9644,
+            "change_percent": -72.0
+          },
+          "reopen_kib": {
+            "before": 50756,
+            "after": 3860,
+            "change_percent": -92.4
+          },
+          "elapsed_ms": {
+            "before": 34203.844,
+            "after": 2000.636,
+            "change_percent": -94.2
+          }
+        },
+        "long-sql": {
+          "peak_kib": {
+            "before": 15424,
+            "after": 10884,
+            "change_percent": -29.4
+          },
+          "reopen_kib": {
+            "before": 11264,
+            "after": 5028,
+            "change_percent": -55.4
+          },
+          "elapsed_ms": {
+            "before": 15231.051,
+            "after": 1634.193,
+            "change_percent": -89.3
+          }
+        },
+        "long-tui": {
+          "peak_kib": {
+            "before": 34432,
+            "after": 9876,
+            "change_percent": -71.3
+          },
+          "reopen_kib": {
+            "before": 50772,
+            "after": 3860,
+            "change_percent": -92.4
+          },
+          "idle_rss_kib": {
+            "before": 11084,
+            "after": 8828,
+            "change_percent": -20.4
+          },
+          "startup_ms": {
+            "before": 462.447,
+            "after": 190.053,
+            "change_percent": -58.9
+          },
+          "work_ms": {
+            "before": 37001.692,
+            "after": 5462.761,
+            "change_percent": -85.2
+          },
+          "elapsed_ms": {
+            "before": 38607.109,
+            "after": 6210.65,
+            "change_percent": -83.9
+          }
+        },
+        "long-sql-tui": {
+          "peak_kib": {
+            "before": 15760,
+            "after": 11108,
+            "change_percent": -29.5
+          },
+          "reopen_kib": {
+            "before": 11336,
+            "after": 4896,
+            "change_percent": -56.8
+          },
+          "idle_rss_kib": {
+            "before": 11872,
+            "after": 9928,
+            "change_percent": -16.4
+          },
+          "startup_ms": {
+            "before": 558.701,
+            "after": 195.362,
+            "change_percent": -65.0
+          },
+          "work_ms": {
+            "before": 22676.44,
+            "after": 5427.075,
+            "change_percent": -76.1
+          },
+          "elapsed_ms": {
+            "before": 24189.258,
+            "after": 6312.2,
+            "change_percent": -73.9
+          }
+        }
+      },
+      "idle_median_within_10ms": {
+        "tui": true,
+        "warm-tui": true,
+        "stream-tui": true,
+        "long-tui": true,
+        "long-sql-tui": true
+      }
+    }
+  }
+}

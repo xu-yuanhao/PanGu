@@ -34,7 +34,7 @@
 - P1 静态小型系统库与 Schema 数值路径。专用 Linux 性能发布构建额外开启 `PANGU_STATIC_SYSTEM_LIBS`，将 libuv、utf8proc、yaml 和 expat 静态链入最终 executable；共享测试模块继续使用共享 libuv，因为发行版静态归档不保证 PIC。Schema 桥接使用精确 binary64 整数位运算，vendored Valijson 的 integer/multipleOf 不再为类型判断调用 libm；产品用 C 链接驱动并静态 libgcc，启动共享对象只剩 libc/loader。`services_schema` 覆盖 `"42.0"`、`1e21`、越界大整数 multipleOf 以及非整数 multipleOf 拒绝，`services_schema_source` 继续与固定 Pi/TypeBox 源差分；static Release 118/118，ASan/UBSan `services_schema` 1/1，动态默认 Release 115/115。该专用构建不删除能力，但静态 yaml/expat/uv/utf8proc 不随发行版共享库自动获得运行时安全更新，发布必须用固定依赖版本重建；通用发行配置保持动态系统库。
 - P1 资源扫描。ARM 完整组合开启 PANGU_SERVICES_LAZY_GIT2，resource-ignore.c 以匹配器生命周期持有共享库，保留 libgit2 的规则实现。常规和静态构建仍直接链接。Linux 共享库专项通过，坏库不阻断普通 CLI，选择技能扫描明确失败。ARM32/64 256 MiB 虚拟板各三次重载通过，libgit2 保留在安装和依赖计数中。见[本轮数据](measurements/p1-arm-storage.json)。
 
-- C11 ARMv7 和 AArch64 默认 Release 服务已随 CLI 和 TUI 在 256 MiB 虚拟 Linux 运行。ARMv7 修正 Codex claim 长度比较的有符号差异，并初始化 picojson 空值的联合体，保留严格编译检查。两端均用客机 HTTPS 运行 DeepSeek 与 read 并重开核验。宿主 Linux 全量 112/112，其他模型和实板范围未扩展。见[整机测量](measurements/p1-full-qemu-linux.json)。
+- C11 ARMv7 和 AArch64 服务已随 ABI 3 完整 CLI/TUI 在 256 MiB 虚拟 Linux 复测。当前镜像同时开启按需 curl/OpenSSL/SQLite/libgit2；启动 loader 清单不含 curl/crypto/SQLite/libgit2，但完整运行闭包仍计入。确定性本地 HTTP CLI 实际加载 lazy libcurl，两端三轮完成。`.private/deepseek.env` 缺失，当前构建未重跑真实 DeepSeek；旧的 DeepSeek 结果只保留在 [历史整机测量](measurements/p1-full-qemu-linux.json)，当前结果见 [ABI 3 整机测量](measurements/p1-full-qemu-abi3-2026-12-25.json)。其他模型和实板范围未扩展。
 
 - 当前行为组 S10、S11。静态宿主通过公开的 pg_composition_install 选择和安装组合，pg_agent_app_open_composed 消费相同描述。本批验证实际插件卸载在途操作，结束条件见 S11。
 - 来源为 Harness 22ddee3792402c3e70ec5f86a63c3e3e895a2f60 的 packages/core/agent-loop/src/index.ts 注入及注册，Cordis df4431eb43086bd1f8263a0e8c03e9b7c5233b68 的 packages/core/src/fiber.ts 注入及副作用清理。

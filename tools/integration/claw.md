@@ -211,3 +211,20 @@ python3 -B tools/integration/claw_resume.py "$previous_cli" "$current_cli" "$wor
 ```
 
 当前 Linux 配对样本中，重开后两次名称提交的 write_bytes 为 94208→16384 B，原始数据见 [重开续写](../../docs/measurements/p1-v3-resume-linux-2026-12-25.json)。write_bytes 是进程归因统计，不等于闪存介质实际擦写。
+
+### ABI 3 ARM 完整板复测
+
+[汇总](../../docs/measurements/p1-full-qemu-abi3-2026-12-25.json)与两份 JSONL 原始样本记录 ARM32/ARM64 各三次独立冷启的完整产品确定性负载。完整运行闭包 11.61/13.13 MiB；完整 CLI 长会话中位数为 2946/2001 ms、峰值 7676/9644 KiB、重开 2788/3860 KiB。相对上一完整板构建分别下降耗时 97.1%/94.2%、峰值 75.4%/72.0%、重开 94.2%/92.4%。memory、JSONL、SQLite 宿主和两种持久 TUI 的三轮明细见同一归档。`.private/deepseek.env` 缺失，live-cli/live-tui 未执行；这些是 QEMU TCG 虚拟板结果，不代表实板。
+
+复现命令先构建镜像，再执行非 live 用例；编译与测量不要并行，避免宿主机负载污染 QEMU 计时：
+
+```sh
+bash tools/integration/boards/build_full.sh arm32
+bash tools/integration/boards/build_full.sh arm64
+python3 -B tools/integration/boards/full.py arm32 \
+  --cases tui warm-tui startup-cli cli stream-tui memory jsonl sqlite long-cli long-sql long-tui long-sql-tui \
+  --trials 3 > build/p1full/audit-arm32-abi3.jsonl
+python3 -B tools/integration/boards/full.py arm64 \
+  --cases tui warm-tui startup-cli cli stream-tui memory jsonl sqlite long-cli long-sql long-tui long-sql-tui \
+  --trials 3 > build/p1full/audit-arm64-abi3.jsonl
+```
