@@ -545,15 +545,14 @@ static pg_session_status json_write(json_store *store, pangu_slice bytes) {
      * previously published inode to the private staging name. That preserves
      * the same no-gap adoption boundary while avoiding a separate hardlink
      * and replacement rename on filesystems which implement it. */
-    char *exchange_spare=strdup(temp);
-    if (exchange_spare && !rename_exchange(temp,path)) {
-      store->spare.path=exchange_spare;
+    if (!rename_exchange(temp,path)) {
+      store->spare.path=temp;
+      temp=NULL;
       store->spare.identity=store->published;
       store->spare.watch=store->current_watch;
       store->current_watch=-1;
       exchanged=1;
     } else {
-      free(exchange_spare);
       if (!backup) {
         backup=malloc(plen+64);
         if (backup) snprintf(backup,plen+64,"%s.tmp.%llu.%llu",path,
