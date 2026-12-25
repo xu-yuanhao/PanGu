@@ -67,16 +67,18 @@ static void install_fault_allocator(void) {
 typedef struct {
   char *bytes;
   size_t len;
-  int calls;
+  size_t calls;
 } capture;
 static pg_session_status capture_receive(void *ctx, pangu_slice bytes) {
   capture *c = ctx;
-  assert(!c->bytes && bytes.len);
-  c->bytes = malloc(bytes.len + 1);
-  if (!c->bytes) return PG_SESSION_NOMEM;
-  memcpy(c->bytes, bytes.data, bytes.len);
-  c->bytes[bytes.len] = 0;
-  c->len = bytes.len;
+  assert(bytes.len);
+  if (bytes.len > SIZE_MAX - c->len - 1) return PG_SESSION_NOMEM;
+  char *joined = realloc(c->bytes, c->len + bytes.len + 1);
+  if (!joined) return PG_SESSION_NOMEM;
+  c->bytes = joined;
+  memcpy(c->bytes + c->len, bytes.data, bytes.len);
+  c->len += bytes.len;
+  c->bytes[c->len] = 0;
   ++c->calls;
   return PG_SESSION_OK;
 }
@@ -97,7 +99,7 @@ static void expect_capture_records(capture *c, const record_spec *specs,
                                    size_t count) {
   size_t n = 2, off = 2;
   for (size_t k = 0; k < count; k++) n += specs[k].len;
-  assert(c->calls == 1 && c->len == n && !memcmp(c->bytes, "0\n", 2));
+  assert(c->calls == count + 1 && c->len == n && !memcmp(c->bytes, "0\n", 2));
   for (size_t k = 0; k < count; k++) {
     char *record = heap_record(specs[k].prefix, specs[k].len);
     assert(!memcmp(c->bytes + off, record, specs[k].len));
@@ -144,7 +146,7 @@ static pg_session_status open_store_status(const pg_storage_service *service,
 static void open_store(const pg_storage_service *service, const char *path,
                        int create, int read_only, void **out, capture *c) {
   pg_session_status z = open_store_status(service, path, create, read_only, out, c);
-  assert(z == PG_SESSION_OK && *out && c->calls == 1);
+  assert(z == PG_SESSION_OK && *out && c->calls);
 }
 
 static void journal_mode(const char *path, char *out, size_t capacity) {

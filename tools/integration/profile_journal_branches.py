@@ -8,6 +8,26 @@ import tempfile
 import time
 
 
+def framed_records(path):
+    data = path.with_name(path.name + '.journal').read_bytes()
+    records = []
+    pos = 0
+    while pos < len(data):
+        head = data[pos:pos + 40]
+        if len(head) != 40 or not head.startswith(b'#PGJ3 '):
+            raise ValueError('invalid frame header')
+        length = int(head[:-1].split(b' ')[1], 16)
+        payload = data[pos + 40:pos + 40 + length]
+        if len(payload) != length or data[pos + 40 + length:pos + 50 + length] != b'#PGCOMMIT\n':
+            raise ValueError('invalid frame')
+        records.append(payload)
+        raw = pos + 50 + length
+        pos = raw + ((512 - raw % 512) % 512)
+    if pos != len(data):
+        raise ValueError('partial trailing frame')
+    return records
+
+
 def trial(cli):
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / 'session'
@@ -25,7 +45,7 @@ def trial(cli):
         start = time.monotonic()
         call(*payload)
         save = time.monotonic()-start
-        rows = [json.loads(line) for line in path.read_bytes().splitlines()]
+        rows = [json.loads(line) for line in framed_records(path)]
         if len(rows) != 40:
             raise ValueError('missing revisions')
         count = 0
@@ -34,7 +54,7 @@ def trial(cli):
                     row['seq'] != seq or row['base'] != count):
                 raise ValueError('invalid incremental record')
             count += len(row['tree']['nodes'])
-        size = path.stat().st_size
+        size = path.stat().st_size + path.with_name(path.name + '.journal').stat().st_size
         start = time.monotonic()
         history = call('--tree')
         elapsed = time.monotonic()-start

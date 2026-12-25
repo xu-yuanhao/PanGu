@@ -9,6 +9,19 @@
 #undef NDEBUG
 #endif
 #include <assert.h>
+static pg_session_status replay_lines(pg_storage_receive receive, void *target,
+                                      const char *bytes, size_t length) {
+  size_t pos = 0;
+  while (pos < length) {
+    const char *end = memchr(bytes + pos, '\n', length - pos);
+    if (!end) return PG_SESSION_CORRUPT;
+    size_t n = (size_t)(end - (bytes + pos)) + 1;
+    pg_session_status z = receive(target, (pangu_slice){bytes + pos, n});
+    if (z != PG_SESSION_OK) return z;
+    pos += n;
+  }
+  return pos ? PG_SESSION_OK : PG_SESSION_CORRUPT;
+}
 typedef struct journal {
   struct journal *branch;
   char *bytes;
@@ -58,7 +71,7 @@ static pg_session_status load(void *ctx, const pg_session_options *o,
     pg_session_status z = append_record(s, initial);
     if (z != PG_SESSION_OK) return z;
   }
-  pg_session_status z = receive(target, (pangu_slice){s->bytes, s->length});
+  pg_session_status z = replay_lines(receive, target, s->bytes, s->length);
   if (z == PG_SESSION_OK) *out = s;
   else s->closes++; /* Open owns cleanup when replay rejects the journal. */
   return z;

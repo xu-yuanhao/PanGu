@@ -103,6 +103,19 @@ static pg_session_status publish(record *r, pangu_slice bytes, int create) {
   interrupt_at("synced");
   return PG_SESSION_OK;
 }
+static pg_session_status replay_lines(pg_storage_receive receive, void *target,
+                                      const char *bytes, size_t length) {
+  size_t pos = 0;
+  while (pos < length) {
+    const char *end = memchr(bytes + pos, '\n', length - pos);
+    if (!end) return PG_SESSION_CORRUPT;
+    size_t n = (size_t)(end - (bytes + pos)) + 1;
+    pg_session_status z = receive(target, (pangu_slice){bytes + pos, n});
+    if (z != PG_SESSION_OK) return z;
+    pos += n;
+  }
+  return pos ? PG_SESSION_OK : PG_SESSION_CORRUPT;
+}
 static pg_session_status append_record(void *handle, pangu_slice bytes) {
   record *r=handle;
   FILE *file=fopen(r->path,"rb");
@@ -169,7 +182,7 @@ static pg_session_status load(void *ctx, const pg_session_options *options,
       char *data = malloc(n);
       if (!data) status = PG_SESSION_NOMEM;
       else if (fread(data, 1, n, stream) == n)
-        status = receive(target, (pangu_slice){data,n});
+        status = replay_lines(receive, target, data, n);
       free(data);
     }
     fclose(stream);

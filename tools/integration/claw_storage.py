@@ -21,8 +21,10 @@ def capture():
     counters = {k: int(v) for k,v in
                 (line.split(':') for line in (root/'io').read_text().splitlines())}
     path = root/'cwd/session'
+    journal = path.with_name(path.name + '.journal')
+    published = path.stat().st_size + (journal.stat().st_size if journal.exists() else 0)
     return dict(syscw=counters['syscw'], wchar=counters['wchar'],
-                storage_bytes=counters['write_bytes'], published_bytes=path.stat().st_size)
+                storage_bytes=counters['write_bytes'], published_bytes=published)
 
 
 def main():

@@ -109,19 +109,18 @@ static int same_policy(pg_compaction_policy a, pg_compaction_policy b) {
          a.reserve_tokens == b.reserve_tokens &&
          a.keep_recent_tokens == b.keep_recent_tokens;
 }
-static pg_session_status pg_restore_lines(pangu_session *s, pangu_slice input,
-                                 pg_session_diagnostic *diag) {
-  size_t pos = 0, line = 0;
+static pg_session_status pg_restore_record(pangu_session *s, pangu_slice input,
+                                           uint64_t line,
+                                           pg_session_diagnostic *diag) {
+  if (diag)
+    diag->line = line;
+  if (input.len < 2 || input.data[input.len - 1] != '\n' ||
+      memchr(input.data, '\n', input.len - 1))
+    return PG_SESSION_CORRUPT;
+  size_t n = input.len - 1;
   uint64_t prev = s->seq;
-  while (pos < input.len) {
-    const char *end = memchr(input.data + pos, '\n', input.len - pos);
-    line++;
-    if (diag)
-      diag->line = line;
-    if (!end)
-      return PG_SESSION_CORRUPT;
-    size_t n = (size_t)(end - (input.data + pos));
-    yyjson_doc *d = yyjson_read(input.data + pos, n, 0);
+  {
+    yyjson_doc *d = yyjson_read(input.data, n, 0);
     if (!d)
       return PG_SESSION_CORRUPT;
     yyjson_val *r = yyjson_doc_get_root(d), *f = yyjson_obj_get(r, "format"),
@@ -145,13 +144,11 @@ static pg_session_status pg_restore_lines(pangu_session *s, pangu_slice input,
       yyjson_doc_free(d);
       return PG_SESSION_CORRUPT;
     }
-    pangu_core *c = NULL;
     pg_tree tree=s->tree;
     s->tree=(pg_tree){0};
     pg_session_status z=pg_tree_decode(yyjson_obj_get(r,"tree"),&tree);
     if (z==PG_SESSION_OK) {
       if (line==1 && tree.count) z=PG_SESSION_CORRUPT;
-      else if (pos+n+1==input.len) z=pg_tree_project(&tree,&c,NULL);
     }
     pg_compaction_policy policy = {0};
     yyjson_val *p = yyjson_obj_get(r, "compaction_policy");
@@ -274,7 +271,6 @@ static pg_session_status pg_restore_lines(pangu_session *s, pangu_slice input,
       pangu_core_destroy(raw_queues);
       pangu_core_destroy(queues);
       pg_tree_clear(&tree);
-      pangu_core_destroy(c);
       yyjson_doc_free(d);
       return z;
     }
@@ -285,9 +281,7 @@ static pg_session_status pg_restore_lines(pangu_session *s, pangu_slice input,
     s->accepted = queues;
     pangu_core_destroy(s->raw_queues);
     s->raw_queues = raw_queues;
-    pangu_core_destroy(s->committed);
     free(s->documents);
-    s->committed = c;
     s->documents = text;
     free(s->approval_events);
     s->approval_events = approval_events;
@@ -301,10 +295,7 @@ static pg_session_status pg_restore_lines(pangu_session *s, pangu_slice input,
     s->doc_capacity = s->doc_history_count = doc_history_count;
     prev = s->seq = yyjson_get_uint(seq);
     yyjson_doc_free(d);
-    pos += (n + 1);
   }
-  if (diag)
-    diag->line = 0;
   return PG_SESSION_OK;
 }
 pg_session_status pg_session_open(const pg_session_options *o,
@@ -318,14 +309,14 @@ pg_session_status pg_session_open(const pg_session_options *o,
 typedef struct {
   pangu_session *session;
   pg_session_diagnostic *diag;
-  int received;
+  uint64_t received;
 } journal_reader;
 static pg_session_status receive_journal(void *ctx, pangu_slice bytes) {
   journal_reader *reader=ctx;
-  if (reader->received || !bytes.data || !bytes.len || bytes.len==SIZE_MAX)
+  if (!bytes.data || bytes.len == SIZE_MAX)
     return PG_SESSION_CORRUPT;
-  reader->received=1;
-  return pg_restore_lines(reader->session,bytes,reader->diag);
+  return pg_restore_record(reader->session, bytes, ++reader->received,
+                           reader->diag);
 }
 pg_session_status pg_session_open_with_storage(const pg_session_options *o,
     const pg_storage_service *storage, void *context, pangu_session **out,
@@ -365,10 +356,15 @@ pg_session_status pg_session_open_with_storage(const pg_session_options *o,
       receive_journal, &reader, &handle, diag);
   if (z == PG_SESSION_OK) {
     s->store_handle = handle;
-    if (!handle || !reader.received) z = PG_SESSION_CORRUPT;
+    if (!handle || !reader.received)
+      z = PG_SESSION_CORRUPT;
   }
   if (z == PG_SESSION_OK)
+    z = pg_tree_project(&s->tree, &s->committed, NULL);
+  if (z == PG_SESSION_OK)
     z = map(pangu_core_fork_messages(s->committed, &s->running));
+  if (z == PG_SESSION_OK && diag)
+    diag->line = 0;
   if (z != PG_SESSION_OK) {
     pg_session_destroy(s);
     return z;

@@ -13,6 +13,10 @@ for name in ("baseline", "native", "output"):
 parser.add_argument("--previous-release", action="store_true",
                     help="Additional comparison to the previous optimized binary. "
                          "Run the original baseline separately as well.")
+parser.add_argument("--scratch", type=Path,
+                    help="Optional filesystem directory for session files.")
+parser.add_argument("--backends", default="memory,sqlite,jsonl",
+                    help="Comma-separated backends; default preserves the fixed full load.")
 args = parser.parse_args()
 if args.previous_release and hashlib.sha256(args.baseline.read_bytes()).hexdigest() != (
         "49e64486bdac66a5168ddedf7f53b0acbfb299c0c64dde6b7fc2cd0cd968a619"):
@@ -21,12 +25,12 @@ hosts = {"baseline": args.baseline.resolve(), "native": args.native.resolve()}
 report = {"hosts": {k: hashlib.sha256(v.read_bytes()).hexdigest() for k,v in hosts.items()},
           "conditions": "3 alternating samples, 500ms idle. wchar includes result handshake, excludes open and reopen.",
           "results": {}, "failed": []}
-for backend in ("memory", "sqlite", "jsonl"):
+for backend in args.backends.split(","):
     shape = (1, 2000 if backend == "memory" else 64, 16, 64)
     rows = {k: [] for k in hosts}
     for i in range(3):
         for k in list(hosts)[::1 if i%2==0 else -1]:
-            with TemporaryDirectory() as tmp:
+            with TemporaryDirectory(dir=args.scratch) as tmp:
                 observation = sample([str(hosts[k]), backend, tmp], shape, idle_seconds=.5, measure_io=True)
                 observation["stored_bytes"] = sum(p.stat().st_size for p in Path(tmp).rglob("*") if p.is_file())
                 rows[k].append(observation)

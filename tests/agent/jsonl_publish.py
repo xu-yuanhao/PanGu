@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Linux syscall-level regression for JSONL atomic publication.
+"""Linux syscall-level regression for framed JSONL atomic publication.
 
-The profile host performs its normal byte-for-byte verification and reopen.
-This test additionally pins the publication mechanism: every commit after the
-first must either use one successful RENAME_EXCHANGE or the hardlink+rename
-fallback, never a mixture. FICLONERANGE may be probed, but an unsupported
-filesystem must not be probed again after the first failure.
+Every commit appends one checksummed frame and then publishes a fixed-size
+commit slot in place. There must be no hardlink rotation, replacement rename,
+rename exchange or block-clone probe: committed payload bytes are append-only
+and per-commit directory metadata traffic is unnecessary.
 """
 import argparse
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -39,33 +37,16 @@ def successful(name):
     pattern = re.compile(rf'^{re.escape(name)}\(.*\) = 0$', re.MULTILINE)
     return len(pattern.findall(text))
 
-def attempted_clone_lines():
-    return [line for line in text.splitlines() if 'FICLONERANGE' in line]
-
-renameat2_ok = successful('renameat2')
 rename_ok = successful('rename') + successful('renameat')
+exchange_ok = successful('renameat2')
 link_ok = successful('link') + successful('linkat')
-clones = attempted_clone_lines()
-clone_ok = sum(line.endswith('= 0') for line in clones)
+clones = [line for line in text.splitlines() if 'FICLONE' in line]
 
-if renameat2_ok:
-    expected = (commits - 1, 1, 0)
-    actual = (renameat2_ok, rename_ok, link_ok)
-    mechanism = 'rename-exchange'
-else:
-    expected = (commits - 1, commits)
-    actual = (link_ok, rename_ok)
-    mechanism = 'hardlink-rename'
-if actual != expected:
+# In-place checksum slots publish every commit without directory metadata
+# traffic. No rotation, replacement rename, exchange or clone probe may remain.
+if (rename_ok, exchange_ok, link_ok, clones) != (0, 0, 0, []):
     raise SystemExit(
-        f'{mechanism} publication mismatch: {actual} != {expected}\n{text}')
+        f'framed publication mismatch: rename={rename_ok} '
+        f'exchange={exchange_ok} link={link_ok} clones={len(clones)}\n{text}')
 
-# Unsupported filesystems may pay one probe. Once EOPNOTSUPP/ENOSYS is known,
-# ordinary commits must use the byte rewrite path without repeatedly probing.
-if not clone_ok and len(clones) > 1:
-    raise SystemExit(f'unsupported clone was probed {len(clones)} times')
-if args.require_reflink and not clone_ok:
-    raise SystemExit('reflink filesystem did not complete any FICLONERANGE clone')
-
-print(f'{mechanism}: commits={commits} renameat2={renameat2_ok} '
-      f'rename={rename_ok} link={link_ok} clone_attempts={len(clones)} clone_ok={clone_ok}')
+print(f'framed-slots: commits={commits} rename=0 exchange=0 link=0 clones=0')

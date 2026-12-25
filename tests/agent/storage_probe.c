@@ -11,6 +11,7 @@
 typedef struct {
   size_t record_len;
   size_t commits;
+  size_t seen;
   int failed;
 } capture;
 
@@ -34,17 +35,15 @@ static int matches_record(const char *at, size_t len, size_t commit) {
 
 static pg_session_status receive_log(void *ctx, pangu_slice bytes) {
   capture *c = ctx;
-  size_t expect = 2 + c->commits * c->record_len;
-  if (bytes.len != expect || bytes.len < 2 || memcmp(bytes.data, "0\n", 2)) {
+  int ok;
+  if (!c->seen) ok = bytes.len == 2 && !memcmp(bytes.data, "0\n", 2);
+  else ok = bytes.len == c->record_len &&
+            matches_record(bytes.data, bytes.len, c->seen - 1);
+  if (!ok || c->seen > c->commits) {
     c->failed = 1;
     return PG_SESSION_CORRUPT;
   }
-  for (size_t i = 0; i < c->commits; ++i) {
-    if (!matches_record(bytes.data + 2 + i * c->record_len, c->record_len, i)) {
-      c->failed = 1;
-      return PG_SESSION_CORRUPT;
-    }
-  }
+  ++c->seen;
   return PG_SESSION_OK;
 }
 
@@ -74,8 +73,16 @@ static pg_session_status open_store(const pg_storage_service *service,
     const char *path, int create, int read_only, capture *capture_, void **handle) {
   pg_session_options options = {{path, strlen(path)}, PG_STORE_JSONL, create, read_only};
   pg_session_diagnostic diagnostic = {0};
-  return service->open(NULL, &options, (pangu_slice){"0\n", 2}, receive_log,
-                       capture_, handle, &diagnostic);
+  capture_->seen = 0;
+  pg_session_status status = service->open(NULL, &options, (pangu_slice){"0\n", 2},
+                                           receive_log, capture_, handle, &diagnostic);
+  if (status == PG_SESSION_OK && capture_->seen != capture_->commits + 1) {
+    capture_->failed = 1;
+    service->close(*handle);
+    *handle = NULL;
+    return PG_SESSION_CORRUPT;
+  }
+  return status;
 }
 
 int main(int argc, char **argv) {

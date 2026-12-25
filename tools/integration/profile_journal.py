@@ -15,6 +15,30 @@ shape = (1, 64, 16, 64)
 limits = {'payload': .10, 'wchar': .50, 'write_bytes': .50, 'work_ms': 1.20, 'peak_rss_kib': 1.20}
 
 
+def framed_records(path):
+    data = path.read_bytes()
+    records = []
+    pos = 0
+    while pos < len(data):
+        head = data[pos:pos + 40]
+        if len(head) != 40 or not head.startswith(b'#PGJ3 ') or not head.endswith(b'\n'):
+            raise ValueError('invalid frame header')
+        fields = head[:-1].split(b' ')
+        if len(fields) != 3:
+            raise ValueError('invalid frame fields')
+        length = int(fields[1], 16)
+        payload = data[pos + 40:pos + 40 + length]
+        tail = data[pos + 40 + length:pos + 50 + length]
+        if len(payload) != length or tail != b'#PGCOMMIT\n':
+            raise ValueError('invalid frame payload')
+        records.append(payload)
+        raw = pos + 50 + length
+        pos = raw + ((512 - raw % 512) % 512)
+    if pos != len(data):
+        raise ValueError('trailing partial frame')
+    return records
+
+
 def probe(binary, name, *, baseline=False):
     """Measure serialized bytes before backend padding, outside timed samples."""
     exe = Path(binary).resolve().with_name('pangu_snapshot_probe')
@@ -42,7 +66,10 @@ def main(binary, baseline):
                     row = sample([exe, store, d], shape, idle_seconds=.5, measure_io=True)
                     row['payload'] = counts[mode]['payload']
                     if store == 'jsonl':
-                        lines = (Path(d) / 'session-0').read_bytes().splitlines(keepends=True)
+                        if mode == 'delta':
+                            lines = framed_records(Path(d) / 'session-0.journal')
+                        else:
+                            lines = (Path(d) / 'session-0').read_bytes().splitlines(keepends=True)
                         if len(lines) != 2*shape[1]+1:
                             raise ValueError('unexpected revisions')
                         if row['payload'] != sum(map(len, lines[1:])):

@@ -2,6 +2,8 @@
 
 NullClaw 是轻量化候选，ZeroClaw 是功能覆盖较广的性能候选。两个仓库只为性能实验提供源码。PanGu 的功能范围由已有产品文档决定，只有用户明确点名才借鉴某项功能。禁止删减默认功能、切换默认存储或省略校验以改善成绩。
 
+除文末“当前会话日志”外，本文涉及 v1 全量快照、ABI 2、旋转暂存、reflink 克隆或 rename/exchange 的段落均为历史测量和归因，不描述现行 JSONL v3 格式。
+
 ## 重现本轮
 
 在 Ubuntu 24.04 WSL2 x86-64 使用 GCC 13.3、Zig 0.16.0 和 rustc 1.100.0，准备默认完整 Release 的 build/p1session 和 libgit2 运行库。Git 忽略 references/，脚本可取回固定提交。已经存在的仓库必须干净且提交一致，脚本不会覆盖本地修改。需要系统 curl、ldd、strip、Python 3；若 Ubuntu 24.04 测量容器未安装 curl，先在容器内安装同一发行版 curl 包并记录版本。模型服务只监听回环地址，测试进程使用临时 HOME 和合成密钥。首次构建需要联网拉取工具链依赖。
@@ -37,7 +39,7 @@ python3 -B tools/integration/claw_load.py >"$b/current.jsonl"
 
 扩展场景独立 HOME，预热编号 0，正式编号 1–3，按项目轮换。读取随机文件内容，验证下一次模型请求和最终输出。并发要求 4 个 CLI 存活区间相交，计最早启动到最后退出和最重单进程 wait4 峰值。此处没有计算进程树合计。历史场景验证 64 次请求、每次 16×64 字节、前序全部回答及顺序。流式逐片发送，非流式返回同样文本。使用本地确定性模型端点，不代表推理性能。
 
-两参考项目默认历史上限在第 52 次请求无法保持规定输入，一个触发压缩，一个丢失前序回复。保留默认失败。扩展另用公开配置设 256 条历史和 131072 上下文，ZeroClaw 启用原生工具。NullClaw 交互输入自带等待，180 秒控制器在约 60 轮超时，扩展控制器允许等待 600 秒，等待时间全部计入原始耗时。不得据此把默认失败改判通过。PanGu 使用默认 JSONL，未切到增量日志。
+两参考项目默认历史上限在第 52 次请求无法保持规定输入，一个触发压缩，一个丢失前序回复。保留默认失败。扩展另用公开配置设 256 条历史和 131072 上下文，ZeroClaw 启用原生工具。NullClaw 交互输入自带等待，180 秒控制器在约 60 轮超时，扩展控制器允许等待 600 秒，等待时间全部计入原始耗时。不得据此把默认失败改判通过。PanGu 使用默认 JSONL；该历史段落对应 ABI 2，现行格式见文末“当前会话日志”。
 
 ### ARM 虚拟板
 
@@ -186,10 +188,20 @@ ARM64 的 libcurl 采用与 OpenSSL 相同的 LLD 压缩重定位，旧缓存需
 
 ### 当前会话日志
 
-[上版含检查点的实测](../../docs/measurements/p1-default-journal.json)仅作历史基线。[单一日志实测](../../docs/measurements/p1-journal-only.json)使用相同 64 轮连续写入和读者负载。重开对照的两版均须能读取连续增量日志。板端使用 --disk-usage 采集整盘计数。
+ABI 3 使用流式 receive；JSONL v3 的公开路径是固定 256 B 双槽清单，兄弟 `<path>.journal` 保存追加式 framed records。每帧含长度、xxHash64、显式 commit marker 和确定性 512 B 对齐 padding。已提交前缀不重写，提交不 rename/link/exchange，也不依赖 reflink。重开逐条回放；完整但未采纳的尾部在可写打开时截断，已提交帧内 corruption fail-closed。外部改写不再由内存中的完整权威副本自愈，这是相对 ABI 2 的明确语义差异。
 
-在上述 Linux Release 环境执行以下命令。分支测试写入 15 条各含 44000 个 x 的输入，验证 40 行日志、标签和分支切换重开。
+[Linux 同负载复测](../../docs/measurements/p1-v3-session-cost-2026-12-25.json)使用固定 64 轮 16×64 B：JSONL wchar/write_bytes 430848/950272→147501/655360 B，最终文件对 216496→131840 B。[真实 loopback 文件系统矩阵](../../docs/measurements/p1-v3-jsonl-fs-2026-12-25.json)覆盖 ext4、ext2、reflink=1 XFS、reflink=0 XFS，四项写量相同。ARM32 qemu-user ext2 直接 ABI 探针同时记录在该归档中；它不是虚拟板或实板验收。
+
+[分支日志诊断](../../docs/measurements/p1-v3-branches-2026-12-25.json)仍写入 15 条各含 44000 个 x 的输入，验证 40 条 framed records、标签、父节点和分支切换重开：
 
 ```sh
 python3 -B tools/integration/profile_journal_branches.py "$PANGU_CLAW_STAGE/pangu"
 ```
+
+`claw_reopen.py` 和 `claw_resume.py` 不再把不同格式的文件逐字节互开。两者分别用每个被测 CLI 经公开命令生成语义相同的 64 轮 fixture；跨二进制比较 reopen 输出，逐二进制校验自己的 manifest/journal 文件不变或 append-only。`claw_resume.py` 用法仍是：
+
+```sh
+python3 -B tools/integration/claw_resume.py "$previous_cli" "$current_cli" "$work"
+```
+
+当前 Linux 配对样本中，重开后两次名称提交的 write_bytes 为 94208→16384 B，原始数据见 [重开续写](../../docs/measurements/p1-v3-resume-linux-2026-12-25.json)。write_bytes 是进程归因统计，不等于闪存介质实际擦写。

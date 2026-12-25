@@ -95,9 +95,9 @@ with tempfile.TemporaryDirectory() as d:
         finally:
             t.dispose()
     # Commands are UI operations, never user messages sent to the model.
-    saved = path.read_text()
+    saved = path.with_name(path.name + '.journal').read_bytes()
     for cmd in ('/tree', '/switch', '/branch', '/compact', '/usage', '/reset', '/handoff'):
-        assert cmd not in saved, cmd
+        assert cmd.encode() not in saved, cmd
 print('PTY session: tree/switch/branch/reset/handoff/usage, reopen, isolated history, model compact cancel/reuse passed')
 
 # Real session replay and protocol framing. A PTY checks the bytes, not pixels.

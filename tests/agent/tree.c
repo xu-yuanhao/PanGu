@@ -1,5 +1,6 @@
 #include "slices.h"
 #include <assert.h>
+#include "journal_fault.h"
 #include <pangu/agent/tree.h>
 #include <sqlite3.h>
 #include <stdio.h>
@@ -281,6 +282,7 @@ typedef struct {
   uint64_t last_seen;
   pg_session_backend backend;
   sqlite3 *lock;
+  journal_fault fault;
 } recovery_state;
 static void storage_fault(recovery_state *r, int enabled) {
   if (r->backend==PG_STORE_SQLITE) {
@@ -294,18 +296,8 @@ static void storage_fault(recovery_state *r, int enabled) {
       r->lock = NULL;
     }
   } else {
-    char saved[128];
-    snprintf(saved, sizeof(saved), "%s.saved", r->path);
-    uv_fs_t req;
-    if (enabled) {
-      assert(!rename(r->path, saved));
-      assert(uv_fs_mkdir(NULL, &req, r->path, 0700, NULL) == 0);
-    } else {
-      assert(uv_fs_rmdir(NULL, &req, r->path, NULL) == 0);
-      uv_fs_req_cleanup(&req);
-      assert(!rename(saved, r->path));
-    }
-    uv_fs_req_cleanup(&req);
+    if (enabled) journal_fault_enable(r->path, &r->fault);
+    else journal_fault_disable(&r->fault);
   }
 }
 static void recovery_event(void *ctx, pangu_session *session,
