@@ -50,9 +50,10 @@ static int load_sqlite(void) {
   RESOLVE(initialize,initialize);
 #define LOAD(name) RESOLVE(api.name,name)
   LOAD(bind_text64); LOAD(blob_bytes); LOAD(blob_close); LOAD(blob_open);
-  LOAD(blob_read); LOAD(blob_write); LOAD(changes); LOAD(close); LOAD(close_v2);
-  LOAD(column_blob); LOAD(column_bytes); LOAD(column_int64); LOAD(exec);
-  LOAD(finalize); LOAD(get_autocommit); LOAD(open_v2); LOAD(prepare_v2); LOAD(reset); LOAD(step);
+  LOAD(blob_read); LOAD(blob_write); LOAD(changes); LOAD(clear_bindings);
+  LOAD(close); LOAD(close_v2); LOAD(column_blob); LOAD(column_bytes);
+  LOAD(column_int64); LOAD(exec); LOAD(finalize); LOAD(get_autocommit);
+  LOAD(open_v2); LOAD(prepare_v2); LOAD(reset); LOAD(step);
 #undef LOAD
 #undef RESOLVE
   pg_agent_sqlite_api=&api;
@@ -625,19 +626,41 @@ typedef struct {
   sqlite3 *db;
   sqlite3_stmt *insert;
 } sql_store;
+static void sql_dispose(sql_store *store) {
+  if (store->insert) {
+    sqlite3_finalize(store->insert);
+    store->insert=NULL;
+  }
+  if (store->db) {
+    sqlite3_close(store->db);
+    store->db=NULL;
+  }
+}
 static void sql_close(void *handle) {
   sql_store *store=handle;
-  if (store->insert) sqlite3_finalize(store->insert);
+  if (store->insert) {
+    sqlite3_finalize(store->insert);
+    store->insert=NULL;
+  }
   /* Keep the hot journal append-oriented only while the writable owner is
    * active. A clean close checkpoints and returns the database to rollback
-   * mode, preserving dependency-free read-only opens and single-file copies. */
+   * mode when no reader still pins a WAL frame, preserving dependency-free
+   * read-only opens and single-file copies. If a reader prevents that
+   * conversion, the consistent WAL files remain recoverable instead. */
   /* A schema query makes externally committed schema frames visible before
    * the mode change; otherwise SQLite can checkpoint this connection's stale
    * schema image over a concurrent trigger/schema update. */
   sqlite3_exec(store->db,"PRAGMA schema_version",NULL,NULL,NULL);
   sqlite3_exec(store->db,"PRAGMA journal_mode=DELETE",NULL,NULL,NULL);
-  sqlite3_close(store->db);
+  sql_dispose(store);
   free(store);
+}
+static void sql_release_bindings(sqlite3_stmt *q) {
+  /* reset reports the previous step result, so neither call can be folded
+   * into the status of the next append. Clearing is required because record
+   * bytes are borrowed only for this call while the statement is cached. */
+  (void)sqlite3_reset(q);
+  (void)sqlite3_clear_bindings(q);
 }
 static pg_session_status sql_append(void *handle, pangu_slice bytes) {
   sql_store *store=handle;
@@ -647,14 +670,15 @@ static pg_session_status sql_append(void *handle, pangu_slice bytes) {
     if (rc!=SQLITE_OK) return PG_SESSION_IO;
   }
   sqlite3_stmt *q=store->insert;
-  int rc=sqlite3_reset(q);
-  if (rc==SQLITE_OK)
-    rc=sqlite3_bind_text64(q,1,bytes.data,bytes.len,SQLITE_STATIC,SQLITE_UTF8);
+  sql_release_bindings(q);
+  int rc=sqlite3_bind_text64(q,1,bytes.data,bytes.len,SQLITE_STATIC,SQLITE_UTF8);
   if (rc==SQLITE_OK) rc=sqlite3_step(q);
-  return rc==SQLITE_DONE && sqlite3_changes(db)==1
-      ? PG_SESSION_OK : PG_SESSION_IO;
+  int ok=rc==SQLITE_DONE && sqlite3_changes(db)==1;
+  sql_release_bindings(q);
+  return ok ? PG_SESSION_OK : PG_SESSION_IO;
 }
-static pg_session_status sql_replay(sql_store *store, int create, pangu_slice initial,
+static pg_session_status sql_replay(sql_store *store, int create, int writable,
+                                    pangu_slice initial,
                                     pg_storage_receive receive, void *target) {
   sqlite3 *db=store->db;
   if (sqlite3_exec(db,"PRAGMA synchronous=FULL",NULL,NULL,NULL)!=SQLITE_OK)
@@ -662,11 +686,18 @@ static pg_session_status sql_replay(sql_store *store, int create, pangu_slice in
   /* This table is an append-only large-record journal. WAL avoids rewriting
    * each dirty B-tree page through a rollback journal on every transaction;
    * FULL still synchronizes every commit before success. A small page reduces
-   * frame payload amplification for the fixed revision records. */
-  if (create &&
-      (sqlite3_exec(db,"PRAGMA page_size=1024",NULL,NULL,NULL)!=SQLITE_OK ||
-       sqlite3_exec(db,"PRAGMA journal_mode=WAL",NULL,NULL,NULL)!=SQLITE_OK))
+   * frame payload amplification for the fixed revision records. Reopening a
+   * clean database starts in rollback mode because close restores single-file
+   * delivery, so writable opens opt back into WAL. A concurrent rollback-mode
+   * reader can temporarily pin the old mode; keeping that correct fallback is
+   * better than rejecting the session, while the uncontended hot path uses WAL. */
+  if (create && sqlite3_exec(db,"PRAGMA page_size=1024",NULL,NULL,NULL)!=SQLITE_OK)
     return PG_SESSION_IO;
+  if (writable) {
+    int rc=sqlite3_exec(db,"PRAGMA journal_mode=WAL",NULL,NULL,NULL);
+    if (rc!=SQLITE_OK && (create || (rc!=SQLITE_BUSY && rc!=SQLITE_LOCKED)))
+      return PG_SESSION_IO;
+  }
   if (create && (sqlite3_exec(db,"CREATE TABLE pangu_journal(id INTEGER PRIMARY KEY,"
       "record TEXT NOT NULL)",NULL,NULL,NULL)!=SQLITE_OK ||
       sql_append(store,initial)!=PG_SESSION_OK)) return PG_SESSION_IO;
@@ -711,15 +742,15 @@ static pg_session_status sql_journal_open(void *ctx, const pg_session_options *o
     if (rc == SQLITE_OK)
       rc = sqlite3_open_v2(path, &db, o->read_only ? SQLITE_OPEN_READONLY
                                                      : SQLITE_OPEN_READWRITE, NULL);
+    store->db=db;
     if (rc != SQLITE_OK) {
       if (diag) diag->native_code = rc;
       status = rc == SQLITE_CANTOPEN ? PG_SESSION_NOT_FOUND : PG_SESSION_IO;
     } else {
-      store->db=db;
-      status = sql_replay(store, o->create, initial, receive, target);
+      status = sql_replay(store, o->create, !o->read_only, initial, receive, target);
     }
     if (status != PG_SESSION_OK) {
-      if (db) sqlite3_close(db);
+      sql_dispose(store);
       free(store);
       if (o->create) unlinkpath(path);
     } else *out = store;
