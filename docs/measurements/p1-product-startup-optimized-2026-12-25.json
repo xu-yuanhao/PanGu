@@ -1,0 +1,122 @@
+{
+  "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.39",
+  "machine": "x86_64",
+  "clock_ticks_per_second": 100,
+  "scope": "Installed Release CLI/TUI, isolated JSONL session, deterministic model, one input turn",
+  "caveats": [
+    "Startup ends at first observed command banner; includes process/loader/plugins/storage/UI setup and PTY observation.",
+    "RSS and peak are Linux /proc VmRSS/VmHWM after exec; system libraries are resident only as used.",
+    "Idle CPU is sampled over 500ms at kernel clock granularity, not proof of zero CPU.",
+    "Turn timing includes input parsing, model, persistence, rendering and PTY observation through usage output.",
+    "No network, tool execution, external MCP child, large stream or multi-session workload is exercised.",
+    "No Pi product or other-platform comparison; startup samples use warm filesystem caches."
+  ],
+  "results": {
+    "standard": {
+      "cli": "/work/build/linux-base/profile-install-all-review20261225/bin/pangu_agent_cli",
+      "cli_sha256": "dece6622de4908756ccb7edee21d7cf7f5c4ce0ce16dadcb3a4fedbfcf21a33a",
+      "samples": [
+        {
+          "startup_to_banner_ms": 7.709777997661149,
+          "idle_sample_ms": 500.0869299983606,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 11948,
+          "retained_rss_kib": 12112,
+          "peak_rss_kib": 12112,
+          "turn_to_usage_ms": 6.746471997757908,
+          "turn_cpu_ms": 0.0,
+          "process_cpu_through_turn_ms": 0.0,
+          "validation": "one submitted USER and deterministic assistant reopened; exit/termios restored"
+        },
+        {
+          "startup_to_banner_ms": 8.625238999229623,
+          "idle_sample_ms": 500.0911739989533,
+          "idle_cpu_ms": 20.0,
+          "idle_rss_kib": 11952,
+          "retained_rss_kib": 12116,
+          "peak_rss_kib": 12116,
+          "turn_to_usage_ms": 7.309227999940049,
+          "turn_cpu_ms": 0.0,
+          "process_cpu_through_turn_ms": 20.0,
+          "validation": "one submitted USER and deterministic assistant reopened; exit/termios restored"
+        },
+        {
+          "startup_to_banner_ms": 6.64813199909986,
+          "idle_sample_ms": 500.1016950009216,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 11812,
+          "retained_rss_kib": 11972,
+          "peak_rss_kib": 11972,
+          "turn_to_usage_ms": 7.746317998680752,
+          "turn_cpu_ms": 0.0,
+          "process_cpu_through_turn_ms": 0.0,
+          "validation": "one submitted USER and deterministic assistant reopened; exit/termios restored"
+        }
+      ],
+      "median": {
+        "startup_to_banner_ms": 7.709777997661149,
+        "idle_sample_ms": 500.0911739989533,
+        "idle_cpu_ms": 0.0,
+        "idle_rss_kib": 11948,
+        "retained_rss_kib": 12112,
+        "peak_rss_kib": 12112,
+        "turn_to_usage_ms": 7.309227999940049,
+        "turn_cpu_ms": 0.0,
+        "process_cpu_through_turn_ms": 0.0
+      }
+    },
+    "optimized": {
+      "cli": "/work/build/p1race/installed/bin/pangu_agent_cli",
+      "cli_sha256": "eb23f465ef580a35be18e88a5d6eddb89a7a17592a203d87edbb6e9d337c9a7d",
+      "samples": [
+        {
+          "startup_to_banner_ms": 4.963563002092997,
+          "idle_sample_ms": 500.21546599964495,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 7088,
+          "retained_rss_kib": 7244,
+          "peak_rss_kib": 7244,
+          "turn_to_usage_ms": 7.444905997544993,
+          "turn_cpu_ms": 0.0,
+          "process_cpu_through_turn_ms": 0.0,
+          "validation": "one submitted USER and deterministic assistant reopened; exit/termios restored"
+        },
+        {
+          "startup_to_banner_ms": 4.055303001223365,
+          "idle_sample_ms": 500.11334699956933,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 7068,
+          "retained_rss_kib": 7224,
+          "peak_rss_kib": 7224,
+          "turn_to_usage_ms": 14.376421000633854,
+          "turn_cpu_ms": 0.0,
+          "process_cpu_through_turn_ms": 0.0,
+          "validation": "one submitted USER and deterministic assistant reopened; exit/termios restored"
+        },
+        {
+          "startup_to_banner_ms": 4.003152000223054,
+          "idle_sample_ms": 500.09709000005387,
+          "idle_cpu_ms": 0.0,
+          "idle_rss_kib": 6960,
+          "retained_rss_kib": 7176,
+          "peak_rss_kib": 7176,
+          "turn_to_usage_ms": 5.511391002073651,
+          "turn_cpu_ms": 0.0,
+          "process_cpu_through_turn_ms": 0.0,
+          "validation": "one submitted USER and deterministic assistant reopened; exit/termios restored"
+        }
+      ],
+      "median": {
+        "startup_to_banner_ms": 4.055303001223365,
+        "idle_sample_ms": 500.11334699956933,
+        "idle_cpu_ms": 0.0,
+        "idle_rss_kib": 7068,
+        "retained_rss_kib": 7224,
+        "peak_rss_kib": 7224,
+        "turn_to_usage_ms": 7.444905997544993,
+        "turn_cpu_ms": 0.0,
+        "process_cpu_through_turn_ms": 0.0
+      }
+    }
+  }
+}

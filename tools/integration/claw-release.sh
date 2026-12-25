@@ -16,7 +16,7 @@ fi
 mkdir -p "$b/dev"
 (
   cd "$b/dev"
-  apt-get download libnghttp2-dev libidn2-dev libpsl-dev libkrb5-dev krb5-multidev comerr-dev
+  apt-get download libnghttp2-dev libidn2-dev libpsl-dev libkrb5-dev krb5-multidev comerr-dev libbrotli-dev libzstd-dev
   for deb in *.deb; do dpkg-deb -x "$deb" .; done
 )
 (
