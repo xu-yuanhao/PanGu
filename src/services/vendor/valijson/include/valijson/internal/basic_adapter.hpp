@@ -95,14 +95,10 @@ protected:
         if (!std::isfinite(d)) {
             return false;
         }
-        if (d < static_cast<double>(std::numeric_limits<int64_t>::min())) {
+        if (d < -0x1p63 || d >= 0x1p63) {
             return false;
         }
-        if (d > static_cast<double>(std::numeric_limits<int64_t>::max())) {
-            return false;
-        }
-        double intPart = 0.0;
-        return std::modf(d, &intPart) == 0.0;
+        return d == static_cast<double>(static_cast<int64_t>(d));
     }
 
     /**

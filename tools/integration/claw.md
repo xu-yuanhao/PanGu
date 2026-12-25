@@ -25,7 +25,7 @@ python3 -B tools/integration/claw_reopen.py build/claw/before >build/claw/reopen
 
 ## P1 完整 CLI 和跨架构扩展
 
-在已准备好上面的两个参考构建、Pi 差分目录、libgit2 源码、Buildroot 的 curl 8.23.0 缓存和 Ubuntu 开发依赖后，从项目根执行。脚本只在 build 目录组装 Release。保留默认服务、SQLite、TUI 和 SDK，使用按需加载的私有 libcurl/OpenSSL/SQLite、静态 libgit2、静态链接用到的 C++ 运行库部分、按节回收和 RELR。libgit2 只服务 PanGu 内存 ignore 匹配，因此该专用依赖构建不含未消费的 Git 网络传输/NTLM；这不是删除 PanGu 产品能力。私有 libcurl 与系统 curl 的通用协议集合不同。PanGu 使用的 HTTP(S)、HTTP/2、WebSocket、代理、TLS、GSSAPI、IDN 和压缩保留。系统 curl 工具不替换，第三方插件依赖其他 libcurl 协议时需独立验证。此构建未替换通用发行配置。完整闭包统计必须把按需加载的 libcurl、SQLite 及其传递依赖计入，lazy 只降低启动闭包和未使用路径内存，不能算作删除运行依赖。
+在已准备好上面的两个参考构建、Pi 差分目录、libgit2 源码、Buildroot 的 curl 8.23.0 缓存和 Ubuntu 开发依赖后，从项目根执行。脚本只在 build 目录组装 Release。保留默认服务、SQLite、TUI 和 SDK，使用按需加载的私有 libcurl/OpenSSL/SQLite、静态 libgit2、静态链接用到的小型系统库 libuv/utf8proc/yaml/expat 和 C++ 运行库部分、静态 libgcc、按节回收和 RELR；通用发行配置仍使用动态系统库。libgit2 只服务 PanGu 内存 ignore 匹配，因此该专用依赖构建不含未消费的 Git 网络传输/NTLM；这不是删除 PanGu 产品能力。私有 libcurl 与系统 curl 的通用协议集合不同。PanGu 使用的 HTTP(S)、HTTP/2、WebSocket、代理、TLS、GSSAPI、IDN 和压缩保留。系统 curl 工具不替换，第三方插件依赖其他 libcurl 协议时需独立验证。此构建未替换通用发行配置。静态进入主程序的 yaml/expat/uv/utf8proc 不再随发行版共享库自动获得运行时安全更新，发布必须用固定依赖版本重建。完整闭包统计必须把按需加载的 libcurl、SQLite 及其传递依赖计入，lazy 只降低启动闭包和未使用路径内存，不能算作删除运行依赖。
 
 ```bash
 bash tools/integration/claw-release.sh
@@ -39,7 +39,13 @@ python3 -B tools/integration/claw_load.py >"$b/current.jsonl"
 
 扩展场景独立 HOME，预热编号 0，正式编号 1–3，按项目轮换。读取随机文件内容，验证下一次模型请求和最终输出。并发要求 4 个 CLI 存活区间相交，计最早启动到最后退出和最重单进程 wait4 峰值。此处没有计算进程树合计。历史场景验证 64 次请求、每次 16×64 字节、前序全部回答及顺序。流式逐片发送，非流式返回同样文本。使用本地确定性模型端点，不代表推理性能。
 
-两参考项目默认历史上限在第 52 次请求无法保持规定输入，一个触发压缩，一个丢失前序回复。保留默认失败。扩展另用公开配置设 256 条历史和 131072 上下文，ZeroClaw 启用原生工具。NullClaw 交互输入自带等待，180 秒控制器在约 60 轮超时，扩展控制器允许等待 600 秒，等待时间全部计入原始耗时。不得据此把默认失败改判通过。PanGu 使用默认 JSONL；该历史段落对应 ABI 2，现行格式见文末“当前会话日志”。
+两参考项目默认历史上限在第 52 次请求无法保持规定输入，一个触发压缩，一个丢失前序回复。保留默认失败。扩展另用公开配置设 256 条历史和 131072 上下文，ZeroClaw 启用原生工具。NullClaw 交互输入自带等待，180 秒控制器在约 60 轮超时，扩展控制器允许等待 600 秒，等待时间全部计入原始耗时。不得据此把默认失败改判通过。PanGu 使用默认 JSONL；早期历史段落对应 ABI 2。当前 ABI 3 static 复测已按相同负载完成，现行格式见文末“当前会话日志”。
+
+### ABI 3 static Linux 最终结果
+
+[CLI 对照](../../docs/measurements/p1-claw-static-2026-12-25.json)与[扩展对照](../../docs/measurements/p1-claw-extended-static-2026-12-25.json)使用当前 ABI 3 static 构建；原始扩展行保存在同名 `.jsonl`。完整 Release 回归 118/118。PanGu 主程序 3844400 B，启动 ELF 闭包 6206344 B，完整网络运行闭包 19625824 B；单轮 request/elapsed/peak 中位数为 6.982812/8.347445 ms、10624 KiB，help 为 0.957259 ms/2944 KiB。read/parallel/history 中位数分别为 9.532561 ms/10752 KiB、18.441168 ms/11008 KiB、119.232283 ms/11520 KiB，六项耗时和峰值均严格低于 NullClaw 与 ZeroClaw。NullClaw history 为 193372.636998 ms/11776 KiB，ZeroClaw 为 371.453644 ms/40896 KiB。
+
+仍未全胜：help elapsed 输给 NullClaw 的 0.845502 ms，严格 `elf_bytes` 也输给 NullClaw，因为 PanGu 的 lazy 网络/SQLite 运行闭包计入该字段，而 NullClaw 外部 curl 只在 `elf_plus_curl_bytes` 中计入。按 curl-inclusive 公平闭包 PanGu 19625824 B 低于 NullClaw 25850032 B 和 ZeroClaw 59155808 B。`all_metrics_pass=false`，ARM 虚拟板结果仍缺。
 
 ### ARM 虚拟板
 

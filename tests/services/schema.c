@@ -31,9 +31,9 @@ static void example(const char *schema,const char *raw,const char *expected) {
   free(out.text); free(error.text);
 }
 static void source_cases(void) {
-  const char *types[]={"number","number","number","integer","boolean","boolean","boolean","boolean","string","string","null","null","null","[\"number\",\"string\"]","[\"boolean\",\"number\"]","boolean","boolean","null","integer"};
-  const char *inputs[]={"\"42\"","true","null","\"42\"","\"true\"","\"false\"","1","0","null","true","\"\"","0","false","\"1\"","\"1\"","\"1\"","\"0\"","\"null\"","\"42.1\""};
-  const char *results[]={"42","1","0","42","true","false","true","false","\"\"","\"true\"","null","null","null","\"1\"","1",NULL,NULL,NULL,NULL};
+  const char *types[]={"number","number","number","integer","boolean","boolean","boolean","boolean","string","string","null","null","null","[\"number\",\"string\"]","[\"boolean\",\"number\"]","boolean","boolean","null","integer","integer","integer","integer"};
+  const char *inputs[]={"\"42\"","true","null","\"42\"","\"true\"","\"false\"","1","0","null","true","\"\"","0","false","\"1\"","\"1\"","\"1\"","\"0\"","\"null\"","\"42.1\"","\"42.0\"","\"1e21\"","\"0.5\""};
+  const char *results[]={"42","1","0","42","true","false","true","false","\"\"","\"true\"","null","null","null","\"1\"","1",NULL,NULL,NULL,NULL,"42","1e21",NULL};
   for(size_t i=0;i<sizeof(types)/sizeof(*types);++i) {
     char schema[300],raw[100],expected[100];
     snprintf(schema,sizeof(schema),"{\"type\":\"object\",\"properties\":{\"value\":{\"type\":%s%s%s}},\"required\":[\"value\"]}",types[i][0]=='['?"":"\"",types[i],types[i][0]=='['?"":"\"");
@@ -94,6 +94,16 @@ int main(int argc,char **argv) {
         PANGU_TOOL_ERROR);
   CHECK(pg_schema_validate(NULL, SL("{\"type\":\"integer\"}"), SL("1")) ==
         PANGU_OK);
+  CHECK(pg_schema_validate(NULL, SL("{\"type\":\"integer\"}"), SL("1e21")) ==
+        PANGU_OK);
+  CHECK(pg_schema_validate(NULL, SL("{\"type\":\"number\",\"multipleOf\":3}"),
+                           SL("13835058055282163712")) == PANGU_OK);
+  CHECK(pg_schema_validate(NULL, SL("{\"type\":\"number\",\"multipleOf\":3}"),
+                           SL("13835058055282165760")) == PANGU_TOOL_ERROR);
+  CHECK(pg_schema_validate(NULL, SL("{\"type\":\"number\",\"multipleOf\":2}"),
+                           SL("4.0")) == PANGU_OK);
+  CHECK(pg_schema_validate(NULL, SL("{\"type\":\"number\",\"multipleOf\":2}"),
+                           SL("4.5")) == PANGU_TOOL_ERROR);
   puts("schema: strict types, bounds, required, extra fields, invalid JSON and "
        "remote ref rejection passed");
   return 0;

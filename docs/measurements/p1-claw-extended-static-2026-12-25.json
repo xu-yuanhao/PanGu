@@ -1,0 +1,763 @@
+{
+  "cli": {
+    "platform": "x86_64 Ubuntu 24.04.5 LTS 6.8.0-1060-aws 7932 MiB",
+    "builds": "PanGu default Release, NullClaw ReleaseSmall, ZeroClaw cargo --locked --release defaults",
+    "workload": "One warmup, nine rotations per case, clean HOME per process. CLI help and one loopback chat completion, no tool calls. Not a TUI, hardware cold boot or model inference benchmark.",
+    "prompt": "Reply with the benchmark response only.",
+    "model": "deepseek-chat",
+    "timing": "Monotonic fork to server POST header read and process exit.",
+    "memory": "Linux wait4 ru_maxrss KiB, not simultaneous sum of descendants.",
+    "size": "Stripped executable, plus ldd files and observed PanGu lazy runtime providers, plus separately probed external curl and its additional libraries. Excludes CA, SDK and other external tools.",
+    "dependency_note": "NullClaw uses the distribution curl executable when its workload invokes curl; PanGu uses its pinned private curl provider. Lazy curl and lazy SQLite remain in the PanGu full runtime size gate even though absent at startup.",
+    "beats_both": {
+      "binary_bytes": true,
+      "elf_bytes": false,
+      "elf_plus_curl_bytes": true,
+      "help_median.elapsed_ms": false,
+      "help_median.peak_kib": true,
+      "turn_median.request_ms": true,
+      "turn_median.elapsed_ms": true,
+      "turn_median.peak_kib": true
+    },
+    "all_metrics_pass": false,
+    "samples": {
+      "pangu": {
+        "startup_elf_bytes": 6206344,
+        "commit": null,
+        "sha256": "78d8646360bedced35b8c996457ffb2a22f4e99d4fad07e1e062db599eb98a9c",
+        "binary_bytes": 3844400,
+        "elf_bytes": 19625824,
+        "libraries": {
+          "ld-linux-x86-64.so.2": 236616,
+          "libc.so.6": 2125328,
+          "libm.so.6": 952616,
+          "libsqlite3.so.0.8.6": 1468440,
+          "libz.so.1.3": 113000,
+          "libk5crypto.so.3.1": 178648,
+          "libresolv.so.2": 64008,
+          "libcom_err.so.2.1": 18504,
+          "libssl.so.3": 696512,
+          "libkrb5support.so.0.1": 47904,
+          "libkrb5.so.3.3": 823488,
+          "libpsl.so.5.3.4": 75768,
+          "libcurl.so.4": 1251040,
+          "libgssapi_krb5.so.2.2": 338696,
+          "libcrypto.so.3": 5309400,
+          "libnghttp2.so.14.26.0": 170352,
+          "libidn2.so.0.4.0": 133192,
+          "libunistring.so.5.0.0": 1755312,
+          "libkeyutils.so.1.10": 22600
+        },
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 1.019261,
+            "peak_kib": 2944
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 4.170456,
+            "peak_kib": 2944
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.974024,
+            "peak_kib": 2816
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.963172,
+            "peak_kib": 2944
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.911552,
+            "peak_kib": 2816
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.806712,
+            "peak_kib": 2944
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.822943,
+            "peak_kib": 2944
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.957259,
+            "peak_kib": 2944
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.901066,
+            "peak_kib": 2944
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 7.522627,
+            "peak_kib": 10624,
+            "request_ms": 6.119876
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 8.129307,
+            "peak_kib": 10624,
+            "request_ms": 6.982812
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 9.234713,
+            "peak_kib": 10624,
+            "request_ms": 8.186878
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 8.347445,
+            "peak_kib": 10624,
+            "request_ms": 6.804307
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 9.094617,
+            "peak_kib": 10624,
+            "request_ms": 7.684073
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 9.80629,
+            "peak_kib": 10496,
+            "request_ms": 7.994163
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 9.923676,
+            "peak_kib": 10368,
+            "request_ms": 7.835316
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 7.032793,
+            "peak_kib": 10624,
+            "request_ms": 5.937732
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 7.922504,
+            "peak_kib": 10624,
+            "request_ms": 6.785269
+          }
+        ],
+        "exec_curl": false,
+        "elf_plus_curl_bytes": 19625824,
+        "help_median": {
+          "exit": 0,
+          "elapsed_ms": 0.957259,
+          "peak_kib": 2944
+        },
+        "turn_median": {
+          "exit": 0,
+          "elapsed_ms": 8.347445,
+          "peak_kib": 10624,
+          "request_ms": 6.982812
+        }
+      },
+      "nullclaw": {
+        "startup_elf_bytes": 7870496,
+        "commit": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+        "sha256": "ee2d868dc279ca08dbbd41a9fc52168eddae75f20a4d896e6fc584f48ca2165c",
+        "binary_bytes": 5508552,
+        "elf_bytes": 7870496,
+        "libraries": {
+          "ld-linux-x86-64.so.2": 236616,
+          "libc.so.6": 2125328
+        },
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 0.834703,
+            "peak_kib": 3072
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.845502,
+            "peak_kib": 3072
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.868973,
+            "peak_kib": 3072
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.876833,
+            "peak_kib": 3072
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.57598,
+            "peak_kib": 3072
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.732947,
+            "peak_kib": 3072
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.885484,
+            "peak_kib": 3072
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.798258,
+            "peak_kib": 3072
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.819425,
+            "peak_kib": 3072
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 24.078598,
+            "peak_kib": 11904,
+            "request_ms": 20.109391
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 23.51458,
+            "peak_kib": 11776,
+            "request_ms": 20.269882
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.763899,
+            "peak_kib": 11520,
+            "request_ms": 23.035953
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.490836,
+            "peak_kib": 11648,
+            "request_ms": 21.769942
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.916531,
+            "peak_kib": 11776,
+            "request_ms": 22.723293
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.531572,
+            "peak_kib": 11648,
+            "request_ms": 22.125595
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.728426,
+            "peak_kib": 11776,
+            "request_ms": 20.644204
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.673456,
+            "peak_kib": 11776,
+            "request_ms": 21.477535
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.119321,
+            "peak_kib": 11776,
+            "request_ms": 21.611792
+          }
+        ],
+        "exec_curl": true,
+        "elf_plus_curl_bytes": 25850032,
+        "external_curl": {
+          "path": "/usr/bin/curl",
+          "version": "curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 zstd/1.5.5 libidn2/2.3.7 libpsl/0.21.2 (+libidn2/2.3.7) libssh/0.10.6/openssl/zlib nghttp2/1.59.0 librtmp/2.3 OpenLDAP/2.6.10",
+          "bytes": {
+            "curl": 297288,
+            "ld-linux-x86-64.so.2": 236616,
+            "libbrotlicommon.so.1.1.0": 141640,
+            "libbrotlidec.so.1.1.0": 51512,
+            "libc.so.6": 2125328,
+            "libcom_err.so.2.1": 18504,
+            "libcrypto.so.3": 5309400,
+            "libcurl.so.4.8.0": 786336,
+            "libffi.so.8.1.4": 47672,
+            "libgmp.so.10.5.0": 534896,
+            "libgnutls.so.30.37.1": 2065824,
+            "libgssapi_krb5.so.2.2": 338696,
+            "libhogweed.so.6.8": 288920,
+            "libidn2.so.0.4.0": 133192,
+            "libk5crypto.so.3.1": 178648,
+            "libkeyutils.so.1.10": 22600,
+            "libkrb5.so.3.3": 823488,
+            "libkrb5support.so.0.1": 47904,
+            "liblber.so.2.0.200": 59888,
+            "libldap.so.2.0.200": 372400,
+            "libnettle.so.8.8": 342280,
+            "libnghttp2.so.14.26.0": 170352,
+            "libp11-kit.so.0.3.1": 1714008,
+            "libpsl.so.5.3.4": 75768,
+            "libresolv.so.2": 64008,
+            "librtmp.so.1": 121848,
+            "libsasl2.so.2.0.25": 101200,
+            "libssh.so.4.9.6": 462360,
+            "libssl.so.3": 696512,
+            "libtasn1.so.6.6.3": 88216,
+            "libunistring.so.5.0.0": 1755312,
+            "libz.so.1.3": 113000,
+            "libzstd.so.1.5.5": 755864
+          }
+        },
+        "help_median": {
+          "exit": 0,
+          "elapsed_ms": 0.845502,
+          "peak_kib": 3072
+        },
+        "turn_median": {
+          "exit": 0,
+          "elapsed_ms": 25.119321,
+          "peak_kib": 11776,
+          "request_ms": 21.611792
+        }
+      },
+      "zeroclaw": {
+        "startup_elf_bytes": 59155808,
+        "commit": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb",
+        "sha256": "b842c551fde8806089bf93987af5afb3aa5310d5579a123673cccfae89c6cd37",
+        "binary_bytes": 55658224,
+        "elf_bytes": 59155808,
+        "libraries": {
+          "ld-linux-x86-64.so.2": 236616,
+          "libc.so.6": 2125328,
+          "libgcc_s.so.1": 183024,
+          "libm.so.6": 952616
+        },
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 9.130525,
+            "peak_kib": 18504
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 9.095015,
+            "peak_kib": 18648
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 10.895812,
+            "peak_kib": 18632
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 7.831587,
+            "peak_kib": 18668
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 7.176926,
+            "peak_kib": 18512
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 6.896266,
+            "peak_kib": 18640
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 7.379716,
+            "peak_kib": 18376
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 7.707058,
+            "peak_kib": 18636
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 7.982065,
+            "peak_kib": 18248
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 54.469797,
+            "peak_kib": 38404,
+            "request_ms": 47.224044
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 52.523499,
+            "peak_kib": 38288,
+            "request_ms": 44.565904
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 51.220756,
+            "peak_kib": 38668,
+            "request_ms": 43.205171
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 58.429424,
+            "peak_kib": 38264,
+            "request_ms": 48.903443
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 60.504316,
+            "peak_kib": 38368,
+            "request_ms": 49.635015
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 50.162961,
+            "peak_kib": 38404,
+            "request_ms": 42.045501
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 55.397632,
+            "peak_kib": 38404,
+            "request_ms": 48.753085
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 54.765319,
+            "peak_kib": 38244,
+            "request_ms": 46.3779
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 58.487454,
+            "peak_kib": 38276,
+            "request_ms": 47.744601
+          }
+        ],
+        "exec_curl": false,
+        "elf_plus_curl_bytes": 59155808,
+        "help_median": {
+          "exit": 0,
+          "elapsed_ms": 7.831587,
+          "peak_kib": 18632
+        },
+        "turn_median": {
+          "exit": 0,
+          "elapsed_ms": 54.765319,
+          "peak_kib": 38368,
+          "request_ms": 47.224044
+        }
+      }
+    }
+  },
+  "linux": {
+    "missing": [],
+    "median": {
+      "read.elapsed_ms": {
+        "pangu": 9.532561,
+        "nullclaw": 33.774579,
+        "zeroclaw": 56.565555
+      },
+      "read.peak_kib": {
+        "pangu": 10752,
+        "nullclaw": 11776,
+        "zeroclaw": 38284
+      },
+      "parallel.elapsed_ms": {
+        "pangu": 18.441168,
+        "nullclaw": 77.977101,
+        "zeroclaw": 123.857606
+      },
+      "parallel.peak_kib": {
+        "pangu": 11008,
+        "nullclaw": 11904,
+        "zeroclaw": 39016
+      },
+      "history.elapsed_ms": {
+        "pangu": 119.232283,
+        "nullclaw": 193372.636998,
+        "zeroclaw": 371.453644
+      },
+      "history.peak_kib": {
+        "pangu": 11520,
+        "nullclaw": 11776,
+        "zeroclaw": 40896
+      }
+    },
+    "beats_both": {
+      "read.elapsed_ms": true,
+      "read.peak_kib": true,
+      "parallel.elapsed_ms": true,
+      "parallel.peak_kib": true,
+      "history.elapsed_ms": true,
+      "history.peak_kib": true
+    },
+    "raw": [
+      {
+        "name": "pangu",
+        "mode": "read",
+        "trial": 0,
+        "elapsed_ms": 10.569038,
+        "peak_kib": 10880
+      },
+      {
+        "name": "nullclaw",
+        "mode": "read",
+        "trial": 0,
+        "elapsed_ms": 34.836997,
+        "peak_kib": 11648
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "read",
+        "trial": 0,
+        "elapsed_ms": 58.420637,
+        "peak_kib": 39016
+      },
+      {
+        "name": "nullclaw",
+        "mode": "read",
+        "trial": 1,
+        "elapsed_ms": 33.774579,
+        "peak_kib": 11776
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "read",
+        "trial": 1,
+        "elapsed_ms": 56.535643,
+        "peak_kib": 38892
+      },
+      {
+        "name": "pangu",
+        "mode": "read",
+        "trial": 1,
+        "elapsed_ms": 9.147032,
+        "peak_kib": 10880
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "read",
+        "trial": 2,
+        "elapsed_ms": 56.565555,
+        "peak_kib": 38284
+      },
+      {
+        "name": "pangu",
+        "mode": "read",
+        "trial": 2,
+        "elapsed_ms": 11.576453,
+        "peak_kib": 10752
+      },
+      {
+        "name": "nullclaw",
+        "mode": "read",
+        "trial": 2,
+        "elapsed_ms": 34.552696,
+        "peak_kib": 11776
+      },
+      {
+        "name": "pangu",
+        "mode": "read",
+        "trial": 3,
+        "elapsed_ms": 9.532561,
+        "peak_kib": 10752
+      },
+      {
+        "name": "nullclaw",
+        "mode": "read",
+        "trial": 3,
+        "elapsed_ms": 32.28658,
+        "peak_kib": 11776
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "read",
+        "trial": 3,
+        "elapsed_ms": 58.46258,
+        "peak_kib": 38284
+      },
+      {
+        "name": "pangu",
+        "mode": "parallel",
+        "trial": 0,
+        "elapsed_ms": 16.917066,
+        "peak_kib": 10880
+      },
+      {
+        "name": "nullclaw",
+        "mode": "parallel",
+        "trial": 0,
+        "elapsed_ms": 77.31983,
+        "peak_kib": 12032
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "trial": 0,
+        "elapsed_ms": 133.779123,
+        "peak_kib": 39188
+      },
+      {
+        "name": "nullclaw",
+        "mode": "parallel",
+        "trial": 1,
+        "elapsed_ms": 85.076717,
+        "peak_kib": 12032
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "trial": 1,
+        "elapsed_ms": 134.497232,
+        "peak_kib": 38704
+      },
+      {
+        "name": "pangu",
+        "mode": "parallel",
+        "trial": 1,
+        "elapsed_ms": 19.040719,
+        "peak_kib": 11008
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "trial": 2,
+        "elapsed_ms": 119.65175,
+        "peak_kib": 39196
+      },
+      {
+        "name": "pangu",
+        "mode": "parallel",
+        "trial": 2,
+        "elapsed_ms": 18.159826,
+        "peak_kib": 11136
+      },
+      {
+        "name": "nullclaw",
+        "mode": "parallel",
+        "trial": 2,
+        "elapsed_ms": 77.977101,
+        "peak_kib": 11648
+      },
+      {
+        "name": "pangu",
+        "mode": "parallel",
+        "trial": 3,
+        "elapsed_ms": 18.441168,
+        "peak_kib": 11008
+      },
+      {
+        "name": "nullclaw",
+        "mode": "parallel",
+        "trial": 3,
+        "elapsed_ms": 76.909283,
+        "peak_kib": 11904
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "parallel",
+        "trial": 3,
+        "elapsed_ms": 123.857606,
+        "peak_kib": 39016
+      },
+      {
+        "name": "pangu",
+        "mode": "history",
+        "trial": 0,
+        "elapsed_ms": 131.482449,
+        "peak_kib": 11392
+      },
+      {
+        "name": "nullclaw",
+        "mode": "history",
+        "trial": 0,
+        "elapsed_ms": 193256.9704,
+        "peak_kib": 11648
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "history",
+        "trial": 0,
+        "elapsed_ms": 374.92572,
+        "peak_kib": 40888
+      },
+      {
+        "name": "nullclaw",
+        "mode": "history",
+        "trial": 1,
+        "elapsed_ms": 193379.181938,
+        "peak_kib": 11776
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "history",
+        "trial": 1,
+        "elapsed_ms": 371.453644,
+        "peak_kib": 40896
+      },
+      {
+        "name": "pangu",
+        "mode": "history",
+        "trial": 1,
+        "elapsed_ms": 104.944624,
+        "peak_kib": 11520
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "history",
+        "trial": 2,
+        "elapsed_ms": 353.411346,
+        "peak_kib": 40896
+      },
+      {
+        "name": "pangu",
+        "mode": "history",
+        "trial": 2,
+        "elapsed_ms": 119.232283,
+        "peak_kib": 11520
+      },
+      {
+        "name": "nullclaw",
+        "mode": "history",
+        "trial": 2,
+        "elapsed_ms": 193157.533334,
+        "peak_kib": 11776
+      },
+      {
+        "name": "pangu",
+        "mode": "history",
+        "trial": 3,
+        "elapsed_ms": 147.155771,
+        "peak_kib": 11248
+      },
+      {
+        "name": "nullclaw",
+        "mode": "history",
+        "trial": 3,
+        "elapsed_ms": 193372.636998,
+        "peak_kib": 11648
+      },
+      {
+        "name": "zeroclaw",
+        "mode": "history",
+        "trial": 3,
+        "elapsed_ms": 428.959959,
+        "peak_kib": 41400
+      }
+    ]
+  },
+  "all_metrics_pass": false
+}

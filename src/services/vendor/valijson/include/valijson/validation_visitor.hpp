@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <string>
 #include <unordered_map>
@@ -27,6 +28,55 @@ class ValidationResults;
 
 namespace detail {
 
+inline double roundHalfAwayFromZero(double value)
+{
+    // Binary64 values with magnitude at least 2^52 are already integral.
+    // Below that bound the truncating int64_t conversion is representable.
+    if (value <= -0x1p52 || value >= 0x1p52) {
+        return value;
+    }
+    const double truncated = static_cast<double>(static_cast<int64_t>(value));
+    const double fraction = value - truncated;
+    if (fraction >= 0.5) {
+        return truncated + 1.0;
+    }
+    if (fraction <= -0.5) {
+        return truncated - 1.0;
+    }
+    return truncated;
+}
+
+inline bool largeIntegerDoubleMultipleOf(double value, int64_t divisor)
+{
+    // Decode the exact binary64 integer instead of calling libm remainder for
+    // values that cannot be cast to int64_t. Constraint construction requires
+    // a positive divisor. This helper is only needed outside that int64_t
+    // range, where finite binary64 values always have an integral mantissa.
+    if (!std::isfinite(value) || divisor <= 0) {
+        return false;
+    }
+    uint64_t bits = 0;
+    static_assert(sizeof(bits) == sizeof(value));
+    std::memcpy(&bits, &value, sizeof(bits));
+    const int exponent = static_cast<int>((bits >> 52) & 0x7ff);
+    if (!exponent || exponent == 0x7ff) {
+        return false;
+    }
+    const uint64_t mantissa = (bits & ((UINT64_C(1) << 52) - 1)) | (UINT64_C(1) << 52);
+    int shift = exponent - 1023 - 52;
+    if (shift < 0) {
+        return false;
+    }
+    const uint64_t modulus = static_cast<uint64_t>(divisor);
+    uint64_t remainder = mantissa % modulus;
+    while (shift--) {
+        // modulus is at most INT64_MAX, so doubling its remainder cannot
+        // overflow uint64_t.
+        remainder = (remainder * 2) % modulus;
+    }
+    return !remainder;
+}
+
 template<typename AdapterType>
 inline bool isDoubleAnInteger(const AdapterType &target)
 {
@@ -37,14 +87,12 @@ inline bool isDoubleAnInteger(const AdapterType &target)
     if (!std::isfinite(value)) {
         return false;
     }
-    if (value < static_cast<double>(std::numeric_limits<int64_t>::min())) {
-        return false;
+    // Finite binary64 values with magnitude at least 2^63 have no fractional
+    // bits. Avoid libm and out-of-range floating-to-integer conversions.
+    if (value <= -0x1p63 || value >= 0x1p63) {
+        return true;
     }
-    if (value > static_cast<double>(std::numeric_limits<int64_t>::max())) {
-        return false;
-    }
-    double intPart = 0.0;
-    return std::modf(value, &intPart) == 0.0;
+    return value == static_cast<double>(static_cast<int64_t>(value));
 }
 
 }  // namespace detail
@@ -909,7 +957,7 @@ public:
             return false;
         }
 
-        const double rounded = std::round(quotient);
+        const double rounded = detail::roundHalfAwayFromZero(quotient);
         const double diff = std::fabs(quotient - rounded);
         const double tolerance = std::max(std::fabs(quotient), 1.0)
                 * std::numeric_limits<double>::epsilon();
@@ -951,18 +999,32 @@ public:
                 }
                 return false;
             }
+            if (!std::isfinite(d)) {
+                if (m_results) {
+                    m_results->pushError(m_path, "Value should be a multiple of " + std::to_string(divisor));
+                }
+                return false;
+            }
             // Casting a double outside the range of int64_t is undefined
-            // behaviour, so check those values in floating point instead.
-            if (d < static_cast<double>(std::numeric_limits<int64_t>::min()) ||
-                    d > static_cast<double>(std::numeric_limits<int64_t>::max())) {
-                if (fabs(remainder(d, static_cast<double>(divisor))) >
-                        std::numeric_limits<double>::epsilon()) {
+            // behaviour, so check those values with exact binary64 modular
+            // arithmetic instead. The rounded maximum boundary itself is
+            // already outside the representable int64_t interval.
+            if (d < -0x1p63 || d >= 0x1p63) {
+                if (!detail::largeIntegerDoubleMultipleOf(d, divisor)) {
                     if (m_results) {
                         m_results->pushError(m_path, "Value should be a multiple of " + std::to_string(divisor));
                     }
                     return false;
                 }
                 return true;
+            }
+            if (d != static_cast<double>(static_cast<int64_t>(d))) {
+                // An integer divisor has no non-integral binary64 multiple.
+                // Do not truncate the target before the remainder check.
+                if (m_results) {
+                    m_results->pushError(m_path, "Value should be a multiple of " + std::to_string(divisor));
+                }
+                return false;
             }
             i = static_cast<int64_t>(d);
         } else {

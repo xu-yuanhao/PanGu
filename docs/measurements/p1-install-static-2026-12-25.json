@@ -1,0 +1,181 @@
+{
+  "arch": "x86_64-linux-gnu",
+  "caveats": [
+    "startup_elf excludes lazy libcurl and SQLite because neither is a startup DT_NEEDED dependency.",
+    "full_runtime_closure deliberately includes the actual lazy libcurl and SQLite providers plus dependencies; lazy loading is not counted as size removal.",
+    "System dependency bytes are unique resolved files reported by ldd inside the fixed Ubuntu 24.04 container; CA certificates and external tools remain excluded.",
+    "The SDK install contains headers/static development archives and is not a minimal application-only package."
+  ],
+  "cli": {
+    "bytes": 3844400,
+    "path": "/work/build/p1race/installed/bin/pangu_agent_cli",
+    "sha256": "684ba5421d5077505b46e18b9b95ecd1412f03c72bc71681fd6ef2e1d441497b"
+  },
+  "comparison": {
+    "reduction_vs_standard_stripped": 0.36375740895677844
+  },
+  "compiler": "gcc-13.3",
+  "container": "ubuntu:24.04",
+  "full_runtime_closure_bytes": 19625824,
+  "installed_package": {
+    "bytes": 10199997,
+    "file_count": 97,
+    "groups": {
+      "bin": 3844400,
+      "include": 262042,
+      "lib": 5927644,
+      "share": 165911
+    }
+  },
+  "lazy_runtime": {
+    "curl": {
+      "bytes": 1251040,
+      "ldd_output": "\tlinux-vdso.so.1 (0x00007ffd299f7000)\n\tlibssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x0000739fb3a2a000)\n\tlibcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x0000739fb3516000)\n\tlibz.so.1 => /lib/x86_64-linux-gnu/libz.so.1 (0x0000739fb34fa000)\n\tlibidn2.so.0 => /lib/x86_64-linux-gnu/libidn2.so.0 (0x0000739fb34d8000)\n\tlibnghttp2.so.14 => /lib/x86_64-linux-gnu/libnghttp2.so.14 (0x0000739fb34ad000)\n\tlibpsl.so.5 => /lib/x86_64-linux-gnu/libpsl.so.5 (0x0000739fb3497000)\n\tlibgssapi_krb5.so.2 => /lib/x86_64-linux-gnu/libgssapi_krb5.so.2 (0x0000739fb3443000)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x0000739fb3231000)\n\tlibunistring.so.5 => /lib/x86_64-linux-gnu/libunistring.so.5 (0x0000739fb3084000)\n\tlibkrb5.so.3 => /lib/x86_64-linux-gnu/libkrb5.so.3 (0x0000739fb2fbb000)\n\tlibk5crypto.so.3 => /lib/x86_64-linux-gnu/libk5crypto.so.3 (0x0000739fb2f8d000)\n\tlibcom_err.so.2 => /lib/x86_64-linux-gnu/libcom_err.so.2 (0x0000739fb2f87000)\n\tlibkrb5support.so.0 => /lib/x86_64-linux-gnu/libkrb5support.so.0 (0x0000739fb2f7a000)\n\t/lib64/ld-linux-x86-64.so.2 (0x0000739fb3c0c000)\n\tlibkeyutils.so.1 => /lib/x86_64-linux-gnu/libkeyutils.so.1 (0x0000739fb2f73000)\n\tlibresolv.so.2 => /lib/x86_64-linux-gnu/libresolv.so.2 (0x0000739fb2f61000)\n",
+      "libraries": {
+        "ld-linux-x86-64.so.2": {
+          "bytes": 236616,
+          "path": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+          "sha256": "f71b2e91eeb83b69f3ab1b68cb85e1092fcf7c722782f26c4621e6b4d1e0c978"
+        },
+        "libc.so.6": {
+          "bytes": 2125328,
+          "path": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+          "sha256": "18840a43bdeaf17ca5ff5d8f05c1faf72eba59697d0f272594fd35aa6d3a8e8a"
+        },
+        "libcom_err.so.2.1": {
+          "bytes": 18504,
+          "path": "/usr/lib/x86_64-linux-gnu/libcom_err.so.2.1",
+          "sha256": "022943b3b11c860b049bce41342f1c2594941b7b401d95dfdf235521099fee08"
+        },
+        "libcrypto.so.3": {
+          "bytes": 5309400,
+          "path": "/usr/lib/x86_64-linux-gnu/libcrypto.so.3",
+          "sha256": "2785b623b3867b92d9c996b65b475a2e7ea048fd62155b80db5fbc1ead88b05e"
+        },
+        "libgssapi_krb5.so.2.2": {
+          "bytes": 338696,
+          "path": "/usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2.2",
+          "sha256": "be9269432f67c4771b6a4dfa7c6bf4d5c315b0d217cbe162052978d552d6269b"
+        },
+        "libidn2.so.0.4.0": {
+          "bytes": 133192,
+          "path": "/usr/lib/x86_64-linux-gnu/libidn2.so.0.4.0",
+          "sha256": "6e632fd9a3125db60bbc623719bbc17b0470330321c5b1c57f1ff7190e5551ad"
+        },
+        "libk5crypto.so.3.1": {
+          "bytes": 178648,
+          "path": "/usr/lib/x86_64-linux-gnu/libk5crypto.so.3.1",
+          "sha256": "a30b555eda880516b298e115bf4ada99071a9e783d3cd09a2c76ba846416ca01"
+        },
+        "libkeyutils.so.1.10": {
+          "bytes": 22600,
+          "path": "/usr/lib/x86_64-linux-gnu/libkeyutils.so.1.10",
+          "sha256": "f48214417757f18793ed6e180cc14ee1d6f04252a518fc7270e8ca1d0b4260fe"
+        },
+        "libkrb5.so.3.3": {
+          "bytes": 823488,
+          "path": "/usr/lib/x86_64-linux-gnu/libkrb5.so.3.3",
+          "sha256": "3ffdda0bb713255d294d24242a51d0d47c3d42c04cdf0883375cccde89b56889"
+        },
+        "libkrb5support.so.0.1": {
+          "bytes": 47904,
+          "path": "/usr/lib/x86_64-linux-gnu/libkrb5support.so.0.1",
+          "sha256": "f908b38ef7d7d280ffde46333a13dc0edb19741942b92be74f2eb3a5f3696157"
+        },
+        "libnghttp2.so.14.26.0": {
+          "bytes": 170352,
+          "path": "/usr/lib/x86_64-linux-gnu/libnghttp2.so.14.26.0",
+          "sha256": "b516ac4c9e2d50786518eb03701517e677e577002b2351f3100e77abec32c9a8"
+        },
+        "libpsl.so.5.3.4": {
+          "bytes": 75768,
+          "path": "/usr/lib/x86_64-linux-gnu/libpsl.so.5.3.4",
+          "sha256": "ae6c5a9aecc249fc66e03c16ec6c4385d09d7e12e0ea7694bb831ab4fee8133c"
+        },
+        "libresolv.so.2": {
+          "bytes": 64008,
+          "path": "/usr/lib/x86_64-linux-gnu/libresolv.so.2",
+          "sha256": "5eb1dc9e2deaf10f2ee7df49cf653d26b7252c3a1beba45f1db9c49a2d321079"
+        },
+        "libssl.so.3": {
+          "bytes": 696512,
+          "path": "/usr/lib/x86_64-linux-gnu/libssl.so.3",
+          "sha256": "4d1e02ad7927d724df5b3d59d6ec4f5a04e871fb74daf01c18d0714e2fafed2f"
+        },
+        "libunistring.so.5.0.0": {
+          "bytes": 1755312,
+          "path": "/usr/lib/x86_64-linux-gnu/libunistring.so.5.0.0",
+          "sha256": "7bcf825cd449892db5105ad2aed91dcf94a27b796426600c765720c584c54dd1"
+        },
+        "libz.so.1.3": {
+          "bytes": 113000,
+          "path": "/usr/lib/x86_64-linux-gnu/libz.so.1.3",
+          "sha256": "f61677c7bdb7c2aa2a243ea781bfd16afcb361cede7b4ef76127a9d8eb9a5242"
+        }
+      },
+      "sha256": "da8dbc5411a57bc8a748073e22ae07fc93e38dd9931ee8e53d6b3f821afba758"
+    },
+    "sqlite": {
+      "bytes": 1468440,
+      "ldd_output": "\tlinux-vdso.so.1 (0x00007fff7cdd3000)\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x0000744d908f8000)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x0000744d906e6000)\n\t/lib64/ld-linux-x86-64.so.2 (0x0000744d90b4e000)\n",
+      "libraries": {
+        "ld-linux-x86-64.so.2": {
+          "bytes": 236616,
+          "path": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+          "sha256": "f71b2e91eeb83b69f3ab1b68cb85e1092fcf7c722782f26c4621e6b4d1e0c978"
+        },
+        "libc.so.6": {
+          "bytes": 2125328,
+          "path": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+          "sha256": "18840a43bdeaf17ca5ff5d8f05c1faf72eba59697d0f272594fd35aa6d3a8e8a"
+        },
+        "libm.so.6": {
+          "bytes": 952616,
+          "path": "/usr/lib/x86_64-linux-gnu/libm.so.6",
+          "sha256": "9741a2484ff6349e54c4ad74eae707c59f8e3e8b1cc690154b0100bb04dc0bf4"
+        }
+      },
+      "sha256": "fa6d79b17cd5245e288746e4de641e1b75bae90e56aa6287866030efb55a59ba"
+    }
+  },
+  "private_curl": {
+    "bytes": 1251040,
+    "path": "/work/build/p1race/installed/lib/libcurl.so.4",
+    "sha256": "da8dbc5411a57bc8a748073e22ae07fc93e38dd9931ee8e53d6b3f821afba758"
+  },
+  "profile": "Release + lazy curl/crypto/sqlite + static small system libraries/C++ runtime, ABI 3",
+  "schema": "pangu.install.v1",
+  "standard_cli": {
+    "bytes": 3063520,
+    "path": "/work/build/linux-standard-install-abi3/bin/pangu_agent_cli",
+    "sha256": "8dd21b7e30e76bcd3c9d48c85ed51cff15f3142f88c3566284e82de2eccd741e"
+  },
+  "standard_stripped_closure_bytes": 30846448,
+  "standard_stripped_package": {
+    "bytes": 8100041,
+    "file_count": 94,
+    "groups": {
+      "bin": 3063520,
+      "include": 262042,
+      "lib": 4680236,
+      "share": 94243
+    }
+  },
+  "startup_elf": {
+    "bytes": 6206344,
+    "ldd_output": "\tlinux-vdso.so.1 (0x00007ffce2bef000)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007d9240dee000)\n\t/lib64/ld-linux-x86-64.so.2 (0x00007d9241549000)\n",
+    "libraries": {
+      "ld-linux-x86-64.so.2": {
+        "bytes": 236616,
+        "path": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+        "sha256": "f71b2e91eeb83b69f3ab1b68cb85e1092fcf7c722782f26c4621e6b4d1e0c978"
+      },
+      "libc.so.6": {
+        "bytes": 2125328,
+        "path": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+        "sha256": "18840a43bdeaf17ca5ff5d8f05c1faf72eba59697d0f272594fd35aa6d3a8e8a"
+      }
+    }
+  },
+  "startup_elf_bytes": 6206344
+}
