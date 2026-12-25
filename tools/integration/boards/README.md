@@ -2,7 +2,7 @@
 
 目标 Linux 开发板不可用时，使用下方虚拟板流程。先核对架构、系统、内存和交付组合，再运行原定负载。无法模拟的外设或不匹配的目标单列为待测，比如 ARM Linux 结果不能推及 MCU 或 RTOS。
 
-归档时保存虚拟板型号、镜像哈希、内存与交换配置、测试组合、逐次结果及未覆盖项，参见[现有虚拟板记录](../../../docs/measurements/p1-qemu-linux.json)。实板可用后按相同条件复测，实板数据与虚拟板记录分别保存。
+归档时保存虚拟板型号、镜像哈希、内存与交换配置、测试组合、逐次结果及未覆盖项，参见[当前 ABI 3 虚拟板记录](../../../docs/measurements/p1-qemu-linux-abi3-2026-12-25.json)和[历史记录](../../../docs/measurements/p1-qemu-linux.json)。实板可用后按相同条件复测，实板数据与虚拟板记录分别保存。
 
 在 WSL2 的 Linux 文件系统中运行。宿主需要 QEMU system-arm 与 system-aarch64、常规 Buildroot 构建依赖、CMake、pkg-config、Python 3。已验证环境使用 Ubuntu 24.04、QEMU 8.2.2、Buildroot 2025.02.21。将对应 Buildroot 源码置于 `~/embedded/buildroot`，在 PanGu 根目录执行以下命令。
 
