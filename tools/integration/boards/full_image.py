@@ -88,8 +88,15 @@ if '-static-libstdc++' in (b/'app/CMakeCache.txt').read_text():
         raise RuntimeError('expected embedded C++ runtime in CLI')
 elif not any('libstdc++' in name for name in libraries):
     raise RuntimeError('missing runtime dependency libstdc++')
-for required in ['libgit2','libcrypto','libssl','libzstd','libexpat','libyaml',
-                 'libcurl','libsqlite3','libuv','libutf8proc','libc.so']:
+static_small = 'PANGU_STATIC_SYSTEM_LIBS:BOOL=ON' in (b/'app/CMakeCache.txt').read_text()
+small = ['libexpat','libyaml','libuv','libutf8proc']
+if static_small:
+    embedded = [name for name in libraries if any(name.startswith(lib) for lib in small)]
+    if embedded:
+        raise RuntimeError('static small-library build retained shared dependency '+embedded[0])
+    small = []
+for required in ['libgit2','libcrypto','libssl','libzstd',
+                 'libcurl','libsqlite3','libc.so', *small]:
     if not any(required in name for name in libraries):
         raise RuntimeError('missing runtime dependency '+required)
 installed = {str(p.relative_to(sdk)):p.stat().st_size for p in sdk.rglob('*')

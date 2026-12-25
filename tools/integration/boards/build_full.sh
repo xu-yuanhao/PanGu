@@ -77,12 +77,44 @@ cmake -S "$base/curl-source" -B "$b/tls" "${flags[@]}" -DCURL_USE_OPENSSL=ON -DC
 cmake --build "$b/tls" -j2
 DESTDIR="$sys" cmake --install "$b/tls"
 fi
-# CMake also emits explicit -lstdc++ for C consumers of the schema bridge.
-mkdir -p "$b/cxx-runtime"
-ln -sfn "$("$triple-g++" -print-file-name=libstdc++.a)" "$b/cxx-runtime/libstdc++.a"
-exe_flags="-L$b/cxx-runtime -static-libstdc++ -Wl,--gc-sections"
+
+# The ARM performance image follows the x86 static-release policy for small
+# system libraries. Build position-independent archives in addition to the
+# shared sysroot libraries; only objects referenced by the product enter the
+# executable. Unused shared copies stay out of the measured runtime closure.
+static_cflags='-Os -g0 -DNDEBUG -fPIC -ffunction-sections -fdata-sections'
+if [ ! -e "$sys/usr/lib/libuv.a" ]; then
+  rm -rf "$b/uv-static-src" "$b/uv-static"
+  mkdir -p "$b/uv-static-src" "$b/uv-static"
+  tar xf "$HOME/embedded/buildroot/dl/libuv/libuv-v1.51.0-dist.tar.gz" -C "$b/uv-static-src" --strip-components=1
+  (cd "$b/uv-static" && "$b/uv-static-src/configure" --host="$triple" --prefix=/usr --enable-static --disable-shared CFLAGS="$static_cflags" && make -j2 libuv.la)
+  cp "$b/uv-static/.libs/libuv.a" "$sys/usr/lib/libuv.a"
+fi
+if [ ! -e "$sys/usr/lib/libutf8proc.a" ]; then
+  rm -rf "$b/utf8proc-static-src" "$b/utf8proc-static"
+  mkdir -p "$b/utf8proc-static-src"
+  tar xf "$HOME/embedded/buildroot/dl/utf8proc/utf8proc-2.9.0.tar.gz" -C "$b/utf8proc-static-src" --strip-components=1
+  cmake -S "$b/utf8proc-static-src" -B "$b/utf8proc-static" "${flags[@]}" -DBUILD_SHARED_LIBS=OFF -DCMAKE_C_FLAGS_RELEASE="$static_cflags"
+  cmake --build "$b/utf8proc-static" -j2
+  cp "$b/utf8proc-static/libutf8proc.a" "$sys/usr/lib/libutf8proc.a"
+fi
+if [ ! -e "$sys/usr/lib/libyaml.a" ]; then
+  rm -rf "$b/yaml-static"
+  mkdir -p "$b/yaml-static"
+  (cd "$b/yaml-static" && "$base/libyaml/configure" --host="$triple" --prefix=/usr --enable-static --disable-shared CFLAGS="$static_cflags" && make -j2)
+  cp "$b/yaml-static/src/.libs/libyaml.a" "$sys/usr/lib/libyaml.a"
+fi
+if [ ! -e "$sys/usr/lib/libexpat.a" ]; then
+  cmake -S "$base/expat" -B "$b/expat-static" "${flags[@]}" -DBUILD_SHARED_LIBS=OFF -DEXPAT_SHARED_LIBS=OFF -DEXPAT_BUILD_EXAMPLES=OFF -DEXPAT_BUILD_TESTS=OFF -DEXPAT_BUILD_TOOLS=OFF -DEXPAT_BUILD_DOCS=OFF -DCMAKE_C_FLAGS_RELEASE="$static_cflags"
+  cmake --build "$b/expat-static" -j2
+  cp "$b/expat-static/libexpat.a" "$sys/usr/lib/libexpat.a"
+fi
+
+# Use the GCC driver's static C++/GCC runtime selection. Adding the archives
+# as explicit paths makes CMake emit libgcc_s as a separate shared dependency.
+exe_flags="-static-libstdc++ -static-libgcc -Wl,--gc-sections"
 exe_flags+=" $relr_flags"
-cmake -S . -B "$b/app" "${flags[@]}" -DCMAKE_C_FLAGS_RELEASE="-Os -DNDEBUG -ffunction-sections -fdata-sections" -DCMAKE_CXX_FLAGS_RELEASE="-Os -DNDEBUG -ffunction-sections -fdata-sections" -DCMAKE_EXE_LINKER_FLAGS="$exe_flags" -DPANGU_BUILD_TUI=ON -DPANGU_BUILD_PROFILES=ON -DPANGU_BUILD_AGENT=ON -DPANGU_BUILD_SERVICES=ON -DPANGU_AGENT_SQLITE=ON -DPANGU_AGENT_SQLITE_LAZY=ON -DPANGU_SERVICES_CURL_LAZY=ON -DPANGU_SERVICES_CRYPTO_LAZY=ON -DPANGU_SERVICES_LAZY_GIT2=ON
+cmake -S . -B "$b/app" "${flags[@]}" -DCMAKE_C_FLAGS_RELEASE="-Os -DNDEBUG -ffunction-sections -fdata-sections" -DCMAKE_CXX_FLAGS_RELEASE="-Os -DNDEBUG -ffunction-sections -fdata-sections" -DCMAKE_EXE_LINKER_FLAGS="$exe_flags" -DPANGU_BUILD_TUI=ON -DPANGU_BUILD_PROFILES=ON -DPANGU_BUILD_AGENT=ON -DPANGU_BUILD_SERVICES=ON -DPANGU_AGENT_SQLITE=ON -DPANGU_AGENT_SQLITE_LAZY=ON -DPANGU_SERVICES_CURL_LAZY=ON -DPANGU_SERVICES_CRYPTO_LAZY=ON -DPANGU_SERVICES_LAZY_GIT2=ON -DPANGU_STATIC_SYSTEM_LIBS=ON
 cmake --build "$b/app" --target pangu_agent_budget pangu_agent_profile pangu_agent_cli -j3
 "$triple-gcc" -O2 -Wall -Wextra -Werror tools/integration/boards/measure.c -o "$b/measure"
 PATH=/usr/sbin:$PATH python3 tools/integration/boards/full_image.py "$arch"
