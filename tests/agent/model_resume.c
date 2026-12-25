@@ -112,12 +112,15 @@ static void resume(pg_session_backend backend, const char *path, int tagged) {
     expect(s, saved);
     assert(pg_scope_dispose(layer) == PG_OK);
     expect(s, resumed);
+    expect(s, resumed); /* repeated read uses the immutable leaf scan cache */
     assert(pg_session_sequence(s) == seq && pg_session_leaf(s) == leaf);
     assert(same(pg_session_route_state(s, saved.provider, saved.model_id), S("1")));
     if (!readonly) {
       assert(pg_session_switch(s, sibling) == PG_SESSION_OK);
       expect(s, first);
+      expect(s, first); /* sibling cache must not reuse the original leaf scan */
       assert(pg_session_switch(s, leaf) == PG_SESSION_OK);
+      expect(s, resumed);
       expect(s, resumed);
       pangu_content text = {.kind = PANGU_TEXT, .data = S("continue")};
       pangu_message m = {.role = PANGU_USER, .content = &text, .content_count = 1};

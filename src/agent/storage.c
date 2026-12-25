@@ -536,10 +536,10 @@ static pg_session_status json_write(json_store *store, pangu_slice bytes) {
     watch=watch_stage(fd);
 #endif
   if (closefd(fd)<0) rc=-1;
+  int exchanged=0;
 #ifdef PG_RECYCLE_LOG
   watch=consume_event(watch,IN_CLOSE_WRITE);
   if (!rc && !same_file(temp,&next)) rc=-1;
-  int exchanged=0;
   if (!rc && same_file(path,&store->published)) {
     /* RENAME_EXCHANGE atomically installs the staged inode and moves the
      * previously published inode to the private staging name. That preserves

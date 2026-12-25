@@ -665,6 +665,47 @@ static void default_exports(int trace) {
         pangu_core_destroy(c);
     }
 }
+static int committed_tool_delta(const pangu_core *c, const char *name, int removed) {
+    for (size_t i=0;i<pangu_core_message_count(c);++i) {
+        const pangu_message *m=pangu_core_message_at(c,i);
+        if (m->role!=PANGU_SYSTEM) continue;
+        size_t count=removed?m->tools_removed_count:m->tools_added_count;
+        for (size_t j=0;j<count;++j) {
+            pangu_slice candidate=removed?m->tools_removed[j]:m->tools_added[j].name;
+            if (same(candidate,name)) return 1;
+        }
+    }
+    return 0;
+}
+static void tool_cache_invalidation(void) {
+    pangu_core *c=NULL; CHECK(pangu_core_create(NULL,&c)==PANGU_OK);
+    pangu_tool_declaration legacy_declaration={.name=S("legacy"),.schema_json=S("{\"type\":\"object\"}")};
+    pangu_message system={.role=PANGU_SYSTEM,.tools_added=&legacy_declaration,.tools_added_count=1};
+    CHECK(pangu_core_append(c,&system)==PANGU_OK);
+    int calls=0;
+    pangu_tool legacy={.name=S("legacy"),.schema_json=S("{\"type\":\"object\"}")};
+    pangu_loop_config cfg={.ctx=&calls,.request=low_provider,.tools=&legacy,.tool_count=1};
+    pangu_message user={.role=PANGU_USER};
+    CHECK(pangu_core_run(c,&user,1,&cfg)==PANGU_OK);
+    CHECK(!committed_tool_delta(c,"legacy",1));
+
+    for (int i=0;i<70;++i) {
+        user.role=i%2?PANGU_ASSISTANT:PANGU_USER;
+        CHECK(pangu_core_append(c,&user)==PANGU_OK);
+    }
+    user.role=PANGU_USER;
+    cfg.tools=NULL; cfg.tool_count=0;
+    CHECK(pangu_core_run(c,&user,1,&cfg)==PANGU_OK);
+    CHECK(committed_tool_delta(c,"legacy",1));
+
+    CHECK(pangu_core_reset(c)==PANGU_OK);
+    pangu_tool fresh={.name=S("fresh"),.schema_json=S("{}")};
+    cfg.tools=&fresh; cfg.tool_count=1;
+    CHECK(pangu_core_run(c,&user,1,&cfg)==PANGU_OK);
+    CHECK(committed_tool_delta(c,"fresh",0));
+    CHECK(!committed_tool_delta(c,"legacy",1));
+    pangu_core_destroy(c);
+}
 static void low_level_entries(void) {
     pangu_core *c=NULL; int calls=0; CHECK(pangu_core_create(NULL,&c)==PANGU_OK);
     pangu_loop_config cfg={.ctx=&calls,.request=low_provider};
@@ -884,5 +925,5 @@ int main(int argc,char **argv) {
         (int)m->tools_added[0].name.len,m->tools_added[0].name.data,(int)m->tools_added[1].name.len,m->tools_added[1].name.data);
     CHECK(pangu_core_clear(c)==PANGU_OK); baseline(copy);
     pangu_core_destroy(copy); pangu_core_destroy(c);
-    transcript_only_context(0); initial_preparation(0); projection_scenarios(0); continuation_tails(0); control_combinations(0); prepare_late_steering(0); default_exports(0); identities(); low_level_entries(); next_preparation_retry(); tool_update_failures(); tool_updates(); next_preparation(0); continuation_messages(); preparation_updates(); default_stream(); reset_failures(); requests(); schema_comparison(); return 0;
+    transcript_only_context(0); initial_preparation(0); projection_scenarios(0); continuation_tails(0); control_combinations(0); prepare_late_steering(0); default_exports(0); identities(); low_level_entries(); next_preparation_retry(); tool_update_failures(); tool_updates(); tool_cache_invalidation(); next_preparation(0); continuation_messages(); preparation_updates(); default_stream(); reset_failures(); requests(); schema_comparison(); return 0;
 }
