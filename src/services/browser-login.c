@@ -2,9 +2,7 @@
  * Private loop per login. The caller owns the service lease until all handles close. */
 #include "chat-internal.h"
 #include "login-transport.h"
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/crypto.h>
+#include "crypto-lazy.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

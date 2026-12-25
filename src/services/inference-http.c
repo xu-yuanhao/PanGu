@@ -1,7 +1,7 @@
 /* Pi classifier-shared.ts postClassifierRequest and provider-retry.ts.
  * A fresh timeout applies to each attempt. Do not retry a malformed 2xx. */
 #include "inference-internal.h"
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <limits.h>
 #include <stdio.h>
 #include <ctype.h>

@@ -2,7 +2,7 @@
  * A messageStop is followed by usage metadata, so EOF commits the response. */
 #include "bedrock-role.h"
 #include <stdlib.h>
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <uv.h>
 #include <stdio.h>
 #include <string.h>

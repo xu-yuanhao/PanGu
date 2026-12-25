@@ -1,7 +1,7 @@
 /* Pi d5b3de22 openai-codex-responses.ts acquireWebSocket,
  * buildCachedWebSocketRequestBody and processWebSocketStream. */
 #include "chat-internal.h"
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <uv.h>
 #include <stdio.h>
 #include <stdlib.h>

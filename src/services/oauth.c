@@ -6,7 +6,7 @@
 #include "copilot-internal.h"
 #include "vertex-internal.h"
 #include <pangu/services/oauth.h>
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>

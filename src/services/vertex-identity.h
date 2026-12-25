@@ -2,7 +2,7 @@
 #define PG_VERTEX_IDENTITY_H
 #include "chat-internal.h"
 #include "vertex-internal.h"
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #define TOKEN_URL "https://oauth2.googleapis.com/token"
 void pg_vertex_wipe(char *,size_t);
 const char *pg_vertex_field(yyjson_val *,const char *);

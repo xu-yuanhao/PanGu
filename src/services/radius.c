@@ -2,7 +2,7 @@
 #include "chat-internal.h"
 #include "radius-internal.h"
 #include <pangu/services/resources.h>
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <stdlib.h>
 #include <string.h>
 

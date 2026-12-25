@@ -2,7 +2,7 @@
 #include <pangu/core/state.h>
 #include <pangu/services/availability.h>
 #include <pangu/services/model.h>
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <stdio.h>
 #include <string.h>
 #include <uv.h>

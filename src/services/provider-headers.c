@@ -1,7 +1,7 @@
 /* Pi utils/headers.ts and utils/identity.ts. Private model headers never
  * enter the public model metadata or the saved conversation. */
 #include "chat-internal.h"
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <uv.h>
 #include <ctype.h>
 #include <stdlib.h>

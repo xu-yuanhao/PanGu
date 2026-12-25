@@ -19,6 +19,7 @@ endif()
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   add_executable(pangu_services_bedrock_role_test "${PANGU_SERVICES_ROOT}/tests/services/bedrock-role.c")
+  target_include_directories(pangu_services_bedrock_role_test PRIVATE ${CMAKE_CURRENT_LIST_DIR})
   target_link_libraries(pangu_services_bedrock_role_test PRIVATE PanGu::services_deepseek)
   add_dependencies(pangu_check_services pangu_services_bedrock_role_test)
   add_test(NAME services_bedrock_role COMMAND ${Python3_EXECUTABLE}

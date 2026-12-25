@@ -1,4 +1,4 @@
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include "../../src/services/chat-internal.h"
 #ifdef PANGU_TEST_OVERFLOW
 #include <pangu/core/overflow.h>
