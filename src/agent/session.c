@@ -95,6 +95,20 @@ pg_session_status pg_doc_history_record(pg_doc_snapshot **items, size_t *count,
   v[(*count)++] = (pg_doc_snapshot){entry_id, dup};
   return PG_SESSION_OK;
 }
+static int queues_default(const pangu_core *q) {
+  for (int k = PANGU_STEERING; k <= PANGU_FOLLOW_UP; k++) {
+    pangu_queue_mode mode = PANGU_QUEUE_ONE;
+    pangu_core_get_queue_mode(q, (pangu_queue_kind)k, &mode);
+    if (mode != PANGU_QUEUE_ONE || pangu_core_queue_count(q, (pangu_queue_kind)k))
+      return 0;
+  }
+  return 1;
+}
+static int same_policy(pg_compaction_policy a, pg_compaction_policy b) {
+  return a.enabled == b.enabled && a.context_tokens == b.context_tokens &&
+         a.reserve_tokens == b.reserve_tokens &&
+         a.keep_recent_tokens == b.keep_recent_tokens;
+}
 static pg_session_status pg_restore_lines(pangu_session *s, pangu_slice input,
                                  pg_session_diagnostic *diag) {
   size_t pos = 0, line = 0;
@@ -141,7 +155,9 @@ static pg_session_status pg_restore_lines(pangu_session *s, pangu_slice input,
     }
     pg_compaction_policy policy = {0};
     yyjson_val *p = yyjson_obj_get(r, "compaction_policy");
-    if (z == PG_SESSION_OK && p) {
+    if (line > 1 && yyjson_is_null(p))
+      policy = s->policy;
+    else if (z == PG_SESSION_OK && p) {
       yyjson_val *enabled = yyjson_obj_get(p, "enabled"),
                  *context = yyjson_obj_get(p, "context_tokens"),
                  *reserve = yyjson_obj_get(p, "reserve_tokens"),
@@ -162,11 +178,28 @@ static pg_session_status pg_restore_lines(pangu_session *s, pangu_slice input,
       }
     }
     pangu_core *queues = NULL;
-    if (z == PG_SESSION_OK)
-      z = pg_queues_decode(yyjson_obj_get(r, "queues"), &queues);
+    yyjson_val *qv = yyjson_obj_get(r, "queues");
+    int queues_inherited = line > 1 && yyjson_is_null(qv);
+    if (queues_inherited) {
+      queues = s->accepted;
+      s->accepted = NULL;
+    } else if (z == PG_SESSION_OK)
+      z = pg_queues_decode(qv, &queues);
     pangu_core *raw_queues = NULL;
-    if (z == PG_SESSION_OK)
-      z = pg_raw_queues_restore(yyjson_obj_get(r, "original_queues"), queues, &raw_queues);
+    yyjson_val *rqv = yyjson_obj_get(r, "original_queues");
+    if (line > 1 && yyjson_is_null(rqv)) {
+      raw_queues = s->raw_queues;
+      s->raw_queues = NULL;
+      if (z == PG_SESSION_OK) {
+        for (int k = PANGU_STEERING; k <= PANGU_FOLLOW_UP; k++) {
+          size_t count = pangu_core_queue_count(queues, k);
+          if (pangu_core_queue_count(raw_queues, k) != count ||
+              (!queues_inherited && count))
+            z = PG_SESSION_CORRUPT;
+        }
+      }
+    } else if (z == PG_SESSION_OK)
+      z = pg_raw_queues_restore(rqv, queues, &raw_queues);
     /* Explicit null inherits the previous value. Missing fields are invalid. */
     char *text = NULL;
     if (yyjson_is_null(docs)) {
@@ -578,10 +611,15 @@ pg_session_status pg_session_commit_internal(pangu_session *s) {
   yyjson_mut_val *tree=pg_tree_encode(d,&s->draft_tree);
   if (!tree || !yyjson_mut_obj_add_val(d, r, "tree", tree))
     goto done;
-  yyjson_mut_val *queues = pg_queues_encode(d, s->draft_queues);
+  int inherit_queues = queues_default(s->accepted) && queues_default(s->draft_queues);
+  int inherit_raw_queues = queues_default(s->raw_queues) &&
+                           queues_default(s->draft_raw_queues);
+  yyjson_mut_val *queues = inherit_queues ? yyjson_mut_null(d)
+                                          : pg_queues_encode(d, s->draft_queues);
   if (!queues || !yyjson_mut_obj_add_val(d, r, "queues", queues))
     goto done;
-  yyjson_mut_val *raw_queues = pg_queues_encode(d, s->draft_raw_queues);
+  yyjson_mut_val *raw_queues = inherit_raw_queues
+      ? yyjson_mut_null(d) : pg_queues_encode(d, s->draft_raw_queues);
   if (!raw_queues || !yyjson_mut_obj_add_val(d, r, "original_queues", raw_queues))
     goto done;
   if (s->draft_name && s->draft_name[0] &&
@@ -610,17 +648,24 @@ pg_session_status pg_session_commit_internal(pangu_session *s) {
     }
     if (!dh || !yyjson_mut_obj_add_val(d,r,"doc_history",dh)) goto done;
   }
-  yyjson_mut_val *policy = yyjson_mut_obj(d);
-  if (!policy ||
-      !yyjson_mut_obj_add_bool(d, policy, "enabled", s->draft_policy.enabled) ||
-      !yyjson_mut_obj_add_uint(d, policy, "context_tokens",
-                               s->draft_policy.context_tokens) ||
-      !yyjson_mut_obj_add_uint(d, policy, "reserve_tokens",
-                               s->draft_policy.reserve_tokens) ||
-      !yyjson_mut_obj_add_uint(d, policy, "keep_recent_tokens",
-                               s->draft_policy.keep_recent_tokens) ||
-      !yyjson_mut_obj_add_val(d, r, "compaction_policy", policy))
-    goto done;
+  yyjson_mut_val *policy = NULL;
+  if (same_policy(s->policy, s->draft_policy)) {
+    policy = yyjson_mut_null(d);
+    if (!policy || !yyjson_mut_obj_add_val(d, r, "compaction_policy", policy))
+      goto done;
+  } else {
+    policy = yyjson_mut_obj(d);
+    if (!policy ||
+        !yyjson_mut_obj_add_bool(d, policy, "enabled", s->draft_policy.enabled) ||
+        !yyjson_mut_obj_add_uint(d, policy, "context_tokens",
+                                 s->draft_policy.context_tokens) ||
+        !yyjson_mut_obj_add_uint(d, policy, "reserve_tokens",
+                                 s->draft_policy.reserve_tokens) ||
+        !yyjson_mut_obj_add_uint(d, policy, "keep_recent_tokens",
+                                 s->draft_policy.keep_recent_tokens) ||
+        !yyjson_mut_obj_add_val(d, r, "compaction_policy", policy))
+      goto done;
+  }
   text = yyjson_mut_write(d, 0, &len);
   if (!text || len > SIZE_MAX - 2)
     goto done;

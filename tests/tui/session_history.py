@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
 from journal_fixture import linear_history as snapshot
 
 def users(saved):
-    return [''.join(c['data'] for c in m['content'] if c['kind'] == 0)
+    return [''.join(c.get('data', '') for c in m['content'] if c.get('kind', 0) == 0)
             for m in saved['messages'] if m['role'] == 1]
 def paste(s):
     return b'\x1b[200~' + s.encode() + b'\x1b[201~'
