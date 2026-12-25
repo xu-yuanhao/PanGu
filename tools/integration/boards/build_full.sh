@@ -45,10 +45,10 @@ if [ "${2:-}" != "--repack" ]; then
       fi
       (cd "$dest"; printf '%s  %s\n' "$sha" "$archive" | sha256sum --check)
     done
-    rm -rf "$base/curl-source"
-    mkdir -p "$base/curl-source"
-    tar xf "$HOME/embedded/buildroot/dl/libcurl/curl-8.23.0.tar.xz" -C "$base/curl-source" --strip-components=1
-    patch -d "$base/curl-source" -p1 < tools/integration/boards/curl-linux-lazy-init.patch
+    rm -rf "$base/curl-embedded-source"
+    mkdir -p "$base/curl-embedded-source"
+    tar xf "$HOME/embedded/buildroot/dl/libcurl/curl-8.23.0.tar.xz" -C "$base/curl-embedded-source" --strip-components=1
+    patch -d "$base/curl-embedded-source" -p1 < tools/integration/boards/curl-linux-lazy-init.patch
   ) 9>"$base/sources.lock"
 (
 mkdir -p "$b/ssl"
@@ -85,7 +85,7 @@ curl_protocol_flags=(
   -DCURL_DISABLE_RTSP=ON -DCURL_DISABLE_SMTP=ON -DCURL_DISABLE_TELNET=ON
   -DCURL_DISABLE_TFTP=ON
 )
-cmake -S "$base/curl-source" -B "$b/tls" "${flags[@]}" "${curl_protocol_flags[@]}" -DCURL_USE_OPENSSL=ON -DCURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt -DCURL_CA_PATH=none -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_ZSTD=ON -DBUILD_CURL_EXE=ON -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF -DENABLE_CURL_MANUAL=OFF
+cmake -S "$base/curl-embedded-source" -B "$b/tls" "${flags[@]}" "${curl_protocol_flags[@]}" -DCURL_USE_OPENSSL=ON -DCURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt -DCURL_CA_PATH=none -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_ZSTD=ON -DBUILD_CURL_EXE=ON -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF -DENABLE_CURL_MANUAL=OFF
 cmake --build "$b/tls" -j2
 DESTDIR="$sys" cmake --install "$b/tls"
 fi
