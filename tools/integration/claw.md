@@ -45,7 +45,7 @@ python3 -B tools/integration/claw_load.py >"$b/current.jsonl"
 
 [CLI 对照](../../docs/measurements/p1-claw-static-2026-12-25.json)与[扩展对照](../../docs/measurements/p1-claw-extended-static-2026-12-25.json)使用当前 ABI 3 static 构建；原始扩展行保存在同名 `.jsonl`。完整 Release 回归 118/118。PanGu 主程序 3844400 B，启动 ELF 闭包 6206344 B，完整网络运行闭包 19625824 B；单轮 request/elapsed/peak 中位数为 6.982812/8.347445 ms、10624 KiB，help 为 0.957259 ms/2944 KiB。read/parallel/history 中位数分别为 9.532561 ms/10752 KiB、18.441168 ms/11008 KiB、119.232283 ms/11520 KiB，六项耗时和峰值均严格低于 NullClaw 与 ZeroClaw。NullClaw history 为 193372.636998 ms/11776 KiB，ZeroClaw 为 371.453644 ms/40896 KiB。
 
-仍未全胜：help elapsed 输给 NullClaw 的 0.845502 ms，严格 `elf_bytes` 也输给 NullClaw，因为 PanGu 的 lazy 网络/SQLite 运行闭包计入该字段，而 NullClaw 外部 curl 只在 `elf_plus_curl_bytes` 中计入。按 curl-inclusive 公平闭包 PanGu 19625824 B 低于 NullClaw 25850032 B 和 ZeroClaw 59155808 B。`all_metrics_pass=false`，ARM 虚拟板结果仍缺。
+仍未全胜：help elapsed 输给 NullClaw 的 0.845502 ms，严格 `elf_bytes` 也输给 NullClaw，因为 PanGu 的 lazy 网络/SQLite 运行闭包计入该字段，而 NullClaw 外部 curl 只在 `elf_plus_curl_bytes` 中计入。按 curl-inclusive 公平闭包 PanGu 19625824 B 低于 NullClaw 25850032 B 和 ZeroClaw 59155808 B。`all_metrics_pass=false`；ABI 3 ARM 虚拟板对照见下节，峰值缺口和 ARM32 NullClaw 缺口仍未消除。
 
 ### ARM 虚拟板
 
@@ -64,6 +64,8 @@ python3 -B tools/integration/claw_report.py "$b/current"
 ```
 
 汇总拒绝丢失或重复的样本。缺席的架构、对手、未满足的默认功能与性能门槛都不能判为整体验收通过。负载并发与后台交叉编译可能影响耗时，保留当次数据，独立空闲复测另列。
+
+[ABI 3 ARM 对照](../../docs/measurements/p1-arm-reference-abi3-2026-12-25.json)和两份 JSONL 原始样本已按上述命令在编译结束后的空闲宿主上完成，三端二进制哈希逐行核验。ARM64 中位数：PanGu read/parallel/history 耗时 485/1006/1791 ms，低于 NullClaw 977/2945/214849 ms 和 ZeroClaw 2149/5616/10454 ms；对应峰值 8960/9060/9572 KiB，低于 ZeroClaw 25884/26104/27232 KiB，但高于 NullClaw 的父进程 wait4 峰值 5428/5428/5592 KiB。ARM32 对 ZeroClaw 六项中位数均严格领先：read 5338 ms/7200 KiB 对 23449 ms/28396 KiB，parallel 1357 ms/7516 KiB 对 7084 ms/28824 KiB，history 2837 ms/7756 KiB 对 11558 ms/29368 KiB。相对上一轮 ARM 存储归档，PanGu ARM32 history 耗时下降 95.9%、ARM64 history 耗时下降 59.2%，两种架构各项峰值下降 13.1%–21.5%。NullClaw 会派生 curl，父进程 wait4 不计算该子进程内存；此指标不是进程树合计。ARM32 NullClaw 上游编译缺口保留，`beats_both` 为 null，`all_metrics_pass=false`。
 
 ### 默认功能和运行时内存归因
 
