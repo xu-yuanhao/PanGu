@@ -67,6 +67,7 @@ def setup(name, home, url):
         provider = 'custom:' + url
         settings = {'models': {'providers': {provider: {'api_key': 'fixture'}}}}
         (config/'config.json').write_text(json.dumps(settings))
+        (config/'workspace').mkdir()
         return env, ['agent', '--provider', provider, '--model', MODEL, '-m', PROMPT]
     (config/'config.toml').write_text(f'''schema_version = 4
 [providers.models.custom.local]
@@ -125,6 +126,35 @@ def run(name, binary, server, mode, probe=False):
         return row
 
 
+def lazy_curl_closure(binary):
+    """Measure the actual libcurl provider selected by a network run.
+
+    Timed runs must not carry loader diagnostics, so use one failing loopback
+    connection solely to force the lazy provider load and inspect LD_DEBUG.
+    The provider and its shared-library dependencies remain part of the full
+    runtime closure even though they are correctly absent at process startup.
+    """
+    with tempfile.TemporaryDirectory(dir=BASE) as wd:
+        env, args = setup('pangu', Path(wd), 'http://127.0.0.1:1/v1')
+        env['LD_DEBUG'] = 'libs'
+        probe = subprocess.run([binary, *args], cwd=wd, env=env,
+                               stdin=subprocess.DEVNULL, capture_output=True,
+                               text=True, timeout=30)
+        found = re.findall(r'calling init: (/\S*libcurl[.]so[.]4(?:[.]\d+)*)\s',
+                           probe.stderr)
+        if not found:
+            raise ValueError(('lazy curl provider not observed', probe.stderr[-1000:]))
+        lib = str(Path(found[-1]).resolve(strict=True))
+        runtime = {'PATH': '/usr/local/bin:/usr/bin:/bin',
+                   'LD_LIBRARY_PATH': str(LIB)}
+        deps = subprocess.check_output(['ldd', lib], env=runtime, text=True)
+        if 'not found' in deps:
+            raise ValueError(deps)
+        files = {Path(lib)}
+        files.update(Path(p).resolve() for p in re.findall(r'(/\S+) \(0x', deps))
+        return files
+
+
 def compare(names):
     cache = (APP/'CMakeCache.txt').read_text().splitlines()
     required = set("""AGENT_CODEMODE_ADAPTER AGENT_PI_COMPACTION AGENT_SQLITE
@@ -135,6 +165,7 @@ def compare(names):
     if missing or 'CMAKE_BUILD_TYPE:STRING=Release' not in cache:
         raise ValueError(('full Release required', missing))
     result = {}
+    closure_paths = {}
     for name in names:
         if name in PINS:
             repo = ROOT/'references'/name
@@ -170,6 +201,7 @@ def compare(names):
                 if 'not found' in deps:
                     raise ValueError(deps)
                 files.update(Path(p).resolve() for p in re.findall(r'(/\S+) \(0x', deps))
+        closure_paths[name] = files
         result[name] = dict(startup_elf_bytes=startup_bytes, commit=PINS.get(name), sha256=hashlib.sha256(target.read_bytes()).hexdigest(),
                             binary_bytes=target.stat().st_size,
                             elf_bytes=target.stat().st_size+sum(p.stat().st_size for p in files),
@@ -188,12 +220,23 @@ def compare(names):
             used = run(name, STAGE/name, server, 'turn', probe=True)
             item = result[name]
             item['exec_curl'] = used
+            if name == 'pangu' and 'PANGU_SERVICES_CURL_LAZY:BOOL=ON' in cache:
+                for path in lazy_curl_closure(STAGE/name):
+                    if path not in closure_paths[name]:
+                        closure_paths[name].add(path)
+                        size = path.stat().st_size
+                        item['elf_bytes'] += size
+                        item['libraries'][path.name] = size
             item['elf_plus_curl_bytes'] = item['elf_bytes']
             if used:
                 curl = Path('/usr/bin/curl')
                 listing = subprocess.check_output(['ldd', curl], text=True)
                 additional = {Path(p).resolve() for p in re.findall(r'(/\S+) \(0x', listing)}
                 additional.add(curl.resolve())
+                version = subprocess.check_output([str(curl), '--version'], text=True).splitlines()[0]
+                item['external_curl'] = {
+                    'path': str(curl), 'version': version,
+                    'bytes': {p.name: p.stat().st_size for p in sorted(additional)}}
                 item['elf_plus_curl_bytes'] += sum(p.stat().st_size for p in additional
                                                    if p.name not in item['libraries'])
         server.shutdown()
@@ -229,8 +272,13 @@ def report(rows):
                 prompt=PROMPT, model=MODEL,
                 timing='Monotonic fork to server POST header read and process exit.',
                 memory='Linux wait4 ru_maxrss KiB, not simultaneous sum of descendants.',
-                size='Stripped executable, plus ldd files, plus separately probed curl and '
-                     'its additional libraries. Excludes CA, SDK and other external tools.',
+                size='Stripped executable, plus ldd files and observed PanGu lazy runtime '
+                     'providers, plus separately probed external curl and its additional '
+                     'libraries. Excludes CA, SDK and other external tools.',
+                dependency_note='NullClaw uses the distribution curl executable when its '
+                                'workload invokes curl; PanGu uses its pinned private curl '
+                                'provider. Lazy curl and lazy SQLite remain in the PanGu '
+                                'full runtime size gate even though absent at startup.',
                 beats_both=gates, all_metrics_pass=all(gates.values()), samples=rows)
 
 

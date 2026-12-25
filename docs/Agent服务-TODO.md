@@ -30,6 +30,7 @@
 
 ## 当前交接
 
+- P1 按需网络/加密。`PANGU_SERVICES_CURL_LAZY` 与 `PANGU_SERVICES_CRYPTO_LAZY` 默认关闭，专用 Linux 性能发布构建开启；libcurl 在首次网络使用、libcrypto 在首次加密使用时经 `dlopen` 解析并固定首个提供者。缺失时网络/加密明确失败，`OPENSSL_cleanse` 与 `CRYPTO_memcmp` 保持安全退化实现，不作无操作。`services_lazy_deps` 注入加载失败并验证 64 位 `curl_off_t` setopt 路径，网络/OAuth/MCP/生命周期/产品焦点 11/11，默认直接链接焦点 8/8，专用 Release 117/117。`agent_lazy_network_startup` 验证 CLI 帮助不加载网络/加密提供者；安装树无启动 libcurl/libcrypto 依赖，LD_DEBUG 验证实际网络路径解析私有 libcurl。完整闭包测量仍计入按需库。
 - P1 资源扫描。ARM 完整组合开启 PANGU_SERVICES_LAZY_GIT2，resource-ignore.c 以匹配器生命周期持有共享库，保留 libgit2 的规则实现。常规和静态构建仍直接链接。Linux 共享库专项通过，坏库不阻断普通 CLI，选择技能扫描明确失败。ARM32/64 256 MiB 虚拟板各三次重载通过，libgit2 保留在安装和依赖计数中。见[本轮数据](measurements/p1-arm-storage.json)。
 
 - C11 ARMv7 和 AArch64 默认 Release 服务已随 CLI 和 TUI 在 256 MiB 虚拟 Linux 运行。ARMv7 修正 Codex claim 长度比较的有符号差异，并初始化 picojson 空值的联合体，保留严格编译检查。两端均用客机 HTTPS 运行 DeepSeek 与 read 并重开核验。宿主 Linux 全量 112/112，其他模型和实板范围未扩展。见[整机测量](measurements/p1-full-qemu-linux.json)。

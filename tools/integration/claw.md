@@ -4,7 +4,7 @@ NullClaw 是轻量化候选，ZeroClaw 是功能覆盖较广的性能候选。�
 
 ## 重现本轮
 
-在 Ubuntu 24.04 WSL2 x86-64 使用 GCC 13.3、Zig 0.16.0 和 rustc 1.100.0，准备默认完整 Release 的 build/p1session 和 libgit2 运行库。Git 忽略 references/，脚本可取回固定提交。已经存在的仓库必须干净且提交一致，脚本不会覆盖本地修改。需要系统 curl、ldd、strip、Python 3。模型服务只监听回环地址，测试进程使用临时 HOME 和合成密钥。首次构建需要联网拉取工具链依赖。
+在 Ubuntu 24.04 WSL2 x86-64 使用 GCC 13.3、Zig 0.16.0 和 rustc 1.100.0，准备默认完整 Release 的 build/p1session 和 libgit2 运行库。Git 忽略 references/，脚本可取回固定提交。已经存在的仓库必须干净且提交一致，脚本不会覆盖本地修改。需要系统 curl、ldd、strip、Python 3；若 Ubuntu 24.04 测量容器未安装 curl，先在容器内安装同一发行版 curl 包并记录版本。模型服务只监听回环地址，测试进程使用临时 HOME 和合成密钥。首次构建需要联网拉取工具链依赖。
 
 ```bash
 source build/p1session/env
@@ -23,12 +23,12 @@ python3 -B tools/integration/claw_reopen.py build/claw/before >build/claw/reopen
 
 ## P1 完整 CLI 和跨架构扩展
 
-在已准备好上面的两个参考构建、Pi 差分目录、libgit2 源码、Buildroot 的 curl 8.23.0 缓存和 Ubuntu 开发依赖后，从项目根执行。脚本只在 build 目录组装 Release。保留默认服务、SQLite、TUI 和 SDK，使用静态 libgit2、静态链接用到的 C++ 运行库部分、独立 libcurl、按节回收和 RELR。私有库与系统 curl 的通用协议集合不同。PanGu 使用的 HTTP(S)、HTTP/2、WebSocket、代理、TLS、GSSAPI、IDN 和压缩保留。系统 curl 工具不替换，第三方插件依赖其他 libcurl 协议时需独立验证。此构建未替换通用发行配置。
+在已准备好上面的两个参考构建、Pi 差分目录、libgit2 源码、Buildroot 的 curl 8.23.0 缓存和 Ubuntu 开发依赖后，从项目根执行。脚本只在 build 目录组装 Release。保留默认服务、SQLite、TUI 和 SDK，使用按需加载的私有 libcurl/OpenSSL/SQLite、静态 libgit2、静态链接用到的 C++ 运行库部分、按节回收和 RELR。libgit2 只服务 PanGu 内存 ignore 匹配，因此该专用依赖构建不含未消费的 Git 网络传输/NTLM；这不是删除 PanGu 产品能力。私有 libcurl 与系统 curl 的通用协议集合不同。PanGu 使用的 HTTP(S)、HTTP/2、WebSocket、代理、TLS、GSSAPI、IDN 和压缩保留。系统 curl 工具不替换，第三方插件依赖其他 libcurl 协议时需独立验证。此构建未替换通用发行配置。完整闭包统计必须把按需加载的 libcurl、SQLite 及其传递依赖计入，lazy 只降低启动闭包和未使用路径内存，不能算作删除运行依赖。
 
 ```bash
 bash tools/integration/claw-release.sh
 export PANGU_CLAW_BUILD=$PWD/build/p1race/app
-export PANGU_CLAW_LIB=$PWD/build/p1race/prefix/lib
+export PANGU_CLAW_LIB=$PWD/build/p1race/installed/lib
 export PANGU_CLAW_STAGE=$PWD/build/p1race/new
 b=build/p1race
 python3 -B tools/integration/claw.py >"$b/current.json"
