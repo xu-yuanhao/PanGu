@@ -20,6 +20,7 @@
 #include <linux/fs.h>
 #include <poll.h>
 #include <errno.h>
+#include <sys/syscall.h>
 #endif
 #endif
 #ifdef PANGU_AGENT_SQLITE
@@ -131,6 +132,7 @@ typedef struct {
   struct stat published;
   stage_file spare, delayed;
   unsigned grace;
+  int clone_bad;
 #endif
 } json_store;
 
@@ -324,19 +326,48 @@ static int watch_pending(int watch) {
   while (rc < 0 && errno == EINTR);
   return rc != 0;
 }
-static size_t align_up(size_t v, size_t block) {
-  return v + ((block - v % block) % block);
+static int rename_exchange(const char *a, const char *b) {
+#if defined(SYS_renameat2) && defined(RENAME_EXCHANGE)
+  return syscall(SYS_renameat2, AT_FDCWD, a, AT_FDCWD, b, RENAME_EXCHANGE);
+#else
+  (void)a;
+  (void)b;
+  errno = ENOSYS;
+  return -1;
+#endif
 }
-/* Clone only stable full filesystem blocks from the currently published
- * generation. The continuous inotify watch plus a read lease make the source
- * quiescent for the copy; unsupported or unaligned ranges keep the existing
- * byte-for-byte rewrite. Verification remains the authoritative in-memory
- * journal, while publication still happens only after fdatasync and rename. */
+static size_t align_down(size_t v, size_t block) {
+  return v - v % block;
+}
+static int verify_clone(int fd, const char *expected, size_t start,
+                        size_t end) {
+  char buffer[8192];
+  while (start < end) {
+    size_t n = end - start;
+    if (n > sizeof buffer) n = sizeof buffer;
+    ssize_t got;
+    do got = pread(fd, buffer, n, (off_t)start);
+    while (got < 0 && errno == EINTR);
+    if (got != (ssize_t)n || memcmp(buffer, expected + start, n))
+      return -1;
+    start += n;
+  }
+  return 0;
+}
+/* Clone stable full filesystem blocks from the currently published
+ * generation. Start at the containing block: the staging file already holds
+ * bytes before it, and replacing the whole block with a shared block avoids
+ * rewriting stable content that crossed the staging EOF. The continuous
+ * inotify watch plus a read lease make the source quiescent for the copy.
+ * Unsupported or unaligned ranges keep the existing byte-for-byte rewrite.
+ * Verification remains the authoritative in-memory journal, while publication
+ * still happens only after fdatasync and rename. On any post-clone mismatch
+ * the caller rewrites from the block boundary, since the clone may already
+ * have replaced bytes before the staging EOF. */
 static int clone_published(json_store *store, int dst, pangu_slice bytes,
-                           size_t offset, size_t *head_end,
-                           size_t *tail_start) {
-  *head_end = *tail_start = offset;
-  if (watch_pending(store->current_watch) ||
+                           size_t offset, size_t *write_start) {
+  *write_start = offset;
+  if (store->clone_bad || watch_pending(store->current_watch) ||
       !same_file(store->path, &store->published))
     return -1;
   int src = open(store->path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
@@ -352,21 +383,25 @@ static int clone_published(json_store *store, int dst, pangu_slice bytes,
       !fcntl(src, F_SETSIG, SIGURG) &&
       !fcntl(src, F_SETLEASE, F_RDLCK)) {
     size_t block = fs.f_bsize;
-    size_t start = align_up(offset, block);
+    size_t start = align_down(offset, block);
     size_t end = (uint64_t)st.st_size < bytes.len
                      ? (size_t)st.st_size
                      : bytes.len;
-    end -= end % block;
+    end = align_down(end, block);
     if (start < end) {
       struct file_clone_range range = {
           .src_fd = src, .src_offset = start,
           .src_length = end - start, .dest_offset = start};
-      if (!ioctl(dst, FICLONERANGE, &range) &&
-          !watch_pending(store->current_watch)) {
-        *head_end = start;
-        *tail_start = end;
-        rc = 0;
-      }
+      if (!ioctl(dst, FICLONERANGE, &range)) {
+        if (!watch_pending(store->current_watch) &&
+            !verify_clone(dst, bytes.data, start, end) &&
+            !watch_pending(store->current_watch)) {
+          *write_start = end;
+          rc = 0;
+        } else
+          *write_start = start;
+      } else if (errno == EOPNOTSUPP || errno == ENOSYS)
+        store->clone_bad = 1;
     }
   }
   closefd(src);
@@ -486,13 +521,12 @@ static pg_session_status json_write(json_store *store, pangu_slice bytes) {
       return PG_SESSION_IO;
     }
   }
-  size_t head_end=offset, tail_start=offset;
+  size_t write_start=offset;
 #ifdef PG_RECYCLE_LOG
   if (offset)
-    clone_published(store,fd,bytes,offset,&head_end,&tail_start);
+    clone_published(store,fd,bytes,offset,&write_start);
 #endif
-  int rc=writeparts(fd,bytes.data,head_end,offset);
-  if (!rc) rc=writeparts(fd,bytes.data,bytes.len,tail_start);
+  int rc=writeparts(fd,bytes.data,bytes.len,write_start);
   if (!rc) rc=syncdata(fd);
 #ifdef PG_RECYCLE_LOG
   if (fstat(fd,&next)) rc=-1;
@@ -504,23 +538,38 @@ static pg_session_status json_write(json_store *store, pangu_slice bytes) {
 #ifdef PG_RECYCLE_LOG
   watch=consume_event(watch,IN_CLOSE_WRITE);
   if (!rc && !same_file(temp,&next)) rc=-1;
+  int exchanged=0;
   if (!rc && same_file(path,&store->published)) {
-    if (!backup) {
-      backup=malloc(plen+64);
-      if (backup) snprintf(backup,plen+64,"%s.tmp.%llu.%llu",path,
-        (unsigned long long)uv_hrtime(),(unsigned long long)++temp_counter);
-    }
-    if (backup && !link(path,backup)) {
-      store->spare.path=backup;
+    /* RENAME_EXCHANGE atomically installs the staged inode and moves the
+     * previously published inode to the private staging name. That preserves
+     * the same no-gap adoption boundary while avoiding a separate hardlink
+     * and replacement rename on filesystems which implement it. */
+    char *exchange_spare=strdup(temp);
+    if (exchange_spare && !rename_exchange(temp,path)) {
+      store->spare.path=exchange_spare;
       store->spare.identity=store->published;
       store->spare.watch=store->current_watch;
       store->current_watch=-1;
-      backup=NULL;
+      exchanged=1;
+    } else {
+      free(exchange_spare);
+      if (!backup) {
+        backup=malloc(plen+64);
+        if (backup) snprintf(backup,plen+64,"%s.tmp.%llu.%llu",path,
+          (unsigned long long)uv_hrtime(),(unsigned long long)++temp_counter);
+      }
+      if (backup && !link(path,backup)) {
+        store->spare.path=backup;
+        store->spare.identity=store->published;
+        store->spare.watch=store->current_watch;
+        store->current_watch=-1;
+        backup=NULL;
+      }
     }
   }
   free(backup);
 #endif
-  if (!rc) {
+  if (!rc && !exchanged) {
     rc=uv_fs_rename(NULL,&r,temp,path,NULL);
     uv_fs_req_cleanup(&r);
   }
