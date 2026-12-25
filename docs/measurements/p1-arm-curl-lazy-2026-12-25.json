@@ -1,0 +1,497 @@
+{
+  "platform": "QEMU 8.2.2 TCG, 1 vCPU, 256 MiB, no swap, Buildroot 2025.02.21 Linux 6.12.27 musl; ARMv7 vexpress-a9 Cortex-A9 and AArch64 virt Cortex-A53",
+  "build": "GCC 13.3 Release -Os -g0 -DNDEBUG full product; lazy curl/OpenSSL/SQLite/libgit2; ARM64 DT_RELR; static libstdc++/libgcc and position-independent static libuv/utf8proc/yaml/expat archives; embedded curl 8.23.0 with Linux lazy OpenSSL initialization patch and product-unreachable protocols compiled out",
+  "measurement": "Three independent cold boots per architecture for the deterministic product matrix and three cold-boot trials per mode for the fixed reference workload. Raw rows are sibling JSONL files. Compilation finished before measurement. Live DeepSeek cases remain absent because .private/deepseek.env is missing.",
+  "curl_behavior_scope": "PanGu constrains transfers to HTTP(S) and WebSocket. Embedded curl retains HTTP authentication, proxying, HSTS, alt-svc, MIME, WebSocket, TLS and zstd; DICT/FILE/FTP/GOPHER/IMAP/IPFS/LDAP/MQTT/POP3/RTSP/SMTP/TELNET/TFTP are unreachable through the product and omitted from the embedded libcurl attack surface. Codex WebSocket now declares ws,wss explicitly.",
+  "tls_validation": [
+    {
+      "arch": "arm64",
+      "boot_seconds": 2.9997308559977682,
+      "trusted_status": 0,
+      "untrusted_status": 60,
+      "verification": "local CA trusted; untrusted default CA rejected"
+    },
+    {
+      "arch": "arm32",
+      "boot_seconds": 9.757110681995982,
+      "trusted_status": 0,
+      "untrusted_status": 60,
+      "verification": "local CA trusted; untrusted default CA rejected"
+    }
+  ],
+  "security_update_tradeoff": "The ARM performance image embeds selected libuv/utf8proc/yaml/expat objects in the executable. These embedded objects no longer receive distro/shared-library updates independently, so releases must rebuild with pinned dependency versions; the generic Linux build remains dynamic. OpenSSL remains a shared runtime library in this final image.",
+  "memory_attribution_meaning": "rss_at_sampled_peak is a diagnostic smaps snapshot at the maximum observed direct-child total, not the acceptance statistic. tree_rss/tree_pss scan the descendant process tree and expose memory omitted by direct-child wait4 when NullClaw spawns external curl. Attribution runs use extra polling and their elapsed times are diagnostic only.",
+  "raw_files": {
+    "full_arm32": "p1-full-qemu-arm32-curl-lazy-2026-12-25.jsonl",
+    "full_arm64": "p1-full-qemu-arm64-curl-lazy-2026-12-25.jsonl",
+    "reference_arm32": "p1-arm32-reference-curl-lazy-2026-12-25.jsonl",
+    "reference_arm64": "p1-arm64-reference-curl-lazy-2026-12-25.jsonl",
+    "memory_attribution_arm64": "p1-arm64-memory-attribution-curl-lazy-2026-12-25.jsonl",
+    "tls_probe": "p1-arm-curl-tls-probe-2026-12-25.jsonl",
+    "rejected_static_openssl_probe": "p1-arm64-static-openssl-rejected-2026-12-25.jsonl"
+  },
+  "reference_versions": {
+    "nullclaw": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+    "zeroclaw": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb"
+  },
+  "closure": {
+    "arm32": {
+      "runtime_with_ca_bytes": 11704875,
+      "shared_bytes": 8429720,
+      "stripped_cli_bytes": 3107724,
+      "cli_sha256": "186b4085cac014cd697d9747eeff8b6db55a196b743b7f8eff96d6a7c78f132c",
+      "runtime_delta_vs_static_system_bytes": -135232,
+      "runtime_delta_vs_static_system_percent": -1.14,
+      "libraries": {
+        "/usr/lib/libzstd.so.1.6.0": 607512,
+        "/lib/libc.so": 689744,
+        "/usr/lib/libcurl.so.4.8.0": 616904,
+        "/usr/lib/libcrypto.so.3": 3524552,
+        "/usr/lib/libsqlite3.so.3.50.4": 943368,
+        "/usr/lib/libgit2.so.1.9.1": 1226808,
+        "/usr/lib/libssl.so.3": 803228,
+        "/lib/libatomic.so.1.2.0": 17604
+      }
+    },
+    "arm64": {
+      "runtime_with_ca_bytes": 13298407,
+      "shared_bytes": 9992952,
+      "stripped_cli_bytes": 3138024,
+      "cli_sha256": "38e636acbb181580ab6c77c2dd75b0aa8e0caab0ba982cf04276df161bf41eaf",
+      "runtime_delta_vs_static_system_bytes": -143184,
+      "runtime_delta_vs_static_system_percent": -1.07,
+      "libraries": {
+        "/usr/lib/libzstd.so.1.6.0": 598656,
+        "/lib/libc.so": 723216,
+        "/usr/lib/libcurl.so.4.8.0": 691416,
+        "/usr/lib/libcrypto.so.3": 4668976,
+        "/usr/lib/libsqlite3.so.3.50.4": 1052912,
+        "/usr/lib/libgit2.so.1.9.1": 1391216,
+        "/usr/lib/libssl.so.3": 866560
+      }
+    }
+  },
+  "reference": {
+    "arm32": {
+      "read": {
+        "pangu": {
+          "elapsed_ms": 4239.421,
+          "peak_kib": 4804,
+          "max_peak_kib": 4868,
+          "trials": 3
+        },
+        "zeroclaw": {
+          "elapsed_ms": 31443.038,
+          "peak_kib": 28396,
+          "max_peak_kib": 28396,
+          "trials": 3
+        }
+      },
+      "parallel": {
+        "pangu": {
+          "elapsed_ms": 1443.662,
+          "peak_kib": 4916,
+          "max_peak_kib": 4936,
+          "trials": 3
+        },
+        "zeroclaw": {
+          "elapsed_ms": 10001.634,
+          "peak_kib": 28824,
+          "max_peak_kib": 28828,
+          "trials": 3
+        }
+      },
+      "history": {
+        "pangu": {
+          "elapsed_ms": 3820.145,
+          "peak_kib": 5292,
+          "max_peak_kib": 5420,
+          "trials": 3
+        },
+        "zeroclaw": {
+          "elapsed_ms": 15611.255,
+          "peak_kib": 29384,
+          "max_peak_kib": 29424,
+          "trials": 3
+        }
+      }
+    },
+    "arm64": {
+      "read": {
+        "nullclaw": {
+          "elapsed_ms": 833.631552,
+          "peak_kib": 4712,
+          "max_peak_kib": 4712,
+          "trials": 3
+        },
+        "pangu": {
+          "elapsed_ms": 273.69024,
+          "peak_kib": 5628,
+          "max_peak_kib": 5652,
+          "trials": 3
+        },
+        "zeroclaw": {
+          "elapsed_ms": 2588.084384,
+          "peak_kib": 25884,
+          "max_peak_kib": 25904,
+          "trials": 3
+        }
+      },
+      "parallel": {
+        "nullclaw": {
+          "elapsed_ms": 2827.042848,
+          "peak_kib": 4776,
+          "max_peak_kib": 4776,
+          "trials": 3
+        },
+        "pangu": {
+          "elapsed_ms": 787.72424,
+          "peak_kib": 5676,
+          "max_peak_kib": 5708,
+          "trials": 3
+        },
+        "zeroclaw": {
+          "elapsed_ms": 6199.107312,
+          "peak_kib": 26100,
+          "max_peak_kib": 26100,
+          "trials": 3
+        }
+      },
+      "history": {
+        "nullclaw": {
+          "elapsed_ms": 213763.52056,
+          "peak_kib": 5184,
+          "max_peak_kib": 5188,
+          "trials": 3
+        },
+        "pangu": {
+          "elapsed_ms": 2538.47624,
+          "peak_kib": 6084,
+          "max_peak_kib": 6228,
+          "trials": 3
+        },
+        "zeroclaw": {
+          "elapsed_ms": 12557.522624,
+          "peak_kib": 27104,
+          "max_peak_kib": 27124,
+          "trials": 3
+        }
+      }
+    }
+  },
+  "reference_peak_reduction_vs_static_system": {
+    "arm32": {
+      "read": 31.9,
+      "parallel": 31.8,
+      "history": 29.4
+    },
+    "arm64": {
+      "read": 27.5,
+      "parallel": 28.3,
+      "history": 28.6
+    }
+  },
+  "arm64_direct_wait4_peak_gap_to_nullclaw_kib": {
+    "read": 916,
+    "parallel": 900,
+    "history": 900
+  },
+  "full_product": {
+    "arm32": {
+      "boot_seconds_median": 4.98,
+      "boot_seconds_max": 6.023,
+      "loader_files": [
+        "/usr/lib/libzstd.so.1",
+        "/lib/ld-musl-armhf.so.1"
+      ],
+      "cases": {
+        "tui": {
+          "elapsed_ms": 4849.81,
+          "peak_kib": 5004,
+          "reopen_kib": 2312,
+          "max_peak_kib": 5092,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -31.1
+        },
+        "warm-tui": {
+          "elapsed_ms": 961.168,
+          "peak_kib": 5092,
+          "reopen_kib": 2224,
+          "max_peak_kib": 5148,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -31.3
+        },
+        "startup-cli": {
+          "elapsed_ms": 92.17,
+          "peak_kib": 2256,
+          "reopen_kib": 0,
+          "max_peak_kib": 2284,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": 1.4
+        },
+        "cli": {
+          "elapsed_ms": 366.007,
+          "peak_kib": 4712,
+          "reopen_kib": 2408,
+          "max_peak_kib": 4780,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -33.4
+        },
+        "stream-tui": {
+          "elapsed_ms": 2369.384,
+          "peak_kib": 5116,
+          "reopen_kib": 2324,
+          "max_peak_kib": 5156,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -31.5
+        },
+        "memory": {
+          "elapsed_ms": 2494.065,
+          "peak_kib": 7284,
+          "reopen_kib": 0,
+          "max_peak_kib": 7300,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": 0.6
+        },
+        "jsonl": {
+          "elapsed_ms": 700.731,
+          "peak_kib": 1140,
+          "reopen_kib": 0,
+          "max_peak_kib": 1156,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": 0.7
+        },
+        "sqlite": {
+          "elapsed_ms": 2383.281,
+          "peak_kib": 2264,
+          "reopen_kib": 0,
+          "max_peak_kib": 2276,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -0.5
+        },
+        "long-cli": {
+          "elapsed_ms": 3501.888,
+          "peak_kib": 5192,
+          "reopen_kib": 2600,
+          "max_peak_kib": 5288,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -31.2
+        },
+        "long-sql": {
+          "elapsed_ms": 4464.202,
+          "peak_kib": 6288,
+          "reopen_kib": 3696,
+          "max_peak_kib": 6440,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -28.2
+        },
+        "long-tui": {
+          "elapsed_ms": 9510.705,
+          "peak_kib": 5340,
+          "reopen_kib": 2668,
+          "max_peak_kib": 5368,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -31.0
+        },
+        "long-sql-tui": {
+          "elapsed_ms": 9678.397,
+          "peak_kib": 6548,
+          "reopen_kib": 3764,
+          "max_peak_kib": 6624,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -26.7
+        }
+      }
+    },
+    "arm64": {
+      "boot_seconds_median": 2.122,
+      "boot_seconds_max": 2.41,
+      "loader_files": [
+        "/usr/lib/libzstd.so.1",
+        "/lib/ld-musl-aarch64.so.1"
+      ],
+      "cases": {
+        "tui": {
+          "elapsed_ms": 925.581,
+          "peak_kib": 5736,
+          "reopen_kib": 3176,
+          "max_peak_kib": 5752,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -29.2
+        },
+        "warm-tui": {
+          "elapsed_ms": 874.259,
+          "peak_kib": 5772,
+          "reopen_kib": 3068,
+          "max_peak_kib": 5856,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -29.3
+        },
+        "startup-cli": {
+          "elapsed_ms": 59.237,
+          "peak_kib": 3104,
+          "reopen_kib": 0,
+          "max_peak_kib": 3112,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -0.5
+        },
+        "cli": {
+          "elapsed_ms": 209.47,
+          "peak_kib": 5608,
+          "reopen_kib": 3116,
+          "max_peak_kib": 5772,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -28.4
+        },
+        "stream-tui": {
+          "elapsed_ms": 2207.889,
+          "peak_kib": 5808,
+          "reopen_kib": 3096,
+          "max_peak_kib": 5824,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -28.3
+        },
+        "memory": {
+          "elapsed_ms": 1264.986,
+          "peak_kib": 10748,
+          "reopen_kib": 0,
+          "max_peak_kib": 10776,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -0.2
+        },
+        "jsonl": {
+          "elapsed_ms": 763.037,
+          "peak_kib": 1288,
+          "reopen_kib": 0,
+          "max_peak_kib": 1292,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": 0.3
+        },
+        "sqlite": {
+          "elapsed_ms": 791.682,
+          "peak_kib": 2488,
+          "reopen_kib": 0,
+          "max_peak_kib": 2496,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": 0.6
+        },
+        "long-cli": {
+          "elapsed_ms": 1590.658,
+          "peak_kib": 6088,
+          "reopen_kib": 3440,
+          "max_peak_kib": 6156,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -27.3
+        },
+        "long-sql": {
+          "elapsed_ms": 2090.572,
+          "peak_kib": 7356,
+          "reopen_kib": 4600,
+          "max_peak_kib": 7368,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -24.3
+        },
+        "long-tui": {
+          "elapsed_ms": 5621.931,
+          "peak_kib": 6352,
+          "reopen_kib": 3444,
+          "max_peak_kib": 6412,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -27.1
+        },
+        "long-sql-tui": {
+          "elapsed_ms": 6633.873,
+          "peak_kib": 7680,
+          "reopen_kib": 4468,
+          "max_peak_kib": 7708,
+          "trials": 3,
+          "peak_change_vs_static_system_percent": -23.2
+        }
+      }
+    }
+  },
+  "memory_attribution_arm64": [
+    {
+      "total_kib": 5516,
+      "anon_kib": 144,
+      "file_kib": 5372,
+      "shmem_kib": 0,
+      "tree_rss_kib": 5556,
+      "tree_pss_kib": 5010,
+      "groups": {
+        "anon": 104,
+        "heap": 4,
+        "stack": 36,
+        "executable": 2504,
+        "libc": 628,
+        "curl": 616,
+        "crypto": 1220,
+        "ssl": 264,
+        "zstd": 136,
+        "sqlite": 0,
+        "git2": 0,
+        "other_file": 4,
+        "shmem": 0
+      },
+      "mode": "read-rss-attribution",
+      "direct_wait4_peak_kib": 5568
+    },
+    {
+      "total_kib": 5616,
+      "anon_kib": 156,
+      "file_kib": 5460,
+      "shmem_kib": 0,
+      "tree_rss_kib": 5604,
+      "tree_pss_kib": 3118,
+      "groups": {
+        "anon": 116,
+        "heap": 4,
+        "stack": 36,
+        "executable": 2648,
+        "libc": 572,
+        "curl": 652,
+        "crypto": 1200,
+        "ssl": 244,
+        "zstd": 140,
+        "sqlite": 0,
+        "git2": 0,
+        "other_file": 4,
+        "shmem": 0
+      },
+      "mode": "parallel-rss-attribution",
+      "direct_wait4_peak_kib": 5688
+    },
+    {
+      "total_kib": 5984,
+      "anon_kib": 784,
+      "file_kib": 5200,
+      "shmem_kib": 0,
+      "tree_rss_kib": 5932,
+      "tree_pss_kib": 5385,
+      "groups": {
+        "anon": 744,
+        "heap": 8,
+        "stack": 32,
+        "executable": 2388,
+        "libc": 628,
+        "curl": 628,
+        "crypto": 1196,
+        "ssl": 220,
+        "zstd": 136,
+        "sqlite": 0,
+        "git2": 0,
+        "other_file": 4,
+        "shmem": 0
+      },
+      "mode": "history-rss-attribution",
+      "direct_wait4_peak_kib": 6088
+    }
+  ],
+  "rejected_static_openssl_probe": "Linking static OpenSSL into libcurl removed the separate crypto/ssl mappings but increased curl-resident pages and worsened ARM64 read/parallel/history direct peaks to 5932/5884/6396 KiB in the diagnostic probe, so that experiment was rejected and no non-PIE or security downgrade was introduced.",
+  "remaining_gaps": [
+    "ARM64 direct-parent wait4 peaks remain above NullClaw by 900 KiB in all three modes; NullClaw spawns external curl, so the direct metric structurally excludes part of its network cost. Supplementary tree PSS remains lower for PanGu but does not replace the acceptance statistic.",
+    "ARM32 NullClaw does not compile upstream on ARMv7 because qq.zig uses 64-bit atomics; no ARM32 competitive victory is claimed.",
+    "Live DeepSeek rows, Pi same-board comparison, physical boards, power-loss flash validation and real hardware timing remain absent."
+  ],
+  "all_metrics_pass": false
+}

@@ -215,6 +215,7 @@ static int connect_ws(connection *c,stream_state *s,const char *url,
   if (!c->easy) goto oom;
 #define SET(k,v) if (curl_easy_setopt(c->easy,k,v)!=CURLE_OK) goto done
   SET(CURLOPT_URL,ws.data);
+  SET(CURLOPT_PROTOCOLS_STR,"ws,wss");
   SET(CURLOPT_HTTPHEADER,h);
   SET(CURLOPT_PROXY,proxy.len ? proxy.data : "");
   SET(CURLOPT_NOPROXY,"");

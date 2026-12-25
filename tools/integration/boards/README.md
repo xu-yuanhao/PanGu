@@ -39,7 +39,7 @@ bash tools/integration/boards/build_full.sh arm64
 python3 -B tools/integration/boards/full.py arm64 --interactive
 ```
 
-交互模式使用临时副本，不注入密钥。以 root 登录，运行 `pangu create /root/session --tui`，用 `/quit` 退出。执行 `sync` 和 `reboot -f` 结束虚拟机。完整构建在独立 sysroot 中启用 OpenSSL、HTTPS curl、libgit2、libyaml、Expat 和 zstd。沿用默认 Agent 与 TUI 开关，可选 Durable、CodeMode 和图片服务关闭。磁盘 512 MiB，RAM 固定 256 MiB，无交换。ARMv7 使用模拟 SD 卡，AArch64 使用 virtio-blk。
+交互模式使用临时副本，不注入密钥。以 root 登录，运行 `pangu create /root/session --tui`，用 `/quit` 退出。执行 `sync` 和 `reboot -f` 结束虚拟机。完整构建在独立 sysroot 中启用 OpenSSL、HTTPS/WebSocket curl、libgit2、libyaml、Expat 和 zstd。嵌入式 curl 使用 `tools/integration/boards/curl-linux-lazy-init.patch` 推迟 OpenSSL provider/config 初始化，并只保留 PanGu 可达的 HTTP(S)/WebSocket 协议；HTTP 认证、代理、HSTS、alt-svc、MIME、TLS 和 zstd 保留。`curl_tls_probe.py` 用本地测试 CA 验证受信成功和默认不受信拒绝。沿用默认 Agent 与 TUI 开关，可选 Durable、CodeMode 和图片服务关闭。磁盘 512 MiB，RAM 固定 256 MiB，无交换。ARMv7 使用模拟 SD 卡，AArch64 使用 virtio-blk。
 
 真实模型需要 `.private/deepseek.env` 中的 `DEEPSEEK_API_KEY` 和客机到 DeepSeek 的 HTTPS 访问。调用可能计费。CLI 和 TUI 各自创建随机文件，仅发送合成测试数据。凭据通过关闭回显的串口传入临时进程，请勿录制串口。可用 `--cases tui cli stream-tui` 单跑本地 SSE 排障，该子集无法生成验收报告。
 

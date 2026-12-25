@@ -214,43 +214,46 @@ python3 -B tools/integration/claw_resume.py "$previous_cli" "$current_cli" "$wor
 
 当前 Linux 配对样本中，重开后两次名称提交的 write_bytes 为 94208→16384 B，原始数据见 [重开续写](../../docs/measurements/p1-v3-resume-linux-2026-12-25.json)。write_bytes 是进程归因统计，不等于闪存介质实际擦写。
 
-### ARM 静态小库完整板复测
+### ARM curl/OpenSSL 延迟初始化完整板复测
 
-[汇总](../../docs/measurements/p1-arm-static-system-2026-12-25.json)与 JSONL 原始样本记录 ARM32/ARM64 各三次独立冷启的完整产品确定性负载。当前镜像把 libuv、utf8proc、yaml、expat 的 PIC 静态归档中实际引用对象及静态 libstdc++/libgcc 运行库链入产品，同时保留按需 curl/OpenSSL/SQLite/libgit2；启动 loader 只剩 zstd 与 musl loader，完整运行闭包仍计入全部按需库。完整运行闭包 11.29/12.82 MiB；完整 CLI 长会话中位数为 3264/1343 ms、峰值 7544/8372 KiB、重开 2700/3420 KiB。ARM32 个别耗时样本受单核 TCG 噪声影响变长，原始行保留分布；这些是 QEMU TCG 虚拟板结果，不代表实板。
+[汇总](../../docs/measurements/p1-arm-curl-lazy-2026-12-25.json)与 JSONL 原始样本记录 ARM32/ARM64 各三次独立冷启的完整产品确定性负载。当前镜像保留静态小型系统库、按需 curl/SQLite/libgit2 和 ARM64 DT_RELR；嵌入式 curl 8.23.0 使用 `curl-linux-lazy-init.patch`，用 Linux `getrandom` 服务 curl 通用随机数，并把 OpenSSL provider/config 初始化推迟到首次 TLS/crypto。完整运行闭包为 ARM32 11.16 MiB、ARM64 12.68 MiB，较静态小库的 11.29/12.82 MiB 继续下降。完整 CLI 长会话中位数为 3502/1591 ms、峰值 5192/6088 KiB、重开 2600/3440 KiB。ARM32 个别耗时样本受单核 TCG 噪声影响变长，原始行保留分布；这些是 QEMU TCG 虚拟板结果，不代表实板。
 
-ARM64 参考负载的 PanGu read/parallel/history 父进程 wait4 峰值降至 7764/7920/8516 KiB，ARM32 降至 7056/7212/7492 KiB。父进程峰值仍未胜 NullClaw；诊断 smaps 显示主要固定成本是 libcrypto 与产品 executable。单轮进程树诊断中，PanGu read tree RSS/PSS 为 7796/7305 KiB，低于 NullClaw 派生外部 curl 后的 10272/9731 KiB。该进程树数据只是归因证据，不改变既定 wait4 验收。
+产品可达协议边界不变，嵌入式实现收敛到该集合：HTTP(S)、WebSocket、HTTP 认证、代理、HSTS、alt-svc、MIME、TLS 和 zstd 保留；DICT/FILE/FTP/GOPHER/IMAP/IPFS/LDAP/MQTT/POP3/RTSP/SMTP/TELNET/TFTP 不从嵌入式 libcurl 暴露。Codex WebSocket 在 PanGu 侧显式限制 `ws,wss`。`curl_tls_probe.py` 在两端用本地测试 CA 验证受信 HTTPS 返回 0、默认不受信返回 60。把 OpenSSL 静态链入 libcurl 的探针反而增加 curl 常驻页并恶化峰值，未采用；也未使用 non-PIE 或削弱安全性的链接方式。
+
+ARM64 参考负载的 PanGu read/parallel/history 父进程 wait4 峰值降至 5628/5676/6084 KiB，ARM32 降至 4804/4916/5292 KiB。父进程峰值仍未胜 NullClaw 4712/4776/5184 KiB，差距 916/900/900 KiB；诊断 smaps 显示剩余固定成本主要是产品 executable、libcrypto 约 1.2 MiB 和 libcurl 约 0.6 MiB，history 的匿名内存较 read 增加约 0.6 MiB。当前 PanGu read tree RSS/PSS 为 5556/5010 KiB，低于前轮同一诊断中 NullClaw 派生外部 curl 后的 10272/9731 KiB。该进程树数据只是归因证据，不改变既定 wait4 验收。
 
 复现命令先构建镜像，再执行非 live 用例；编译与测量不要并行，避免宿主机负载污染 QEMU 计时：
 
 ```sh
 bash tools/integration/boards/build_full.sh arm32
 bash tools/integration/boards/build_full.sh arm64
+python3 -B tools/integration/boards/curl_tls_probe.py arm32
+python3 -B tools/integration/boards/curl_tls_probe.py arm64
 python3 -B tools/integration/boards/full.py arm32 \
   --cases tui warm-tui startup-cli cli stream-tui memory jsonl sqlite long-cli long-sql long-tui long-sql-tui \
-  --trials 3 > build/p1full/audit-arm32-static.jsonl
+  --trials 3 > build/p1full/audit-arm32-curl-lazy.jsonl
 python3 -B tools/integration/boards/full.py arm64 \
   --cases tui warm-tui startup-cli cli stream-tui memory jsonl sqlite long-cli long-sql long-tui long-sql-tui \
-  --trials 3 > build/p1full/audit-arm64-static.jsonl
+  --trials 3 > build/p1full/audit-arm64-curl-lazy.jsonl
 ```
 
-参考负载复测先构建 installed PanGu CLI 和 observer，再执行相同的 read/parallel/history 负载。`claw-build.sh` 测量安装后的产品二进制，不再使用带构建树 RUNPATH 的未安装二进制：
+参考负载复测先构建 installed PanGu CLI 和 observer，再执行相同的 read/parallel/history 负载。`claw-build.sh` 测量安装后的产品二进制，不再使用带构建树 RUNPATH 的未安装二进制。ARM32 NullClaw 上游编译缺口保留：
 
 ```sh
 bash tools/integration/boards/claw-build.sh arm32 pangu
 bash tools/integration/boards/claw-build.sh arm64 pangu
-python3 -B tools/integration/boards/claw_guest.py arm32 \
-  --names pangu --modes read parallel history --trials 3 \
-  > build/p1race/arm32-static-normal.jsonl
 python3 -B tools/integration/boards/claw_guest.py arm64 \
-  --names pangu --modes read parallel history --trials 3 \
-  > build/p1race/arm64-static-normal.jsonl
+  --modes read parallel history --trials 3 \
+  > build/p1race/arm64-curl-lazy-normal.jsonl
+python3 -B tools/integration/boards/claw_guest.py arm32 \
+  --names pangu zeroclaw --modes read parallel history --trials 3 \
+  > build/p1race/arm32-curl-lazy-normal.jsonl
 ```
 
 内存归因是单独诊断，不计入正式耗时。它会轮询直接子进程 smaps，并扫描后代进程树的 Rss/Pss；因此能区分 executable、libcurl、libcrypto、匿名内存以及 NullClaw 外部 curl，但会显著增加 QEMU CPU 开销：
 
 ```sh
 python3 -B tools/integration/boards/claw_guest.py arm64 \
-  --names pangu nullclaw zeroclaw --modes read parallel \
-  --trials 1 --memory-attribution \
-  > build/p1race/arm64-static-attribution.jsonl
+  --names pangu --trials 1 --memory-attribution \
+  > build/p1race/arm64-curl-lazy-attribution.jsonl
 ```

@@ -45,8 +45,10 @@ if [ "${2:-}" != "--repack" ]; then
       fi
       (cd "$dest"; printf '%s  %s\n' "$sha" "$archive" | sha256sum --check)
     done
+    rm -rf "$base/curl-source"
     mkdir -p "$base/curl-source"
     tar xf "$HOME/embedded/buildroot/dl/libcurl/curl-8.23.0.tar.xz" -C "$base/curl-source" --strip-components=1
+    patch -d "$base/curl-source" -p1 < tools/integration/boards/curl-linux-lazy-init.patch
   ) 9>"$base/sources.lock"
 (
 mkdir -p "$b/ssl"
@@ -73,7 +75,17 @@ fi
 if [ ! -e "$sys/usr/include/expat.h" ]; then build expat "$base/expat" -DEXPAT_BUILD_EXAMPLES=OFF -DEXPAT_BUILD_TESTS=OFF -DEXPAT_BUILD_TOOLS=OFF -DEXPAT_BUILD_DOCS=OFF; fi
 if [ ! -e "$sys/usr/include/zstd.h" ]; then build zstd "$base/zstd/build/cmake" -DZSTD_BUILD_STATIC=OFF -DZSTD_BUILD_SHARED=ON -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_TESTS=OFF; fi
 build git "$root/build/libgit2-src" -DBUILD_TESTS=OFF -DBUILD_CLI=OFF -DUSE_SSH=OFF -DUSE_HTTPS=OpenSSL -DUSE_BUNDLED_ZLIB=ON -DREGEX_BACKEND=regcomp -DUSE_NTLMCLIENT=ON
-cmake -S "$base/curl-source" -B "$b/tls" "${flags[@]}" -DCURL_USE_OPENSSL=ON -DCURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt -DCURL_CA_PATH=none -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_ZSTD=ON -DBUILD_CURL_EXE=ON -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF -DENABLE_CURL_MANUAL=OFF
+# PanGu constrains transfers to HTTP(S) and WebSocket. Protocols unreachable
+# through the product remain out of the embedded libcurl attack surface and
+# runtime closure; HTTP authentication, proxying, HSTS, alt-svc and MIME stay enabled.
+curl_protocol_flags=(
+  -DCURL_DISABLE_DICT=ON -DCURL_DISABLE_FILE=ON -DCURL_DISABLE_FTP=ON
+  -DCURL_DISABLE_GOPHER=ON -DCURL_DISABLE_IMAP=ON -DCURL_DISABLE_IPFS=ON
+  -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_MQTT=ON -DCURL_DISABLE_POP3=ON
+  -DCURL_DISABLE_RTSP=ON -DCURL_DISABLE_SMTP=ON -DCURL_DISABLE_TELNET=ON
+  -DCURL_DISABLE_TFTP=ON
+)
+cmake -S "$base/curl-source" -B "$b/tls" "${flags[@]}" "${curl_protocol_flags[@]}" -DCURL_USE_OPENSSL=ON -DCURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt -DCURL_CA_PATH=none -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_ZSTD=ON -DBUILD_CURL_EXE=ON -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF -DENABLE_CURL_MANUAL=OFF
 cmake --build "$b/tls" -j2
 DESTDIR="$sys" cmake --install "$b/tls"
 fi
