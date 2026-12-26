@@ -3,7 +3,7 @@
 #include <pangu/services/model.h>
 #include <pangu/services/tools.h>
 #include <pangu/services/schema.h>
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

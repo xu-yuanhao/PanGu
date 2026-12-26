@@ -14,9 +14,14 @@ export PATH=$HOME/embedded/output-$a/host/bin:$HOME/.cargo/bin:$PATH
 case "$2" in
  pangu)
     app=build/p1full/$a/app
+    install=$base/$a/install
     cmake --build "$app" --target pangu_agent_cli -j2
-    "$prefix-strip" --strip-unneeded -o "$bin/pangu" "$app/src/agent/pangu_agent_cli"
+    # Measure the installed product rather than the build-tree RUNPATH binary.
+    cmake --install "$app" --prefix "$install" >/dev/null
+    rm -f "$bin/pangu"
+    "$prefix-strip" --strip-unneeded -o "$bin/pangu" "$install/bin/pangu_agent_cli"
     "$prefix-gcc" -std=c17 -Wall -Wextra -Werror -Os -s -DPANGU_GUEST_ACCOUNTING tools/integration/claw-observe.c -o "$bin/observer"
+    "$prefix-gcc" -std=c17 -Wall -Wextra -Werror -Os -s -DPANGU_GUEST_ACCOUNTING -DPANGU_GUEST_RSS_STATUS tools/integration/claw-observe.c -o "$bin/observer-status"
     ;;
  nullclaw)
     test "$(git -C references/nullclaw rev-parse HEAD)" = 5f1cade05c19b6ecdfb9565ae3305e892e484da9

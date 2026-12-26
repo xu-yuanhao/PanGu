@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tempfile
 
+from journal_fixture import framed_records
+
 cli = str(Path(sys.argv[1]).resolve())
 for option in ('--help', '-h'):
     help_run = subprocess.run([cli, option], capture_output=True, check=True)
@@ -74,10 +76,11 @@ with tempfile.TemporaryDirectory() as tmp:
         assert subprocess.run([cli,'create',path,flag],capture_output=True).returncode == 2
         assert not path.exists()
     subprocess.run([cli,'create',path,'--demo','before'], check=True, capture_output=True)
-    before = path.read_bytes()
+    data_path = path.with_name(path.name + '.journal')
+    before = data_path.read_bytes()
     text = subprocess.check_output([cli,'open',path,'--demo','after'], text=True)
-    assert 'before' in text and 'after' in text and path.read_bytes().startswith(before)
-    rows = [json.loads(line) for line in path.read_bytes().splitlines()]
+    assert 'before' in text and 'after' in text and data_path.read_bytes().startswith(before)
+    rows = [json.loads(line) for line in framed_records(path)]
     assert len(rows)==5 and all(row['version']==2 and 'messages' not in row for row in rows)
     assert [len(row['tree']['nodes']) for row in rows] == [0,1,1,1,1]
     for bad in [dict(format='pangu.session', version=1, seq=0, documents={}, messages=[]),

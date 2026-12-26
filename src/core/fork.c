@@ -64,6 +64,46 @@ static void release_groups(pangu_history *h) {
     }
 }
 
+
+/* Shared transcript internals are exported only to the in-tree Agent owner.
+ * They are not public ABI: callers must already know that a message came from
+ * a shared Core, or must first copy it into one. */
+pangu_status pangu_core_create_shared(pangu_core **out) {
+    if (!out) return PANGU_INVALID;
+    *out = NULL;
+    pangu_core_config config = {.allocator = {NULL, shared_alloc, shared_free}};
+    pangu_status status = pangu_core_create(&config, out);
+    if (status == PANGU_OK) (*out)->share_index = share_index;
+    return status;
+}
+
+pangu_status pangu_core_retain_shared(pangu_core *c, const pangu_message *m) {
+    if (!c || !m || c->running || c->memory.alloc != shared_alloc ||
+        c->memory.free != shared_free)
+        return PANGU_INVALID;
+    if (c->count == c->capacity ||
+        (c->share_index && !c->share_index(c, c->count + 1))) {
+        size_t next = c->count < c->capacity ? c->capacity :
+                      c->capacity ? c->capacity * 2 : 8;
+        if (next < c->capacity || next > SIZE_MAX / sizeof(*c->messages))
+            return PANGU_NOMEM;
+        pangu_message **list = shared_alloc(NULL, next * sizeof(*list));
+        if (!list) return PANGU_NOMEM;
+        if (c->count) memcpy(list, c->messages, c->count * sizeof(*list));
+        if (c->messages) shared_free(NULL, c->messages);
+        c->messages = list;
+        c->capacity = next;
+    }
+    shared_block *block = (shared_block *)m - 1;
+    if (block->refs == SIZE_MAX) return PANGU_NOMEM;
+    ++block->refs;
+    size_t appended_index=c->count;
+    c->messages[c->count++] = (pangu_message *)m;
+    if (m->role!=PANGU_SYSTEM && c->tool_scan_count==appended_index)
+        c->tool_scan_count=appended_index+1;
+    return PANGU_OK;
+}
+
 pangu_status pangu_core_fork_messages(const pangu_core *src, pangu_core **out) {
     if (!out) return PANGU_INVALID;
     *out = NULL;
@@ -74,6 +114,15 @@ pangu_status pangu_core_fork_messages(const pangu_core *src, pangu_core **out) {
     pangu_status status = pangu_core_create(&config, &dst);
     if (status != PANGU_OK) return status;
     dst->share_index = share_index;
+    dst->tool_scan_count = src->tool_scan_count;
+    if (src->tool_baseline) {
+        pangu_status cached = pangu_core_fork_messages(src->tool_baseline,
+                                                       &dst->tool_baseline);
+        if (cached != PANGU_OK) {
+            dst->tool_baseline = NULL;
+            dst->tool_scan_count = 0;
+        }
+    }
     if (src->share_index == share_index && src->count) {
         if (!share_index(src,0)) goto exhausted;
         dst->messages = src->messages;

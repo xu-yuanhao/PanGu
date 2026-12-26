@@ -2,7 +2,7 @@
  * Never publish the device secret or token response to the host UI. */
 #include "chat-internal.h"
 #include "login-transport.h"
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>

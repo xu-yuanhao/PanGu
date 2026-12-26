@@ -2,7 +2,7 @@
 #include "chat-internal.h"
 #include "login-transport.h"
 #include "copilot-internal.h"
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <ctype.h>
 #include <math.h>
 #include <time.h>

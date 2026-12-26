@@ -1,0 +1,2 @@
+{"arch": "arm64", "boot_seconds": 2.9997308559977682, "trusted_status": 0, "untrusted_status": 60, "verification": "local CA trusted; untrusted default CA rejected"}
+{"arch": "arm32", "boot_seconds": 9.757110681995982, "trusted_status": 0, "untrusted_status": 60, "verification": "local CA trusted; untrusted default CA rejected"}

@@ -1,7 +1,7 @@
 /* Pi d5b3de22 utils/node-http-proxy.ts. Resolve only HTTP(S) routes,
  * before passing the chosen proxy to libcurl. No URLs in diagnostics. */
 #include "chat-internal.h"
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <stdlib.h>
 #include <string.h>
 

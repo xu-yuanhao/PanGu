@@ -1,0 +1,103 @@
+--- a/lib/rand.c
++++ b/lib/rand.c
+@@ -22,6 +22,11 @@
+  *
+  ***************************************************************************/
+ #include "curl_setup.h"
++
++#if defined(__linux__)
++#include <errno.h>
++#include <sys/random.h>
++#endif
+ 
+ #ifdef HAVE_ARPA_INET_H
+ #include <arpa/inet.h>
+@@ -84,6 +89,25 @@
+ }
+ #endif
+ 
++#if defined(__linux__)
++static bool os_random(unsigned char *entropy, size_t length)
++{
++  size_t done = 0;
++  while(done < length) {
++    ssize_t n = getrandom(entropy + done, length - done, 0);
++    if(n < 0) {
++      if(errno == EINTR)
++        continue;
++      return FALSE;
++    }
++    if(!n)
++      return FALSE;
++    done += (size_t)n;
++  }
++  return TRUE;
++}
++#endif
++
+ static CURLcode randit(struct Curl_easy *data, unsigned int *rnd,
+                        bool env_override)
+ {
+@@ -115,6 +139,13 @@
+ 
+   /* data may be NULL! */
+ #ifdef USE_SSL
++#if defined(__linux__)
++  /* The kernel CSPRNG avoids initialising the TLS provider for hash seeds,
++   * address shuffling and other cleartext HTTP uses. It is not a weaker
++   * PRNG fallback; TLS key material is still generated inside OpenSSL. */
++  if(os_random((unsigned char *)rnd, sizeof(*rnd)))
++    return CURLE_OK;
++#endif
+   return Curl_ssl_random(data, (unsigned char *)rnd, sizeof(*rnd));
+ #else
+   return weak_random(data, (unsigned char *)rnd, sizeof(*rnd));
+--- a/lib/vtls/openssl.c
++++ b/lib/vtls/openssl.c
+@@ -1620,19 +1620,9 @@
+  */
+ static int ossl_init(void)
+ {
+-  const uint64_t flags =
+-#ifdef OPENSSL_INIT_ENGINE_ALL_BUILTIN
+-    /* not present in BoringSSL */
+-    OPENSSL_INIT_ENGINE_ALL_BUILTIN |
+-#endif
+-#ifdef CURL_DISABLE_OPENSSL_AUTO_LOAD_CONFIG
+-    OPENSSL_INIT_NO_LOAD_CONFIG |
+-#else
+-    OPENSSL_INIT_LOAD_CONFIG |
+-#endif
+-    0;
+-  OPENSSL_init_ssl(flags, NULL);
+-
++  /* OpenSSL 3 initialises itself on first use. Defer the cipher, digest,
++   * provider and configuration state until a transfer actually needs TLS or
++   * OpenSSL crypto instead of paying it for cleartext-only HTTP work. */
+ #ifndef HAVE_KEYLOG_UPSTREAM
+   Curl_tls_keylog_open();
+ #endif
+@@ -1654,7 +1644,12 @@
+ {
+ #ifdef USE_OPENSSL_ENGINE
+   CURLcode result = CURLE_SSL_ENGINE_NOTFOUND;
+-  ENGINE *e = ENGINE_by_id(name);
++  ENGINE *e;
++
++#ifdef OPENSSL_INIT_ENGINE_ALL_BUILTIN
++  (void)OPENSSL_init_crypto(OPENSSL_INIT_ENGINE_ALL_BUILTIN, NULL);
++#endif
++  e = ENGINE_by_id(name);
+ 
+   if(e) {
+ 
+@@ -1719,6 +1714,9 @@
+   struct curl_slist *beg;
+   ENGINE *e;
+ 
++#ifdef OPENSSL_INIT_ENGINE_ALL_BUILTIN
++  (void)OPENSSL_init_crypto(OPENSSL_INIT_ENGINE_ALL_BUILTIN, NULL);
++#endif
+   for(e = ENGINE_get_first(); e; e = ENGINE_get_next(e)) {
+     beg = curl_slist_append(list, ENGINE_get_id(e));
+     if(!beg) {

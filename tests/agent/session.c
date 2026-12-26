@@ -101,14 +101,27 @@ static void storage(pg_session_backend backend) {
   assert(pg_session_sequence(s) == 3);
   pg_session_destroy(s);
   if (backend == PG_STORE_JSONL) {
-    f = fopen(path, "ab");
+    char side[1024];
+    snprintf(side,sizeof(side),"%s.journal",path);
+    f = fopen(side, "ab");
     assert(f);
     fputs("{truncated", f);
     fclose(f);
+    assert(pg_session_open(&o, &s, &d) == PG_SESSION_OK);
+    assert(pg_session_sequence(s) == 3);
+    pg_session_destroy(s);
+    f = fopen(side, "r+b");
+    assert(f && !fseek(f,40,SEEK_SET) && fputc('!',f)!=EOF && !fclose(f));
+    memset(&d,0,sizeof(d));
     assert(pg_session_open(&o, &s, &d) == PG_SESSION_CORRUPT);
-    assert(!s && d.line == 5);
+    assert(!s && d.line == 1);
   }
   remove(path);
+  if (backend == PG_STORE_JSONL) {
+    char side[1024];
+    snprintf(side,sizeof(side),"%s.journal",path);
+    remove(side);
+  }
 }
 static void embedded(pg_session_backend backend) {
   const char *file = backend == PG_STORE_JSONL ? "host.jsonl" : "host.sqlite";
@@ -249,6 +262,30 @@ static void document_draft(pg_session_backend backend) {
   assert(!remove(path));
 }
 
+static void journal_sidecar(char *out, size_t capacity, const char *path) {
+  size_t n = strlen(path);
+  assert(n + 9 < capacity);
+  memcpy(out, path, n);
+  memcpy(out + n, ".journal", 9);
+}
+static void remove_journal_pair(const char *path) {
+  char side[1024];
+  remove(path);
+  journal_sidecar(side, sizeof(side), path);
+  remove(side);
+}
+static void assert_same_file(const char *a, const char *b) {
+  FILE *fa=fopen(a,"rb"), *fb=fopen(b,"rb");
+  assert(fa && fb);
+  int ch;
+  do {
+    ch=fgetc(fa);
+    assert(ch==fgetc(fb));
+  } while (ch!=EOF);
+  assert(feof(fa) && feof(fb));
+  fclose(fa);
+  fclose(fb);
+}
 /* Compare the public provider with a copied table across failures and reopen. */
 static void journal_bytes(size_t size) {
   static char large[131074];
@@ -258,7 +295,7 @@ static void journal_bytes(size_t size) {
   pg_storage_service reference = *pg_storage_builtin(PG_STORE_JSONL);
   const char *paths[] = {"journal-direct.jsonl", "journal-copied.jsonl"};
   for (int k=0;k<2;k++) {
-    remove(paths[k]);
+    remove_journal_pair(paths[k]);
     pg_session_options o = {{paths[k],strlen(paths[k])},PG_STORE_JSONL,1,0};
     pangu_session *s = NULL;
     for (int j=0;j<2;j++) {
@@ -271,24 +308,25 @@ static void journal_bytes(size_t size) {
         assert(pg_session_begin(s)==PG_SESSION_OK);
         assert(pg_session_append(s,&m)==PG_SESSION_OK);
         assert(pg_session_set_documents(s,i%3 ? S("{}") : S("{\"nodes\":[1]}"))==PG_SESSION_OK);
+        int moved=0;
 #ifdef __linux__
-        if (!k && (i==6 || (j && i==0))) {
-          /* A modified public file must not contaminate the next revision. */
-          FILE *changed=fopen(paths[0],"r+b");
-          assert(changed && !fseek(changed,-4097,SEEK_END));
-          assert(fputc('!',changed)!=EOF && !fclose(changed));
-        }
         if (!k && (i==0 || i==7)) {
-          /* Force rename failure both with a borrowed prefix and after reuse. */
+          /* The fixed manifest descriptor is independent of its directory
+           * name during a commit; no replacement rename is needed. */
           assert(!rename(paths[0],"journal-held.jsonl"));
           assert(!mkdir(paths[0],0700));
-          assert(pg_session_commit(s)==PG_SESSION_IO);
-          assert(pg_session_sequence(s)==(uint64_t)(j*12+i));
-          assert(!rmdir(paths[0]));
-          assert(!rename("journal-held.jsonl",paths[0]));
+          moved=1;
         }
 #endif
         assert(pg_session_commit(s)==PG_SESSION_OK);
+#ifdef __linux__
+        if (moved) {
+          assert(!rmdir(paths[0]));
+          assert(!rename("journal-held.jsonl",paths[0]));
+        }
+#else
+        (void)moved;
+#endif
       }
       pg_session_destroy(s);
       o.create=0;
@@ -299,7 +337,18 @@ static void journal_bytes(size_t size) {
     FILE *held=fopen(paths[k],"rb");
     assert(held && !fseek(held,0,SEEK_END));
     long held_size=ftell(held);
-    assert(held_size>65536);
+    assert(held_size==256);
+    char side[1024];
+    journal_sidecar(side,sizeof(side),paths[k]);
+    FILE *held_data=fopen(side,"rb");
+    assert(held_data && !fseek(held_data,0,SEEK_END));
+    long committed_end=ftell(held_data);
+    assert(committed_end>0 && !(committed_end%512));
+    unsigned long long committed=(unsigned long long)committed_end;
+    char *prefix=malloc((size_t)committed), *again=malloc((size_t)committed);
+    assert(prefix && again);
+    assert(!fseek(held_data,0,SEEK_SET));
+    assert(fread(prefix,1,(size_t)committed,held_data)==(size_t)committed);
 #endif
     /* Alternate same-leaf replacement and reuse without any message changes. */
     for (int n=0;n<4;n++) {
@@ -312,43 +361,60 @@ static void journal_bytes(size_t size) {
     }
 #ifdef __linux__
     assert(!fseek(held,0,SEEK_END) && ftell(held)==held_size);
+    assert(!fseek(held_data,0,SEEK_SET));
+    assert(fread(again,1,(size_t)committed,held_data)==(size_t)committed);
+    assert(!memcmp(prefix,again,(size_t)committed));
+    free(prefix);
+    free(again);
     assert(!fclose(held));
+    assert(!fclose(held_data));
 #endif
     pg_session_destroy(s);
     assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
     assert(pg_session_sequence(s)==28);
     pg_session_destroy(s);
   }
-  FILE *a=fopen(paths[0],"rb"), *b=fopen(paths[1],"rb");
-  assert(a && b);
-  int ch;
-  do {
-    ch=fgetc(a);
-    assert(ch==fgetc(b));
-  } while (ch!=EOF);
-  assert(feof(a) && feof(b));
-  fclose(a);
-  fclose(b);
-  /* Replay through the normal read-only consumer as well. A torn record
-   * beyond the read buffer must not be silently skipped. */
+  assert_same_file(paths[0],paths[1]);
+  char side0[1024],side1[1024];
+  journal_sidecar(side0,sizeof(side0),paths[0]);
+  journal_sidecar(side1,sizeof(side1),paths[1]);
+  assert_same_file(side0,side1);
+  /* Replay through the normal read-only consumer. A torn uncommitted tail is
+   * outside the manifest commit boundary and must be ignored; corruption inside
+   * a committed frame is detected by its length/checksum/commit marker. */
   pg_session_options opts={{paths[0],strlen(paths[0])},PG_STORE_JSONL,0,1};
   pangu_session *reopened=NULL;
   pg_session_diagnostic diag={0};
   assert(pg_session_open(&opts,&reopened,&diag)==PG_SESSION_OK);
   assert(pg_session_sequence(reopened)==28);
   pg_session_destroy(reopened);
-  FILE *torn=fopen(paths[0],"ab");
+  FILE *torn=fopen(side0,"ab");
   assert(torn && fputs("{",torn)>=0 && !fclose(torn));
+  assert(pg_session_open(&opts,&reopened,&diag)==PG_SESSION_OK);
+  assert(pg_session_sequence(reopened)==28);
+  pg_session_destroy(reopened);
+  FILE *damaged=fopen(side0,"r+b");
+  assert(damaged && !fseek(damaged,40,SEEK_SET));
+  int original=fgetc(damaged);
+  assert(original!=EOF && !fseek(damaged,40,SEEK_SET));
+  assert(fputc(original^1,damaged)!=EOF && !fclose(damaged));
+  memset(&diag,0,sizeof(diag));
   assert(pg_session_open(&opts,&reopened,&diag)==PG_SESSION_CORRUPT);
-  assert(!reopened && diag.line==30);
-  remove(paths[0]);
-  remove(paths[1]);
+  assert(!reopened && diag.line==1);
+  damaged=fopen(side0,"r+b");
+  assert(damaged && !fseek(damaged,40,SEEK_SET));
+  assert(fputc(original,damaged)!=EOF && !fclose(damaged));
+  memset(&diag,0,sizeof(diag));
+  assert(pg_session_open(&opts,&reopened,&diag)==PG_SESSION_OK);
+  pg_session_destroy(reopened);
+  remove_journal_pair(paths[0]);
+  remove_journal_pair(paths[1]);
 }
 static void large_journal_recovery(void) {
   static char payload[530001];
   memset(payload,'x',sizeof(payload)-1);
   const char *path="large-log.jsonl";
-  remove(path);
+  remove_journal_pair(path);
   pg_session_options o={S("large-log.jsonl"),PG_STORE_JSONL,1,0};
   pangu_session *s=NULL;
   assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
@@ -359,21 +425,27 @@ static void large_journal_recovery(void) {
     assert(pg_session_begin(s)==PG_SESSION_OK);
     assert(pg_session_append(s,&m)==PG_SESSION_OK);
     if (!i) assert(pg_session_set_documents(s,S("{\"kept\":true}"))==PG_SESSION_OK);
+    int moved=0;
 #ifdef __linux__
     if (i==1) {
       assert(!rename(path,"large-held.jsonl") && !mkdir(path,0700));
-      assert(pg_session_commit(s)==PG_SESSION_IO);
-      assert(pg_session_sequence(s)==1);
-      assert(!rmdir(path) && !rename("large-held.jsonl",path));
+      moved=1;
     }
 #endif
     assert(pg_session_commit(s)==PG_SESSION_OK);
+#ifdef __linux__
+    if (moved) assert(!rmdir(path) && !rename("large-held.jsonl",path));
+#else
+    (void)moved;
+#endif
     pg_session_destroy(s);
-    FILE *file=fopen(path,"rb");
+    char side[1024];
+    journal_sidecar(side,sizeof(side),path);
+    FILE *file=fopen(side,"rb");
     assert(file);
     int ch, lines=0;
     while ((ch=fgetc(file))!=EOF) if (ch=='\n') lines++;
-    assert(!ferror(file) && !fclose(file) && lines==i+2);
+    assert(!ferror(file) && !fclose(file) && lines==3*(i+2));
     assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
     assert(pg_session_sequence(s)==(uint64_t)i+1);
     assert(pangu_core_message_count(pg_session_messages(s))==(size_t)i+1);
@@ -381,13 +453,78 @@ static void large_journal_recovery(void) {
     assert(pangu_core_message_at(pg_session_messages(s),0)->content[0].data.len==sizeof(payload)-1);
   }
   pg_session_destroy(s);
-  FILE *f=fopen(path,"ab");
+  char side[1024];
+  journal_sidecar(side,sizeof(side),path);
+  FILE *f=fopen(side,"ab");
   assert(f && fputs("{torn",f)>=0 && !fclose(f));
   pg_session_diagnostic diag={0};
-  assert(pg_session_open(&o,&s,&diag)==PG_SESSION_CORRUPT && !s && diag.line==8);
-  remove(path);
+  assert(pg_session_open(&o,&s,&diag)==PG_SESSION_OK && s);
+  assert(pg_session_sequence(s)==6);
+  pg_session_destroy(s);
+  f=fopen(side,"r+b");
+  assert(f && !fseek(f,40,SEEK_SET));
+  assert(fputc('!',f)!=EOF && !fclose(f));
+  memset(&diag,0,sizeof(diag));
+  assert(pg_session_open(&o,&s,&diag)==PG_SESSION_CORRUPT && !s && diag.line==1);
+  remove_journal_pair(path);
 }
+
+static void manifest_slots(void) {
+  const char *path="slots.jsonl";
+  remove_journal_pair(path);
+  pg_session_options o={S("slots.jsonl"),PG_STORE_JSONL,1,0};
+  pangu_session *s=NULL;
+  assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
+  o.create=0;
+  for (int i=0;i<2;i++) {
+    pangu_content c;
+    pangu_message m=message(i?"second":"first",&c);
+    assert(pg_session_begin(s)==PG_SESSION_OK);
+    assert(pg_session_append(s,&m)==PG_SESSION_OK);
+    assert(pg_session_commit(s)==PG_SESSION_OK);
+  }
+  pg_session_destroy(s);
+
+  char saved[256];
+  FILE *f=fopen(path,"rb");
+  assert(f && fread(saved,1,sizeof saved,f)==sizeof saved && !fclose(f));
+  /* Sequence three lives in the odd slot. A torn or corrupted newest slot
+   * falls back to sequence two, leaving its complete but unadopted frame
+   * outside the commit boundary. */
+  f=fopen(path,"r+b");
+  assert(f && !fseek(f,128,SEEK_SET) && fputc('!',f)!=EOF && !fclose(f));
+  o.read_only=1;
+  assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
+  assert(pg_session_sequence(s)==1);
+  pg_session_destroy(s);
+  f=fopen(path,"r+b");
+  assert(f && !fseek(f,0,SEEK_SET) && fputc('!',f)!=EOF && !fclose(f));
+  assert(pg_session_open(&o,&s,NULL)==PG_SESSION_CORRUPT && !s);
+  f=fopen(path,"wb");
+  assert(f && fwrite(saved,1,sizeof saved,f)==sizeof saved && !fclose(f));
+  f=fopen(path,"r+b");
+  assert(f && !fseek(f,128,SEEK_SET) && fputc('!',f)!=EOF && !fclose(f));
+  o.read_only=0;
+  assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
+  assert(pg_session_sequence(s)==1);
+  pg_session_destroy(s);
+  assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
+  assert(pg_session_sequence(s)==1);
+  pangu_content c;
+  pangu_message m=message("replacement",&c);
+  assert(pg_session_begin(s)==PG_SESSION_OK);
+  assert(pg_session_append(s,&m)==PG_SESSION_OK);
+  assert(pg_session_commit(s)==PG_SESSION_OK);
+  pg_session_destroy(s);
+  o.read_only=1;
+  assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
+  assert(pg_session_sequence(s)==2);
+  pg_session_destroy(s);
+  remove_journal_pair(path);
+}
+
 int main(void) {
+  manifest_slots();
   large_journal_recovery();
   journal_bytes(4096);
   /* Non-page-aligned records spanning both sides of the writeback split. */

@@ -59,6 +59,9 @@ pangu_status pangu_core_clear(pangu_core *c) {
     for (size_t i=0;i<c->prepared_count;++i) c->memory.free(c->memory.ctx,c->prepared_messages[i]);
     c->prepared_count=0;
     c->count = 0; c->streaming=NULL; c->error=(pangu_slice){0};
+    c->tool_scan_count=0;
+    if (c->tool_baseline) pangu_core_destroy(c->tool_baseline);
+    c->tool_baseline=NULL;
     if (c->retained_error) c->memory.free(c->memory.ctx,c->retained_error);
     c->retained_error=NULL;
     for (size_t i=0;i<2;++i) if (c->queues[i]) pangu_core_clear(c->queues[i]);
@@ -199,7 +202,10 @@ pangu_status pangu_core_append_snapshot(pangu_core *c, const pangu_message *m, p
         if (c->messages) c->memory.free(c->memory.ctx, c->messages);
         c->messages = list; c->capacity = next;
     }
+    size_t appended_index=c->count;
     c->messages[c->count++] = owned;
+    if (owned->role!=PANGU_SYSTEM && c->tool_scan_count==appended_index)
+        c->tool_scan_count=appended_index+1;
     return PANGU_OK;
 }
 
@@ -224,6 +230,11 @@ pangu_status pangu_core_move_prefix(pangu_core *source,pangu_core *dest,size_t c
         dest->messages=messages; dest->capacity=next;
     }
     memcpy(dest->messages+dest->count,source->messages,count*sizeof(*dest->messages));
+    for (size_t i=0;i<count;++i) {
+        size_t index=dest->count+i;
+        if (dest->messages[index]->role!=PANGU_SYSTEM && dest->tool_scan_count==index)
+            dest->tool_scan_count=index+1;
+    }
     dest->count+=count; source->count-=count;
     memmove(source->messages,source->messages+count,source->count*sizeof(*source->messages));
     return PANGU_OK;

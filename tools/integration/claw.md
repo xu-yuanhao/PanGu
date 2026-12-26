@@ -2,9 +2,11 @@
 
 NullClaw 是轻量化候选，ZeroClaw 是功能覆盖较广的性能候选。两个仓库只为性能实验提供源码。PanGu 的功能范围由已有产品文档决定，只有用户明确点名才借鉴某项功能。禁止删减默认功能、切换默认存储或省略校验以改善成绩。
 
+除文末“当前会话日志”外，本文涉及 v1 全量快照、ABI 2、旋转暂存、reflink 克隆或 rename/exchange 的段落均为历史测量和归因，不描述现行 JSONL v3 格式。
+
 ## 重现本轮
 
-在 Ubuntu 24.04 WSL2 x86-64 使用 GCC 13.3、Zig 0.16.0 和 rustc 1.100.0，准备默认完整 Release 的 build/p1session 和 libgit2 运行库。Git 忽略 references/，脚本可取回固定提交。已经存在的仓库必须干净且提交一致，脚本不会覆盖本地修改。需要系统 curl、ldd、strip、Python 3。模型服务只监听回环地址，测试进程使用临时 HOME 和合成密钥。首次构建需要联网拉取工具链依赖。
+在 Ubuntu 24.04 WSL2 x86-64 使用 GCC 13.3、Zig 0.16.0 和 rustc 1.100.0，准备默认完整 Release 的 build/p1session 和 libgit2 运行库。Git 忽略 references/，脚本可取回固定提交。已经存在的仓库必须干净且提交一致，脚本不会覆盖本地修改。需要系统 curl、ldd、strip、Python 3；若 Ubuntu 24.04 测量容器未安装 curl，先在容器内安装同一发行版 curl 包并记录版本。模型服务只监听回环地址，测试进程使用临时 HOME 和合成密钥。首次构建需要联网拉取工具链依赖。
 
 ```bash
 source build/p1session/env
@@ -23,12 +25,12 @@ python3 -B tools/integration/claw_reopen.py build/claw/before >build/claw/reopen
 
 ## P1 完整 CLI 和跨架构扩展
 
-在已准备好上面的两个参考构建、Pi 差分目录、libgit2 源码、Buildroot 的 curl 8.23.0 缓存和 Ubuntu 开发依赖后，从项目根执行。脚本只在 build 目录组装 Release。保留默认服务、SQLite、TUI 和 SDK，使用静态 libgit2、静态链接用到的 C++ 运行库部分、独立 libcurl、按节回收和 RELR。私有库与系统 curl 的通用协议集合不同。PanGu 使用的 HTTP(S)、HTTP/2、WebSocket、代理、TLS、GSSAPI、IDN 和压缩保留。系统 curl 工具不替换，第三方插件依赖其他 libcurl 协议时需独立验证。此构建未替换通用发行配置。
+在已准备好上面的两个参考构建、Pi 差分目录、libgit2 源码、Buildroot 的 curl 8.23.0 缓存和 Ubuntu 开发依赖后，从项目根执行。脚本只在 build 目录组装 Release。保留默认服务、SQLite、TUI 和 SDK，使用按需加载的私有 libcurl/OpenSSL/SQLite、静态 libgit2、静态链接用到的小型系统库 libuv/utf8proc/yaml/expat 和 C++ 运行库部分、静态 libgcc、按节回收和 RELR；通用发行配置仍使用动态系统库。libgit2 只服务 PanGu 内存 ignore 匹配，因此该专用依赖构建不含未消费的 Git 网络传输/NTLM；这不是删除 PanGu 产品能力。私有 libcurl 与系统 curl 的通用协议集合不同。PanGu 使用的 HTTP(S)、HTTP/2、WebSocket、代理、TLS、GSSAPI、IDN 和压缩保留。系统 curl 工具不替换，第三方插件依赖其他 libcurl 协议时需独立验证。此构建未替换通用发行配置。静态进入主程序的 yaml/expat/uv/utf8proc 不再随发行版共享库自动获得运行时安全更新，发布必须用固定依赖版本重建。完整闭包统计必须把按需加载的 libcurl、SQLite 及其传递依赖计入，lazy 只降低启动闭包和未使用路径内存，不能算作删除运行依赖。
 
 ```bash
 bash tools/integration/claw-release.sh
 export PANGU_CLAW_BUILD=$PWD/build/p1race/app
-export PANGU_CLAW_LIB=$PWD/build/p1race/prefix/lib
+export PANGU_CLAW_LIB=$PWD/build/p1race/installed/lib
 export PANGU_CLAW_STAGE=$PWD/build/p1race/new
 b=build/p1race
 python3 -B tools/integration/claw.py >"$b/current.json"
@@ -37,7 +39,13 @@ python3 -B tools/integration/claw_load.py >"$b/current.jsonl"
 
 扩展场景独立 HOME，预热编号 0，正式编号 1–3，按项目轮换。读取随机文件内容，验证下一次模型请求和最终输出。并发要求 4 个 CLI 存活区间相交，计最早启动到最后退出和最重单进程 wait4 峰值。此处没有计算进程树合计。历史场景验证 64 次请求、每次 16×64 字节、前序全部回答及顺序。流式逐片发送，非流式返回同样文本。使用本地确定性模型端点，不代表推理性能。
 
-两参考项目默认历史上限在第 52 次请求无法保持规定输入，一个触发压缩，一个丢失前序回复。保留默认失败。扩展另用公开配置设 256 条历史和 131072 上下文，ZeroClaw 启用原生工具。NullClaw 交互输入自带等待，180 秒控制器在约 60 轮超时，扩展控制器允许等待 600 秒，等待时间全部计入原始耗时。不得据此把默认失败改判通过。PanGu 使用默认 JSONL，未切到增量日志。
+两参考项目默认历史上限在第 52 次请求无法保持规定输入，一个触发压缩，一个丢失前序回复。保留默认失败。扩展另用公开配置设 256 条历史和 131072 上下文，ZeroClaw 启用原生工具。NullClaw 交互输入自带等待，180 秒控制器在约 60 轮超时，扩展控制器允许等待 600 秒，等待时间全部计入原始耗时。不得据此把默认失败改判通过。PanGu 使用默认 JSONL；早期历史段落对应 ABI 2。当前 ABI 3 static 复测已按相同负载完成，现行格式见文末“当前会话日志”。
+
+### ABI 3 static Linux 最终结果
+
+[CLI 对照](../../docs/measurements/p1-claw-static-2026-12-25.json)与[扩展对照](../../docs/measurements/p1-claw-extended-static-2026-12-25.json)使用当前 ABI 3 static 构建；原始扩展行保存在同名 `.jsonl`。完整 Release 回归 118/118。PanGu 主程序 3844400 B，启动 ELF 闭包 6206344 B，完整网络运行闭包 19625824 B；单轮 request/elapsed/peak 中位数为 6.982812/8.347445 ms、10624 KiB，help 为 0.957259 ms/2944 KiB。read/parallel/history 中位数分别为 9.532561 ms/10752 KiB、18.441168 ms/11008 KiB、119.232283 ms/11520 KiB，六项耗时和峰值均严格低于 NullClaw 与 ZeroClaw。NullClaw history 为 193372.636998 ms/11776 KiB，ZeroClaw 为 371.453644 ms/40896 KiB。
+
+仍未全胜：help elapsed 输给 NullClaw 的 0.845502 ms，严格 `elf_bytes` 也输给 NullClaw，因为 PanGu 的 lazy 网络/SQLite 运行闭包计入该字段，而 NullClaw 外部 curl 只在 `elf_plus_curl_bytes` 中计入。按 curl-inclusive 公平闭包 PanGu 19625824 B 低于 NullClaw 25850032 B 和 ZeroClaw 59155808 B。`all_metrics_pass=false`；ABI 3 ARM 虚拟板对照见下节，峰值缺口和 ARM32 NullClaw 缺口仍未消除。
 
 ### ARM 虚拟板
 
@@ -56,6 +64,8 @@ python3 -B tools/integration/claw_report.py "$b/current"
 ```
 
 汇总拒绝丢失或重复的样本。缺席的架构、对手、未满足的默认功能与性能门槛都不能判为整体验收通过。负载并发与后台交叉编译可能影响耗时，保留当次数据，独立空闲复测另列。
+
+[ABI 3 ARM 对照](../../docs/measurements/p1-arm-reference-abi3-2026-12-25.json)和两份 JSONL 原始样本已按上述命令在编译结束后的空闲宿主上完成，三端二进制哈希逐行核验。ARM64 中位数：PanGu read/parallel/history 耗时 485/1006/1791 ms，低于 NullClaw 977/2945/214849 ms 和 ZeroClaw 2149/5616/10454 ms；对应峰值 8960/9060/9572 KiB，低于 ZeroClaw 25884/26104/27232 KiB，但高于 NullClaw 的父进程 wait4 峰值 5428/5428/5592 KiB。ARM32 对 ZeroClaw 六项中位数均严格领先：read 5338 ms/7200 KiB 对 23449 ms/28396 KiB，parallel 1357 ms/7516 KiB 对 7084 ms/28824 KiB，history 2837 ms/7756 KiB 对 11558 ms/29368 KiB。相对上一轮 ARM 存储归档，PanGu ARM32 history 耗时下降 95.9%、ARM64 history 耗时下降 59.2%，两种架构各项峰值下降 13.1%–21.5%。NullClaw 会派生 curl，父进程 wait4 不计算该子进程内存；此指标不是进程树合计。ARM32 NullClaw 上游编译缺口保留，`beats_both` 为 null，`all_metrics_pass=false`。
 
 ### 默认功能和运行时内存归因
 
@@ -186,10 +196,64 @@ ARM64 的 libcurl 采用与 OpenSSL 相同的 LLD 压缩重定位，旧缓存需
 
 ### 当前会话日志
 
-[上版含检查点的实测](../../docs/measurements/p1-default-journal.json)仅作历史基线。[单一日志实测](../../docs/measurements/p1-journal-only.json)使用相同 64 轮连续写入和读者负载。重开对照的两版均须能读取连续增量日志。板端使用 --disk-usage 采集整盘计数。
+ABI 3 使用流式 receive；JSONL v3 的公开路径是固定 256 B 双槽清单，兄弟 `<path>.journal` 保存追加式 framed records。每帧含长度、xxHash64、显式 commit marker 和确定性 512 B 对齐 padding。已提交前缀不重写，提交不 rename/link/exchange，也不依赖 reflink。重开逐条回放；完整但未采纳的尾部在可写打开时截断，已提交帧内 corruption fail-closed。外部改写不再由内存中的完整权威副本自愈，这是相对 ABI 2 的明确语义差异。
 
-在上述 Linux Release 环境执行以下命令。分支测试写入 15 条各含 44000 个 x 的输入，验证 40 行日志、标签和分支切换重开。
+[Linux 同负载复测](../../docs/measurements/p1-v3-session-cost-2026-12-25.json)使用固定 64 轮 16×64 B：JSONL wchar/write_bytes 430848/950272→147501/655360 B，最终文件对 216496→131840 B。[真实 loopback 文件系统矩阵](../../docs/measurements/p1-v3-jsonl-fs-2026-12-25.json)覆盖 ext4、ext2、reflink=1 XFS、reflink=0 XFS，四项写量相同。ARM32 qemu-user ext2 直接 ABI 探针同时记录在该归档中；它不是虚拟板或实板验收。
+
+[分支日志诊断](../../docs/measurements/p1-v3-branches-2026-12-25.json)仍写入 15 条各含 44000 个 x 的输入，验证 40 条 framed records、标签、父节点和分支切换重开：
 
 ```sh
 python3 -B tools/integration/profile_journal_branches.py "$PANGU_CLAW_STAGE/pangu"
+```
+
+`claw_reopen.py` 和 `claw_resume.py` 不再把不同格式的文件逐字节互开。两者分别用每个被测 CLI 经公开命令生成语义相同的 64 轮 fixture；跨二进制比较 reopen 输出，逐二进制校验自己的 manifest/journal 文件不变或 append-only。`claw_resume.py` 用法仍是：
+
+```sh
+python3 -B tools/integration/claw_resume.py "$previous_cli" "$current_cli" "$work"
+```
+
+当前 Linux 配对样本中，重开后两次名称提交的 write_bytes 为 94208→16384 B，原始数据见 [重开续写](../../docs/measurements/p1-v3-resume-linux-2026-12-25.json)。write_bytes 是进程归因统计，不等于闪存介质实际擦写。
+
+### ARM curl/OpenSSL 延迟初始化完整板复测
+
+[汇总](../../docs/measurements/p1-arm-curl-lazy-2026-12-25.json)与 JSONL 原始样本记录 ARM32/ARM64 各三次独立冷启的完整产品确定性负载。当前镜像保留静态小型系统库、按需 curl/SQLite/libgit2 和 ARM64 DT_RELR；嵌入式 curl 8.23.0 使用 `curl-linux-lazy-init.patch`，用 Linux `getrandom` 服务 curl 通用随机数，并把 OpenSSL provider/config 初始化推迟到首次 TLS/crypto。完整运行闭包为 ARM32 11.16 MiB、ARM64 12.68 MiB，较静态小库的 11.29/12.82 MiB 继续下降。完整 CLI 长会话中位数为 3502/1591 ms、峰值 5192/6088 KiB、重开 2600/3440 KiB。ARM32 个别耗时样本受单核 TCG 噪声影响变长，原始行保留分布；这些是 QEMU TCG 虚拟板结果，不代表实板。
+
+产品可达协议边界不变，嵌入式实现收敛到该集合：HTTP(S)、WebSocket、HTTP 认证、代理、HSTS、alt-svc、MIME、TLS 和 zstd 保留；DICT/FILE/FTP/GOPHER/IMAP/IPFS/LDAP/MQTT/POP3/RTSP/SMTP/TELNET/TFTP 不从嵌入式 libcurl 暴露。Codex WebSocket 在 PanGu 侧显式限制 `ws,wss`。`curl_tls_probe.py` 在两端用本地测试 CA 验证受信 HTTPS 返回 0、默认不受信返回 60。把 OpenSSL 静态链入 libcurl 的探针反而增加 curl 常驻页并恶化峰值，未采用；也未使用 non-PIE 或削弱安全性的链接方式。
+
+ARM64 参考负载的 PanGu read/parallel/history 父进程 wait4 峰值降至 5628/5676/6084 KiB，ARM32 降至 4804/4916/5292 KiB。父进程峰值仍未胜 NullClaw 4712/4776/5184 KiB，差距 916/900/900 KiB；诊断 smaps 显示剩余固定成本主要是产品 executable、libcrypto 约 1.2 MiB 和 libcurl 约 0.6 MiB，history 的匿名内存较 read 增加约 0.6 MiB。当前 PanGu read tree RSS/PSS 为 5556/5010 KiB，低于前轮同一诊断中 NullClaw 派生外部 curl 后的 10272/9731 KiB。该进程树数据只是归因证据，不改变既定 wait4 验收。
+
+复现命令先构建镜像，再执行非 live 用例；编译与测量不要并行，避免宿主机负载污染 QEMU 计时：
+
+```sh
+bash tools/integration/boards/build_full.sh arm32
+bash tools/integration/boards/build_full.sh arm64
+python3 -B tools/integration/boards/curl_tls_probe.py arm32
+python3 -B tools/integration/boards/curl_tls_probe.py arm64
+python3 -B tools/integration/boards/full.py arm32 \
+  --cases tui warm-tui startup-cli cli stream-tui memory jsonl sqlite long-cli long-sql long-tui long-sql-tui \
+  --trials 3 > build/p1full/audit-arm32-curl-lazy.jsonl
+python3 -B tools/integration/boards/full.py arm64 \
+  --cases tui warm-tui startup-cli cli stream-tui memory jsonl sqlite long-cli long-sql long-tui long-sql-tui \
+  --trials 3 > build/p1full/audit-arm64-curl-lazy.jsonl
+```
+
+参考负载复测先构建 installed PanGu CLI 和 observer，再执行相同的 read/parallel/history 负载。`claw-build.sh` 测量安装后的产品二进制，不再使用带构建树 RUNPATH 的未安装二进制。ARM32 NullClaw 上游编译缺口保留：
+
+```sh
+bash tools/integration/boards/claw-build.sh arm32 pangu
+bash tools/integration/boards/claw-build.sh arm64 pangu
+python3 -B tools/integration/boards/claw_guest.py arm64 \
+  --modes read parallel history --trials 3 \
+  > build/p1race/arm64-curl-lazy-normal.jsonl
+python3 -B tools/integration/boards/claw_guest.py arm32 \
+  --names pangu zeroclaw --modes read parallel history --trials 3 \
+  > build/p1race/arm32-curl-lazy-normal.jsonl
+```
+
+内存归因是单独诊断，不计入正式耗时。它会轮询直接子进程 smaps，并扫描后代进程树的 Rss/Pss；因此能区分 executable、libcurl、libcrypto、匿名内存以及 NullClaw 外部 curl，但会显著增加 QEMU CPU 开销：
+
+```sh
+python3 -B tools/integration/boards/claw_guest.py arm64 \
+  --names pangu --trials 1 --memory-attribution \
+  > build/p1race/arm64-curl-lazy-attribution.jsonl
 ```

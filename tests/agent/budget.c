@@ -86,6 +86,11 @@ static void *run(void *ctx) {
     verify(app,w);
     pg_agent_app_close(app);
     REQUIRE(!remove(w->path));
+    if (w->backend==PG_STORE_JSONL) {
+      char journal[180];
+      snprintf(journal,sizeof(journal),"%s.journal",w->path);
+      REQUIRE(!remove(journal));
+    }
   }
   REQUIRE(pg_agent_budget_read(&usage)==PG_SESSION_OK);
   if (usage.live || usage.peak>limit || !!usage.denied!=!w->index)

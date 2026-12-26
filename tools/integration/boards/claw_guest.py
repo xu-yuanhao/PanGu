@@ -52,7 +52,8 @@ def job(stack, tmp, name, mode, number, ops):
     return state
 
 
-def trial(arch, names, trial_index, modes, resume_before=None, disk_usage=False):
+def trial(arch, names, trial_index, modes, resume_before=None, disk_usage=False,
+          memory_attribution=False):
     if disk_usage and (names != ["pangu"] or modes != ["history"] or resume_before):
         raise ValueError("storage diagnostic requires only --names pangu --modes history")
     base = BASE/arch
@@ -63,7 +64,7 @@ def trial(arch, names, trial_index, modes, resume_before=None, disk_usage=False)
         ops = ['rm /usr/bin/pangu']
         hashes = {}
         for name in ['observer', *names]:
-            path = base/'bin'/name
+            path = base/'bin'/('observer-status' if name == 'observer' and memory_attribution else name)
             hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
             ops += [f'write "{path}" /usr/bin/{name}', f'set_inode_field /usr/bin/{name} mode 0100755']
         if resume_before:
@@ -154,6 +155,7 @@ def trial(arch, names, trial_index, modes, resume_before=None, disk_usage=False)
             host_cpu = vm_cpu() - cpu_start
             rows=[]
             cpu_rows=[]
+            rss_rows=[]
             for i,state in states.items():
                 send(f'cat /tmp/result{i} || echo MISSING-{i}')
                 cpu=expect(rb'^(?:CLAW_CPU (\d+) (\d+) (\d+) (\d+)|MISSING-\d+)\r?\n',deadline)
@@ -161,6 +163,16 @@ def trial(arch, names, trial_index, modes, resume_before=None, disk_usage=False)
                     raise ValueError('missing guest process accounting',name,mode)
                 cpu_rows.append(dict(zip(('user_us','system_us','minor_faults','major_faults'),
                                          map(int,cpu.groups()))))
+                if memory_attribution:
+                    rss=expect(rb'^CLAW_RSS_STATUS((?: \d+)+)\r?\n',deadline)
+                    values=list(map(int,rss[1].split()))
+                    group_names=('anon','heap','stack','executable','libc','curl','crypto','ssl',
+                                 'zstd','sqlite','git2','other_file','shmem')
+                    if len(values)!=6+len(group_names):
+                        raise ValueError('unexpected RSS attribution shape',values)
+                    rss_rows.append(dict(zip(('total_kib','anon_kib','file_kib','shmem_kib',
+                                              'tree_rss_kib','tree_pss_kib'),values[:6]),
+                                         groups=dict(zip(group_names,values[6:]))))
                 match=expect(rb'^(CLAW_OBSERVER (\d+) (\d+) (\d+)|MISSING-\d+)\r?\n',deadline)
                 if not match[2] or state.error or state.calls!=(64 if mode=='history' else 2):
                     send(f'tail -c 200 /root/case{i}/out; echo FAIL-$?')
@@ -170,10 +182,13 @@ def trial(arch, names, trial_index, modes, resume_before=None, disk_usage=False)
             if max(x[0] for x in rows)>=min(x[1] for x in rows):
                 raise ValueError('processes did not overlap')
             extra = {}
+            if rss_rows:
+                extra['rss_at_sampled_peak'] = max(rss_rows, key=lambda x: x['total_kib'])
             if disk_usage:
                 counters = disk_counters()
                 extra = dict(disk={k:v-baseline[k] for k,v in counters.items()})
-            record(name=name,mode='storage-diagnostic' if disk_usage else mode,**extra,elapsed_ms=(max(x[1] for x in rows)-min(x[0] for x in rows))/1e6,
+            suffix = '-rss-attribution' if memory_attribution else ''
+            record(name=name,mode='storage-diagnostic' if disk_usage else mode+suffix,**extra,elapsed_ms=(max(x[1] for x in rows)-min(x[0] for x in rows))/1e6,
                    peak_kib=max(x[2] for x in rows),processes=rows,
                    host_wall_s=host_wall, qemu_cpu_s=host_cpu,guest_usage=cpu_rows)
         if resume_before:
@@ -227,6 +242,9 @@ if __name__=='__main__':
     parser.add_argument('--trials',type=int,default=3)
     parser.add_argument('--resume-before',type=Path,help='prior CLI for separate journal reopen diagnostic')
     parser.add_argument('--disk-usage',action='store_true',help='diagnostic only, measure guest sectors for the journal')
+    parser.add_argument('--memory-attribution',action='store_true',
+                        help='diagnostic only, sample detailed smaps and descendant-tree Rss/Pss')
     args=parser.parse_args()
     for i in range(1,args.trials+1):
-        trial(args.arch,args.names,i,args.modes,args.resume_before,args.disk_usage)
+        trial(args.arch,args.names,i,args.modes,args.resume_before,args.disk_usage,
+              args.memory_attribution)

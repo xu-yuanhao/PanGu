@@ -28,13 +28,31 @@ class TrackingPeer(Peer):
                 self.server.live -= 1
 
 
+def stable_thread_count(root):
+    """Wait out short-lived dependency teardown without accepting persistent leaks."""
+    deadline = time.monotonic() + 2
+    last = None
+    stable = 0
+    while time.monotonic() < deadline:
+        count = len(list((root / "task").iterdir()))
+        stable = stable + 1 if count == last else 0
+        if stable >= 5:
+            return count
+        last = count
+        time.sleep(0.02)
+    raise AssertionError("thread count did not stabilize")
+
+
 def sample(process, server, expected):
     point = line(process, 12) if linux else json.loads(process.stdout.readline())
     assert point["phase"] in expected, point
     if linux:
         root = Path("/proc") / str(process.pid)
         assert point["handles"] == len(list((root / "fd").iterdir())), point
-        point["threads"] = len(list((root / "task").iterdir()))
+        if point["phase"] == "workers":
+            point["threads"] = len(list((root / "task").iterdir()))
+        else:
+            point["threads"] = stable_thread_count(root)
         _, point["rss_kib"], point["peak_kib"] = proc(process.pid)
     if point["phase"] == "idle":
         if linux:

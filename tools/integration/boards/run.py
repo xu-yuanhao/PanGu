@@ -92,13 +92,13 @@ def boot(arch, ram, disk, trial, port):
                            and row['physical_kib'] == ram * 1024 and row['seconds'] <= 180)
             prior = 'test ! -e /root/mark' if trial == 1 else (
                 f'test "$(cat /root/mark)" = {trial - 1} && '
-                f'cmp /root/run{trial-1}/session-0 /root/previous')
+                f'cmp /root/run{trial-1}/session-0 /root/previous && cmp /root/run{trial-1}/session-0.journal /root/previous.journal')
             send(f'({prior}) && echo DISK_OK || echo DISK_FAIL')
             send(f'curl -fsS --max-time 8 http://10.0.2.2:{port}/ || echo HTTP_FAIL')
             action = 'create' if trial == 1 else 'open'
             send(f'pangu {action} /root/demo --demo trial{trial} && echo CLI_OK || echo CLI_FAIL')
             send(f'mkdir /root/run{trial} && printf "\\n\\n" | board-agent jsonl '
-                 f'/root/run{trial} 1 3 16 64 && cp /root/run{trial}/session-0 /root/previous '
+                 f'/root/run{trial} 1 3 16 64 && cp /root/run{trial}/session-0 /root/previous && cp /root/run{trial}/session-0.journal /root/previous.journal '
                  f'&& echo {trial} >/root/mark && echo APP_OK || echo APP_FAIL')
             send('sync; echo SYNCED')
             expect(rb'^SYNCED\r?$')

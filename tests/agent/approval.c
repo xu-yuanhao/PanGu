@@ -3,6 +3,7 @@
 #include <pangu/agent/tree.h>
 #include <pangu/services/approval.h>
 #include <assert.h>
+#include "journal_fault.h"
 #include <sqlite3.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +18,7 @@ typedef struct {
   const char *path;
   pg_session_backend backend;
   sqlite3 *db;
+  journal_fault fault;
 } fixture;
 static pg_session_status scan(void *ctx,const pg_approval_event *e) {
   fixture *f=ctx;
@@ -43,8 +45,7 @@ static pg_session_status answer(void *ctx,pangu_session *s,uint64_t id,const pg_
   if(f->mode==7) exit(0); /* real process dies between asked and decided */
   if(f->mode==8) {
     if(f->backend==PG_STORE_JSONL) {
-      assert(!rename(f->path,"approval-failure.old"));
-      uv_fs_t req; assert(!uv_fs_mkdir(NULL,&req,f->path,0700,NULL)); uv_fs_req_cleanup(&req);
+      journal_fault_enable(f->path,&f->fault);
     } else {
       assert(sqlite3_open(f->path,&f->db)==SQLITE_OK);
       assert(sqlite3_exec(f->db,
@@ -109,7 +110,7 @@ static void test(pg_session_backend backend,int mode) {
   pg_session_status z=pg_agent_app_run(f.app,&input,1,&cfg);
   assert(z==(mode==4?PG_SESSION_CANCELLED:mode==8?PG_SESSION_IO:PG_SESSION_OK));
   if(mode==8) {
-    if(backend==PG_STORE_JSONL) {uv_fs_t req; assert(!uv_fs_rmdir(NULL,&req,path,NULL));uv_fs_req_cleanup(&req);assert(!rename("approval-failure.old",path));}
+    if(backend==PG_STORE_JSONL) journal_fault_disable(&f.fault);
     else {assert(sqlite3_exec(f.db,"DROP TRIGGER fail_approval",NULL,NULL,NULL)==SQLITE_OK);sqlite3_close(f.db);}
     f.want=PG_APPROVAL_CANCELLED;
   }

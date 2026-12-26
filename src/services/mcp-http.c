@@ -4,7 +4,7 @@
 #include "scope-stop.h"
 #include "mcp-client.h"
 #include <ctype.h>
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>

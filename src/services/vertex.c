@@ -8,8 +8,7 @@
 #include <string.h>
 #include <time.h>
 #ifdef PG_VERTEX_RSA
-#include <openssl/evp.h>
-#include <openssl/pem.h>
+#include "crypto-lazy.h"
 #endif
 void pg_vertex_wipe(char *p,size_t n) {
   volatile char *q=p;

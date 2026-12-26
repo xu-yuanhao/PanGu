@@ -1,7 +1,7 @@
 #ifndef PG_LOGIN_TRANSPORT_H
 #define PG_LOGIN_TRANSPORT_H
 #include "login-internal.h"
-#include <curl/curl.h>
+#include "curl-lazy.h"
 typedef struct {
   const pg_device_login_request *request;
   pangu_status status;

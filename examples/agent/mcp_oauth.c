@@ -2,11 +2,10 @@
  * POSIX host only. Protocol, PKCE and credential validation belong to Services. */
 #include "mcp_config.h"
 #include <arpa/inet.h>
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <errno.h>
 #include <fcntl.h>
-#include <openssl/crypto.h>
-#include <openssl/sha.h>
+#include "crypto-lazy.h"
 #include <poll.h>
 #include <spawn.h>
 #include <stdio.h>

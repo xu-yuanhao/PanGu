@@ -1,0 +1,95 @@
+{
+  "conditions": "Ubuntu 24.04 x86-64 container, GCC 13.3 Release, pangu_agent_budget_test, 3 independent process runs; each run uses 4 synchronized host threads, memory 1000 turns, JSONL/SQLite 64 turns, 16x64 B model output per turn. Controlled peaks count only the scoped static allocation hooks described in tests/agent/budget.c; maxrss is whole-process wait4/ru_maxrss.",
+  "runs": [
+    {
+      "backend": "memory",
+      "maxrss_kib": 21376,
+      "controlled_peaks_bytes": [
+        4432634,
+        4432634,
+        4432634,
+        4432634
+      ]
+    },
+    {
+      "backend": "jsonl",
+      "maxrss_kib": 21376,
+      "controlled_peaks_bytes": [
+        603651,
+        603651,
+        603651,
+        603651
+      ]
+    },
+    {
+      "backend": "sqlite",
+      "maxrss_kib": 21376,
+      "controlled_peaks_bytes": [
+        620372,
+        620372,
+        620372,
+        620372
+      ]
+    },
+    {
+      "backend": "memory",
+      "maxrss_kib": 21248,
+      "controlled_peaks_bytes": [
+        4432634,
+        4432634,
+        4432634,
+        4432634
+      ]
+    },
+    {
+      "backend": "jsonl",
+      "maxrss_kib": 21248,
+      "controlled_peaks_bytes": [
+        603651,
+        603651,
+        603651,
+        603651
+      ]
+    },
+    {
+      "backend": "sqlite",
+      "maxrss_kib": 21248,
+      "controlled_peaks_bytes": [
+        620372,
+        620372,
+        620372,
+        620372
+      ]
+    },
+    {
+      "backend": "memory",
+      "maxrss_kib": 21376,
+      "controlled_peaks_bytes": [
+        4432634,
+        4432634,
+        4432634,
+        4432634
+      ]
+    },
+    {
+      "backend": "jsonl",
+      "maxrss_kib": 21376,
+      "controlled_peaks_bytes": [
+        603651,
+        603651,
+        603651,
+        603651
+      ]
+    },
+    {
+      "backend": "sqlite",
+      "maxrss_kib": 21376,
+      "controlled_peaks_bytes": [
+        620372,
+        620372,
+        620372,
+        620372
+      ]
+    }
+  ]
+}

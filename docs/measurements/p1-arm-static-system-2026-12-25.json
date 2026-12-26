@@ -1,0 +1,1275 @@
+{
+  "platform": "QEMU 8.2.2 TCG, 1 vCPU, 256 MiB, no swap, Buildroot 2025.02.21 Linux 6.12.27 musl; ARMv7 vexpress-a9 Cortex-A9 and AArch64 virt Cortex-A53",
+  "build": "GCC 13.3 Release -Os -g0 -DNDEBUG full product; lazy curl/OpenSSL/SQLite/libgit2; ARM64 DT_RELR; static libstdc++/libgcc runtime selection; position-independent static libuv/utf8proc/yaml/expat archives linked with function/data section garbage collection",
+  "measurement": "Three independent cold boots per architecture for the complete deterministic product matrix and three cold-boot trials per mode for the reference workload. Raw rows are sibling JSONL files. Compilation finished before measurement; live DeepSeek cases remain absent because .private/deepseek.env is missing.",
+  "security_update_tradeoff": "The ARM performance image embeds selected libuv/utf8proc/yaml/expat objects in the executable. These embedded objects no longer receive distro/shared-library updates independently, so releases must rebuild with the pinned dependency versions; the generic Linux build remains dynamic.",
+  "memory_attribution_meaning": "rss_at_sampled_peak is a diagnostic smaps snapshot at the maximum observed direct-child total, not the acceptance statistic. tree_rss/tree_pss scan the descendant process tree and expose memory omitted by direct-child wait4 when NullClaw spawns external curl. Attribution runs use extra polling and their elapsed times are diagnostic only.",
+  "raw_files": {
+    "full_arm32": "p1-full-qemu-arm32-static-system-2026-12-25.jsonl",
+    "full_arm64": "p1-full-qemu-arm64-static-system-2026-12-25.jsonl",
+    "reference_arm32": "p1-arm32-reference-static-system-2026-12-25.jsonl",
+    "reference_arm64": "p1-arm64-reference-static-system-2026-12-25.jsonl",
+    "memory_attribution_arm64": "p1-arm64-memory-attribution-static-system-2026-12-25.jsonl"
+  },
+  "reference_versions": {
+    "nullclaw": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+    "zeroclaw": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb"
+  },
+  "memory_attribution": [
+    {
+      "name": "pangu",
+      "mode": "read-rss-attribution",
+      "total_kib": 7872,
+      "anon_kib": 568,
+      "file_kib": 7304,
+      "shmem_kib": 0,
+      "tree_rss_kib": 7796,
+      "tree_pss_kib": 7305,
+      "groups": {
+        "anon": 512,
+        "heap": 16,
+        "stack": 40,
+        "executable": 2556,
+        "libc": 572,
+        "curl": 768,
+        "crypto": 2996,
+        "ssl": 268,
+        "zstd": 140,
+        "sqlite": 0,
+        "git2": 0,
+        "other_file": 4,
+        "shmem": 0
+      },
+      "direct_wait4_peak_kib": 7744
+    },
+    {
+      "name": "nullclaw",
+      "mode": "read-rss-attribution",
+      "total_kib": 4836,
+      "anon_kib": 932,
+      "file_kib": 3904,
+      "shmem_kib": 0,
+      "tree_rss_kib": 10272,
+      "tree_pss_kib": 9731,
+      "groups": {
+        "anon": 784,
+        "heap": 0,
+        "stack": 148,
+        "executable": 3868,
+        "libc": 0,
+        "curl": 0,
+        "crypto": 0,
+        "ssl": 0,
+        "zstd": 0,
+        "sqlite": 0,
+        "git2": 0,
+        "other_file": 36,
+        "shmem": 0
+      },
+      "direct_wait4_peak_kib": 5372
+    },
+    {
+      "name": "zeroclaw",
+      "mode": "read-rss-attribution",
+      "total_kib": 26032,
+      "anon_kib": 4536,
+      "file_kib": 21496,
+      "shmem_kib": 0,
+      "tree_rss_kib": 25988,
+      "tree_pss_kib": 25984,
+      "groups": {
+        "anon": 4012,
+        "heap": 36,
+        "stack": 488,
+        "executable": 21428,
+        "libc": 0,
+        "curl": 0,
+        "crypto": 0,
+        "ssl": 0,
+        "zstd": 0,
+        "sqlite": 0,
+        "git2": 0,
+        "other_file": 68,
+        "shmem": 0
+      },
+      "direct_wait4_peak_kib": 25868
+    },
+    {
+      "name": "pangu",
+      "mode": "parallel-rss-attribution",
+      "total_kib": 8012,
+      "anon_kib": 568,
+      "file_kib": 7444,
+      "shmem_kib": 0,
+      "tree_rss_kib": 7960,
+      "tree_pss_kib": 2950,
+      "groups": {
+        "anon": 516,
+        "heap": 16,
+        "stack": 36,
+        "executable": 2672,
+        "libc": 628,
+        "curl": 716,
+        "crypto": 3020,
+        "ssl": 272,
+        "zstd": 132,
+        "sqlite": 0,
+        "git2": 0,
+        "other_file": 4,
+        "shmem": 0
+      },
+      "direct_wait4_peak_kib": 7964
+    },
+    {
+      "name": "nullclaw",
+      "mode": "parallel-rss-attribution",
+      "total_kib": 4836,
+      "anon_kib": 932,
+      "file_kib": 3904,
+      "shmem_kib": 0,
+      "tree_rss_kib": 10256,
+      "tree_pss_kib": 7811,
+      "groups": {
+        "anon": 784,
+        "heap": 0,
+        "stack": 148,
+        "executable": 3868,
+        "libc": 0,
+        "curl": 0,
+        "crypto": 0,
+        "ssl": 0,
+        "zstd": 0,
+        "sqlite": 0,
+        "git2": 0,
+        "other_file": 36,
+        "shmem": 0
+      },
+      "direct_wait4_peak_kib": 5460
+    },
+    {
+      "name": "zeroclaw",
+      "mode": "parallel-rss-attribution",
+      "total_kib": 26256,
+      "anon_kib": 4560,
+      "file_kib": 21696,
+      "shmem_kib": 0,
+      "tree_rss_kib": 25956,
+      "tree_pss_kib": 9779,
+      "groups": {
+        "anon": 4032,
+        "heap": 36,
+        "stack": 492,
+        "executable": 21628,
+        "libc": 0,
+        "curl": 0,
+        "crypto": 0,
+        "ssl": 0,
+        "zstd": 0,
+        "sqlite": 0,
+        "git2": 0,
+        "other_file": 68,
+        "shmem": 0
+      },
+      "direct_wait4_peak_kib": 26120
+    },
+    {
+      "name": "pangu",
+      "mode": "history-rss-attribution",
+      "total_kib": 8332,
+      "anon_kib": 1172,
+      "file_kib": 7160,
+      "shmem_kib": 0,
+      "tree_rss_kib": 8324,
+      "tree_pss_kib": 7828,
+      "groups": {
+        "anon": 1120,
+        "heap": 16,
+        "stack": 36,
+        "executable": 2544,
+        "libc": 572,
+        "curl": 728,
+        "crypto": 2924,
+        "ssl": 244,
+        "zstd": 144,
+        "sqlite": 0,
+        "git2": 0,
+        "other_file": 4,
+        "shmem": 0
+      },
+      "direct_wait4_peak_kib": 8304
+    }
+  ],
+  "boards": {
+    "arm32": {
+      "boot": {
+        "seconds_median": 5.074,
+        "seconds_max": 5.117,
+        "physical_kib": 262144,
+        "swap_kib": 0
+      },
+      "loader_files": [
+        "/usr/lib/libzstd.so.1",
+        "/lib/ld-musl-armhf.so.1"
+      ],
+      "size": {
+        "sdk_files": {
+          "lib/libpangu_services_deepseek.a": 1397204,
+          "lib/libpangu_services_tools.a": 57866,
+          "lib/libpangu_core.a": 424616,
+          "lib/libpangu_services_resources.a": 123158,
+          "lib/libpangu_agent.a": 198840,
+          "lib/libpangu_tui_plugin.a": 49234,
+          "lib/libpangu_services_schema.a": 1333996,
+          "lib/libpangu_services_mcp_http.a": 27956,
+          "lib/libpangu_services.a": 47832,
+          "lib/libpangu_services_approval.a": 9668,
+          "lib/libpangu_services_mcp_oauth.a": 36078,
+          "lib/libpangu_tui.a": 153136,
+          "lib/libpangu_services_snapshot.a": 18898,
+          "lib/libpangu_agent_budget.a": 5248,
+          "lib/libpangu_agent_app.a": 104180,
+          "lib/libpangu_services_mcp_client.a": 36180,
+          "lib/libpangu_services_mcp.a": 14240,
+          "bin/pangu_agent_cli": 3682988,
+          "lib/cmake/PanGuCore/PanGuCoreTargets-release.cmake": 834,
+          "lib/cmake/PanGuCore/PanGuCoreTargets.cmake": 4253,
+          "lib/cmake/PanGuCore/PanGuCoreConfig.cmake": 1348,
+          "lib/cmake/PanGuTUI/PanGuTUIConfig.cmake": 1619,
+          "lib/cmake/PanGuTUI/PanGuTUITargets-release.cmake": 827,
+          "lib/cmake/PanGuTUI/PanGuTUITargets.cmake": 4467,
+          "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationTargets.cmake": 5361,
+          "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationTargets-release.cmake": 876,
+          "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationConfig.cmake": 1494,
+          "lib/cmake/PanGuAgent/PanGuAgentTargets.cmake": 5983,
+          "lib/cmake/PanGuAgent/PanGuAgentTargets-release.cmake": 1844,
+          "lib/cmake/PanGuAgent/PanGuAgentConfig.cmake": 1979,
+          "lib/cmake/PanGuServices/PanGuServicesConfig.cmake": 2311,
+          "lib/cmake/PanGuServices/PanGuServicesTargets.cmake": 8049,
+          "lib/cmake/PanGuServices/PanGuServicesTargets-release.cmake": 6294,
+          "share/licenses/PanGu/libyaml-LICENSE": 1101,
+          "share/licenses/PanGu/picojson-LICENSE": 1336,
+          "share/licenses/PanGu/libuv-LICENSE": 1079,
+          "share/licenses/PanGu/curl-LICENSE": 1088,
+          "share/licenses/PanGu/yyjson-LICENSE": 1084,
+          "share/licenses/PanGu/sqlite-LICENSE": 3518,
+          "share/licenses/PanGu/libgit2-COPYING": 72970,
+          "share/licenses/PanGu/Pi-LICENSE": 1069,
+          "share/licenses/PanGu/utf8proc-LICENSE.md": 5125,
+          "share/licenses/PanGu/services-NOTICES": 4527,
+          "share/licenses/PanGu/valijson-LICENSE": 1346,
+          "include/pangu/tui/editor.h": 3805,
+          "include/pangu/tui/plugin.h": 6556,
+          "include/pangu/tui/completion.h": 1574,
+          "include/pangu/tui/chat.h": 10504,
+          "include/pangu/tui/view.h": 716,
+          "include/pangu/tui/terminal.h": 3319,
+          "include/pangu/tui/image.h": 566,
+          "include/pangu/tui/markdown.h": 1338,
+          "include/pangu/tui/keys.h": 2602,
+          "include/pangu/tui/buffer.h": 3383,
+          "include/pangu/services/virtual.h": 3023,
+          "include/pangu/services/mcp-oauth.h": 2897,
+          "include/pangu/services/composition.h": 1889,
+          "include/pangu/services/inference.h": 2543,
+          "include/pangu/services/execution.h": 3207,
+          "include/pangu/services/mcp.h": 9248,
+          "include/pangu/services/ui.h": 1731,
+          "include/pangu/services/faux.h": 2175,
+          "include/pangu/services/availability.h": 1981,
+          "include/pangu/services/model.h": 9143,
+          "include/pangu/services/dynamic.h": 4437,
+          "include/pangu/services/host.h": 4192,
+          "include/pangu/services/extensions.h": 2543,
+          "include/pangu/services/schema.h": 2604,
+          "include/pangu/services/images.h": 2020,
+          "include/pangu/services/oauth.h": 5577,
+          "include/pangu/services/approval.h": 4627,
+          "include/pangu/services/resources.h": 7881,
+          "include/pangu/services/tools.h": 4479,
+          "include/pangu/services/codemode.h": 5271,
+          "include/pangu/agent/plugin.h": 5833,
+          "include/pangu/agent/compaction.h": 1718,
+          "include/pangu/agent/session.h": 12674,
+          "include/pangu/agent/budget.h": 1573,
+          "include/pangu/agent/storage.h": 469,
+          "include/pangu/agent/tree.h": 14560,
+          "include/pangu/agent/recovery.h": 1859,
+          "include/pangu/agent/runtime.h": 6537,
+          "include/pangu/agent/app.h": 15604,
+          "include/pangu/agent/approval.h": 3145,
+          "include/pangu/agent/durable.h": 31302,
+          "include/pangu/core/transcript.h": 628,
+          "include/pangu/core/core.h": 8040,
+          "include/pangu/core/proxy_http.h": 1446,
+          "include/pangu/core/clock.h": 604,
+          "include/pangu/core/loop.h": 26554,
+          "include/pangu/core/state.h": 7390,
+          "include/pangu/core/proxy_request.h": 1255,
+          "include/pangu/core/overflow.h": 1933,
+          "include/pangu/core/proxy.h": 3087
+        },
+        "libraries": {
+          "/usr/lib/libzstd.so.1.6.0": {
+            "bytes": 607512,
+            "sha256": "72ed7d6eabc0a813f6eed42bd1a093c15fc3b9147e897051bed708e5c54ea2b6"
+          },
+          "/lib/libc.so": {
+            "bytes": 689744,
+            "sha256": "06056666da5155495bd518eb09cfbc4158733d0f7621deb02c6217fa0b60521e"
+          },
+          "/usr/lib/libcurl.so.4.8.0": {
+            "bytes": 752136,
+            "sha256": "143ede393e019830d0f06d4fb7a5f121bbaf759af18847839686e7aeb40f10a7"
+          },
+          "/usr/lib/libcrypto.so.3": {
+            "bytes": 3524552,
+            "sha256": "f2aefc785571c284b1dd1ace4e9f71614782c63cd7e79faaebf9134f45e92649"
+          },
+          "/usr/lib/libsqlite3.so.3.50.4": {
+            "bytes": 943368,
+            "sha256": "82bc21fb6b3ac84a57521182880840bc00e15f0fa0568965b4e59f45e984a22a"
+          },
+          "/usr/lib/libgit2.so.1.9.1": {
+            "bytes": 1226808,
+            "sha256": "95b8e7153330493162675c6bb9c0cf1561cbf5ed060c1f4bc2097a8f3effe492"
+          },
+          "/usr/lib/libssl.so.3": {
+            "bytes": 803228,
+            "sha256": "f4effe3590e49187e973d69413595ecd29f655c64c809d09140f3042536eb68b"
+          },
+          "/lib/libatomic.so.1.2.0": {
+            "bytes": 17604,
+            "sha256": "c6f73525f8eeac711bc3a96fefab9dca4c0d1bb9b8c9de9f0d611d73e4246d4e"
+          }
+        },
+        "installed_bytes": 8125142,
+        "shared_bytes": 8564952,
+        "cli_bytes": 3682988,
+        "stripped_cli_bytes": 3107724,
+        "sdk_with_shared_bytes": 16690094,
+        "ca_bytes": 167431,
+        "runtime_with_ca_bytes": 11840107,
+        "cli_sha256": "a82a5058175054c557880119df7fa0a8baefbb53005fb0d94056e8529deb78c9",
+        "disk_sha256": "3fe710640d688bed75f2ae96f3d87315a5cc6d93b934b4cc5bffd93951d91c43",
+        "kernel_sha256": "13fc0ec14e9d809a2c7c74613e1a9b755cdda3c77285c9b025ef03530b10bf5f"
+      },
+      "closure_delta_vs_abi3": {
+        "stripped_cli_bytes": {
+          "before": 2550720,
+          "after": 3107724,
+          "change_percent": 21.8
+        },
+        "shared_bytes": {
+          "before": 9459852,
+          "after": 8564952,
+          "change_percent": -9.5
+        },
+        "runtime_with_ca_bytes": {
+          "before": 12178003,
+          "after": 11840107,
+          "change_percent": -2.8
+        }
+      },
+      "full_product": {
+        "tui": {
+          "elapsed_ms": 5917.572,
+          "peak_kib": 7264,
+          "reopen_kib": 2340,
+          "max_peak_kib": 7416,
+          "max_reopen_kib": 2404
+        },
+        "warm-tui": {
+          "elapsed_ms": 991.749,
+          "peak_kib": 7416,
+          "reopen_kib": 2384,
+          "max_peak_kib": 7444,
+          "max_reopen_kib": 2464
+        },
+        "startup-cli": {
+          "elapsed_ms": 96.407,
+          "peak_kib": 2224,
+          "reopen_kib": 0,
+          "max_peak_kib": 2284,
+          "max_reopen_kib": 0
+        },
+        "cli": {
+          "elapsed_ms": 322.042,
+          "peak_kib": 7080,
+          "reopen_kib": 2264,
+          "max_peak_kib": 7120,
+          "max_reopen_kib": 2312
+        },
+        "stream-tui": {
+          "elapsed_ms": 2339.992,
+          "peak_kib": 7472,
+          "reopen_kib": 2384,
+          "max_peak_kib": 7532,
+          "max_reopen_kib": 2528
+        },
+        "memory": {
+          "elapsed_ms": 2388.576,
+          "peak_kib": 7240,
+          "reopen_kib": 0,
+          "max_peak_kib": 7280,
+          "max_reopen_kib": 0
+        },
+        "jsonl": {
+          "elapsed_ms": 585.798,
+          "peak_kib": 1132,
+          "reopen_kib": 0,
+          "max_peak_kib": 1156,
+          "max_reopen_kib": 0
+        },
+        "sqlite": {
+          "elapsed_ms": 1870.694,
+          "peak_kib": 2276,
+          "reopen_kib": 0,
+          "max_peak_kib": 2276,
+          "max_reopen_kib": 0
+        },
+        "long-cli": {
+          "elapsed_ms": 3264.279,
+          "peak_kib": 7544,
+          "reopen_kib": 2700,
+          "max_peak_kib": 7592,
+          "max_reopen_kib": 2716
+        },
+        "long-sql": {
+          "elapsed_ms": 3498.819,
+          "peak_kib": 8760,
+          "reopen_kib": 3704,
+          "max_peak_kib": 8888,
+          "max_reopen_kib": 3768
+        },
+        "long-tui": {
+          "elapsed_ms": 7701.815,
+          "peak_kib": 7736,
+          "reopen_kib": 2636,
+          "max_peak_kib": 7764,
+          "max_reopen_kib": 2648
+        },
+        "long-sql-tui": {
+          "elapsed_ms": 7609.618,
+          "peak_kib": 8932,
+          "reopen_kib": 3676,
+          "max_peak_kib": 9000,
+          "max_reopen_kib": 3704
+        }
+      },
+      "full_product_delta_vs_abi3": {
+        "tui": {
+          "elapsed_ms": {
+            "before": 6818.663,
+            "after": 5917.572,
+            "change_percent": -13.2
+          },
+          "peak_kib": {
+            "before": 7416,
+            "after": 7264,
+            "change_percent": -2.0
+          },
+          "reopen_kib": {
+            "before": 2628,
+            "after": 2340,
+            "change_percent": -11.0
+          }
+        },
+        "warm-tui": {
+          "elapsed_ms": {
+            "before": 1066.94,
+            "after": 991.749,
+            "change_percent": -7.0
+          },
+          "peak_kib": {
+            "before": 7632,
+            "after": 7416,
+            "change_percent": -2.8
+          },
+          "reopen_kib": {
+            "before": 2656,
+            "after": 2384,
+            "change_percent": -10.2
+          }
+        },
+        "startup-cli": {
+          "elapsed_ms": {
+            "before": 82.052,
+            "after": 96.407,
+            "change_percent": 17.5
+          },
+          "peak_kib": {
+            "before": 2412,
+            "after": 2224,
+            "change_percent": -7.8
+          }
+        },
+        "cli": {
+          "elapsed_ms": {
+            "before": 330.821,
+            "after": 322.042,
+            "change_percent": -2.7
+          },
+          "peak_kib": {
+            "before": 7452,
+            "after": 7080,
+            "change_percent": -5.0
+          },
+          "reopen_kib": {
+            "before": 2712,
+            "after": 2264,
+            "change_percent": -16.5
+          }
+        },
+        "stream-tui": {
+          "elapsed_ms": {
+            "before": 2348.139,
+            "after": 2339.992,
+            "change_percent": -0.3
+          },
+          "peak_kib": {
+            "before": 7504,
+            "after": 7472,
+            "change_percent": -0.4
+          },
+          "reopen_kib": {
+            "before": 2632,
+            "after": 2384,
+            "change_percent": -9.4
+          }
+        },
+        "memory": {
+          "elapsed_ms": {
+            "before": 1997.644,
+            "after": 2388.576,
+            "change_percent": 19.6
+          },
+          "peak_kib": {
+            "before": 7448,
+            "after": 7240,
+            "change_percent": -2.8
+          }
+        },
+        "jsonl": {
+          "elapsed_ms": {
+            "before": 667.996,
+            "after": 585.798,
+            "change_percent": -12.3
+          },
+          "peak_kib": {
+            "before": 1328,
+            "after": 1132,
+            "change_percent": -14.8
+          }
+        },
+        "sqlite": {
+          "elapsed_ms": {
+            "before": 2143.391,
+            "after": 1870.694,
+            "change_percent": -12.7
+          },
+          "peak_kib": {
+            "before": 2608,
+            "after": 2276,
+            "change_percent": -12.7
+          }
+        },
+        "long-cli": {
+          "elapsed_ms": {
+            "before": 2946.109,
+            "after": 3264.279,
+            "change_percent": 10.8
+          },
+          "peak_kib": {
+            "before": 7676,
+            "after": 7544,
+            "change_percent": -1.7
+          },
+          "reopen_kib": {
+            "before": 2788,
+            "after": 2700,
+            "change_percent": -3.2
+          }
+        },
+        "long-sql": {
+          "elapsed_ms": {
+            "before": 3811.357,
+            "after": 3498.819,
+            "change_percent": -8.2
+          },
+          "peak_kib": {
+            "before": 9256,
+            "after": 8760,
+            "change_percent": -5.4
+          },
+          "reopen_kib": {
+            "before": 4020,
+            "after": 3704,
+            "change_percent": -7.9
+          }
+        },
+        "long-tui": {
+          "elapsed_ms": {
+            "before": 8289.077,
+            "after": 7701.815,
+            "change_percent": -7.1
+          },
+          "peak_kib": {
+            "before": 8160,
+            "after": 7736,
+            "change_percent": -5.2
+          },
+          "reopen_kib": {
+            "before": 2932,
+            "after": 2636,
+            "change_percent": -10.1
+          }
+        },
+        "long-sql-tui": {
+          "elapsed_ms": {
+            "before": 9704.891,
+            "after": 7609.618,
+            "change_percent": -21.6
+          },
+          "peak_kib": {
+            "before": 9192,
+            "after": 8932,
+            "change_percent": -2.8
+          },
+          "reopen_kib": {
+            "before": 3948,
+            "after": 3676,
+            "change_percent": -6.9
+          }
+        }
+      },
+      "reference_pangu": {
+        "read": {
+          "elapsed_ms": 5165.677,
+          "peak_kib": 7056,
+          "elapsed_ms_vs_abi3": {
+            "before": 5337.715,
+            "after": 5165.677,
+            "change_percent": -3.2
+          },
+          "peak_kib_vs_abi3": {
+            "before": 7200,
+            "after": 7056,
+            "change_percent": -2.0
+          }
+        },
+        "parallel": {
+          "elapsed_ms": 1338.977,
+          "peak_kib": 7212,
+          "elapsed_ms_vs_abi3": {
+            "before": 1357.263,
+            "after": 1338.977,
+            "change_percent": -1.3
+          },
+          "peak_kib_vs_abi3": {
+            "before": 7516,
+            "after": 7212,
+            "change_percent": -4.0
+          }
+        },
+        "history": {
+          "elapsed_ms": 3015.285,
+          "peak_kib": 7492,
+          "elapsed_ms_vs_abi3": {
+            "before": 2837.327,
+            "after": 3015.285,
+            "change_percent": 6.3
+          },
+          "peak_kib_vs_abi3": {
+            "before": 7756,
+            "after": 7492,
+            "change_percent": -3.4
+          }
+        }
+      },
+      "reference_comparison_to_fixed_binaries": {
+        "read": {
+          "elapsed_ms": {
+            "nullclaw_parent_wait4": null,
+            "zeroclaw": 23449.118,
+            "pangu_current": 5165.677,
+            "beats_nullclaw_parent_wait4": null,
+            "beats_zeroclaw": true
+          },
+          "peak_kib": {
+            "nullclaw_parent_wait4": null,
+            "zeroclaw": 28396,
+            "pangu_current": 7056,
+            "beats_nullclaw_parent_wait4": null,
+            "beats_zeroclaw": true
+          }
+        },
+        "parallel": {
+          "elapsed_ms": {
+            "nullclaw_parent_wait4": null,
+            "zeroclaw": 7084.389,
+            "pangu_current": 1338.977,
+            "beats_nullclaw_parent_wait4": null,
+            "beats_zeroclaw": true
+          },
+          "peak_kib": {
+            "nullclaw_parent_wait4": null,
+            "zeroclaw": 28824,
+            "pangu_current": 7212,
+            "beats_nullclaw_parent_wait4": null,
+            "beats_zeroclaw": true
+          }
+        },
+        "history": {
+          "elapsed_ms": {
+            "nullclaw_parent_wait4": null,
+            "zeroclaw": 11557.753,
+            "pangu_current": 3015.285,
+            "beats_nullclaw_parent_wait4": null,
+            "beats_zeroclaw": true
+          },
+          "peak_kib": {
+            "nullclaw_parent_wait4": null,
+            "zeroclaw": 29368,
+            "pangu_current": 7492,
+            "beats_nullclaw_parent_wait4": null,
+            "beats_zeroclaw": true
+          }
+        }
+      }
+    },
+    "arm64": {
+      "boot": {
+        "seconds_median": 2.02,
+        "seconds_max": 2.39,
+        "physical_kib": 262144,
+        "swap_kib": 0
+      },
+      "loader_files": [
+        "/usr/lib/libzstd.so.1",
+        "/lib/ld-musl-aarch64.so.1"
+      ],
+      "size": {
+        "sdk_files": {
+          "lib/libpangu_services_deepseek.a": 1874348,
+          "lib/libpangu_services_tools.a": 76514,
+          "lib/libpangu_core.a": 446204,
+          "lib/libpangu_services_resources.a": 164658,
+          "lib/libpangu_agent.a": 260220,
+          "lib/libpangu_tui_plugin.a": 67034,
+          "lib/libpangu_services_schema.a": 1328364,
+          "lib/libpangu_services_mcp_http.a": 38924,
+          "lib/libpangu_services.a": 72884,
+          "lib/libpangu_services_approval.a": 13432,
+          "lib/libpangu_services_mcp_oauth.a": 49726,
+          "lib/libpangu_tui.a": 222612,
+          "lib/libpangu_services_snapshot.a": 25418,
+          "lib/libpangu_agent_budget.a": 8200,
+          "lib/libpangu_agent_app.a": 149636,
+          "lib/libpangu_services_mcp_client.a": 45140,
+          "lib/libpangu_services_mcp.a": 19668,
+          "bin/pangu_agent_cli": 3884840,
+          "lib/cmake/PanGuCore/PanGuCoreTargets-release.cmake": 834,
+          "lib/cmake/PanGuCore/PanGuCoreTargets.cmake": 4253,
+          "lib/cmake/PanGuCore/PanGuCoreConfig.cmake": 1348,
+          "lib/cmake/PanGuTUI/PanGuTUIConfig.cmake": 1619,
+          "lib/cmake/PanGuTUI/PanGuTUITargets-release.cmake": 827,
+          "lib/cmake/PanGuTUI/PanGuTUITargets.cmake": 4467,
+          "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationTargets.cmake": 5361,
+          "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationTargets-release.cmake": 876,
+          "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationConfig.cmake": 1494,
+          "lib/cmake/PanGuAgent/PanGuAgentTargets.cmake": 5983,
+          "lib/cmake/PanGuAgent/PanGuAgentTargets-release.cmake": 1844,
+          "lib/cmake/PanGuAgent/PanGuAgentConfig.cmake": 1979,
+          "lib/cmake/PanGuServices/PanGuServicesConfig.cmake": 2311,
+          "lib/cmake/PanGuServices/PanGuServicesTargets.cmake": 8051,
+          "lib/cmake/PanGuServices/PanGuServicesTargets-release.cmake": 6294,
+          "share/licenses/PanGu/libyaml-LICENSE": 1101,
+          "share/licenses/PanGu/picojson-LICENSE": 1336,
+          "share/licenses/PanGu/libuv-LICENSE": 1079,
+          "share/licenses/PanGu/curl-LICENSE": 1088,
+          "share/licenses/PanGu/yyjson-LICENSE": 1084,
+          "share/licenses/PanGu/sqlite-LICENSE": 3518,
+          "share/licenses/PanGu/libgit2-COPYING": 72970,
+          "share/licenses/PanGu/Pi-LICENSE": 1069,
+          "share/licenses/PanGu/utf8proc-LICENSE.md": 5125,
+          "share/licenses/PanGu/services-NOTICES": 4527,
+          "share/licenses/PanGu/valijson-LICENSE": 1346,
+          "include/pangu/tui/editor.h": 3805,
+          "include/pangu/tui/plugin.h": 6556,
+          "include/pangu/tui/completion.h": 1574,
+          "include/pangu/tui/chat.h": 10504,
+          "include/pangu/tui/view.h": 716,
+          "include/pangu/tui/terminal.h": 3319,
+          "include/pangu/tui/image.h": 566,
+          "include/pangu/tui/markdown.h": 1338,
+          "include/pangu/tui/keys.h": 2602,
+          "include/pangu/tui/buffer.h": 3383,
+          "include/pangu/services/virtual.h": 3023,
+          "include/pangu/services/mcp-oauth.h": 2897,
+          "include/pangu/services/composition.h": 1889,
+          "include/pangu/services/inference.h": 2543,
+          "include/pangu/services/execution.h": 3207,
+          "include/pangu/services/mcp.h": 9248,
+          "include/pangu/services/ui.h": 1731,
+          "include/pangu/services/faux.h": 2175,
+          "include/pangu/services/availability.h": 1981,
+          "include/pangu/services/model.h": 9143,
+          "include/pangu/services/dynamic.h": 4437,
+          "include/pangu/services/host.h": 4192,
+          "include/pangu/services/extensions.h": 2543,
+          "include/pangu/services/schema.h": 2604,
+          "include/pangu/services/images.h": 2020,
+          "include/pangu/services/oauth.h": 5577,
+          "include/pangu/services/approval.h": 4627,
+          "include/pangu/services/resources.h": 7881,
+          "include/pangu/services/tools.h": 4479,
+          "include/pangu/services/codemode.h": 5271,
+          "include/pangu/agent/plugin.h": 5833,
+          "include/pangu/agent/compaction.h": 1718,
+          "include/pangu/agent/session.h": 12674,
+          "include/pangu/agent/budget.h": 1573,
+          "include/pangu/agent/storage.h": 469,
+          "include/pangu/agent/tree.h": 14560,
+          "include/pangu/agent/recovery.h": 1859,
+          "include/pangu/agent/runtime.h": 6537,
+          "include/pangu/agent/app.h": 15604,
+          "include/pangu/agent/approval.h": 3145,
+          "include/pangu/agent/durable.h": 31302,
+          "include/pangu/core/transcript.h": 628,
+          "include/pangu/core/core.h": 8040,
+          "include/pangu/core/proxy_http.h": 1446,
+          "include/pangu/core/clock.h": 604,
+          "include/pangu/core/loop.h": 26554,
+          "include/pangu/core/state.h": 7390,
+          "include/pangu/core/proxy_request.h": 1255,
+          "include/pangu/core/overflow.h": 1933,
+          "include/pangu/core/proxy.h": 3087
+        },
+        "libraries": {
+          "/usr/lib/libzstd.so.1.6.0": {
+            "bytes": 598656,
+            "sha256": "4a54c3d0967115d36819797a745c38376baed4daf5ed6162fc5685951efded19"
+          },
+          "/lib/libc.so": {
+            "bytes": 723216,
+            "sha256": "a3933062fdf150b286bb1a63e88df297e395bd43ac2ed57a73053ba5a2362c29"
+          },
+          "/usr/lib/libcurl.so.4.8.0": {
+            "bytes": 834648,
+            "sha256": "86d155276458c2c2d4b29a6e1e70c1cb88538e4246b78f3efdd8485424fbff95"
+          },
+          "/usr/lib/libcrypto.so.3": {
+            "bytes": 4668976,
+            "sha256": "683dcbe6e4737a383f0480e81ad1aa32ba7d9a80c212558bcc24b204e75e85b0"
+          },
+          "/usr/lib/libsqlite3.so.3.50.4": {
+            "bytes": 1052912,
+            "sha256": "c425aebece0562095956a57ddf6c23c8bedb65ebe6df244ceb842c410b09676b"
+          },
+          "/usr/lib/libgit2.so.1.9.1": {
+            "bytes": 1391216,
+            "sha256": "af5659ddcb429fa15e1498adcad04654adc662e8c10c4389ea4e15f2a2b9d58b"
+          },
+          "/usr/lib/libssl.so.3": {
+            "bytes": 866560,
+            "sha256": "5ca5b6dfab2066850daed10fb63b4443a40ef49444a4b2d28d6121b24bcfa9fa"
+          }
+        },
+        "installed_bytes": 9151648,
+        "shared_bytes": 10136184,
+        "cli_bytes": 3884840,
+        "stripped_cli_bytes": 3137976,
+        "sdk_with_shared_bytes": 19287832,
+        "ca_bytes": 167431,
+        "runtime_with_ca_bytes": 13441591,
+        "cli_sha256": "a86083dc575efa23720483a4b670af5f66ff928764075a59841f1e8e083c3528",
+        "disk_sha256": "471183e983d2a4faccb14b2e73967deaaf0724c0b5181fba30b4f57518bad383",
+        "kernel_sha256": "3a731975edc0f847313352969e44ec283cfd1fc968bb563270dffb31c15aa7d1"
+      },
+      "closure_delta_vs_abi3": {
+        "stripped_cli_bytes": {
+          "before": 2540568,
+          "after": 3137976,
+          "change_percent": 23.5
+        },
+        "shared_bytes": {
+          "before": 11062072,
+          "after": 10136184,
+          "change_percent": -8.4
+        },
+        "runtime_with_ca_bytes": {
+          "before": 13770071,
+          "after": 13441591,
+          "change_percent": -2.4
+        }
+      },
+      "full_product": {
+        "tui": {
+          "elapsed_ms": 968.022,
+          "peak_kib": 8100,
+          "reopen_kib": 3056,
+          "max_peak_kib": 8204,
+          "max_reopen_kib": 3072
+        },
+        "warm-tui": {
+          "elapsed_ms": 879.098,
+          "peak_kib": 8168,
+          "reopen_kib": 3108,
+          "max_peak_kib": 8192,
+          "max_reopen_kib": 3120
+        },
+        "startup-cli": {
+          "elapsed_ms": 51.914,
+          "peak_kib": 3120,
+          "reopen_kib": 0,
+          "max_peak_kib": 3220,
+          "max_reopen_kib": 0
+        },
+        "cli": {
+          "elapsed_ms": 234.97,
+          "peak_kib": 7828,
+          "reopen_kib": 3056,
+          "max_peak_kib": 7900,
+          "max_reopen_kib": 3144
+        },
+        "stream-tui": {
+          "elapsed_ms": 2136.29,
+          "peak_kib": 8104,
+          "reopen_kib": 3160,
+          "max_peak_kib": 8180,
+          "max_reopen_kib": 3196
+        },
+        "memory": {
+          "elapsed_ms": 1116.916,
+          "peak_kib": 10768,
+          "reopen_kib": 0,
+          "max_peak_kib": 10768,
+          "max_reopen_kib": 0
+        },
+        "jsonl": {
+          "elapsed_ms": 571.792,
+          "peak_kib": 1284,
+          "reopen_kib": 0,
+          "max_peak_kib": 1288,
+          "max_reopen_kib": 0
+        },
+        "sqlite": {
+          "elapsed_ms": 727.376,
+          "peak_kib": 2472,
+          "reopen_kib": 0,
+          "max_peak_kib": 2504,
+          "max_reopen_kib": 0
+        },
+        "long-cli": {
+          "elapsed_ms": 1342.599,
+          "peak_kib": 8372,
+          "reopen_kib": 3420,
+          "max_peak_kib": 8396,
+          "max_reopen_kib": 3500
+        },
+        "long-sql": {
+          "elapsed_ms": 1553.791,
+          "peak_kib": 9720,
+          "reopen_kib": 4488,
+          "max_peak_kib": 9724,
+          "max_reopen_kib": 4536
+        },
+        "long-tui": {
+          "elapsed_ms": 4752.951,
+          "peak_kib": 8708,
+          "reopen_kib": 3380,
+          "max_peak_kib": 8744,
+          "max_reopen_kib": 3440
+        },
+        "long-sql-tui": {
+          "elapsed_ms": 5700.233,
+          "peak_kib": 10004,
+          "reopen_kib": 4472,
+          "max_peak_kib": 10064,
+          "max_reopen_kib": 4480
+        }
+      },
+      "full_product_delta_vs_abi3": {
+        "tui": {
+          "elapsed_ms": {
+            "before": 1048.924,
+            "after": 968.022,
+            "change_percent": -7.7
+          },
+          "peak_kib": {
+            "before": 9204,
+            "after": 8100,
+            "change_percent": -12.0
+          },
+          "reopen_kib": {
+            "before": 3532,
+            "after": 3056,
+            "change_percent": -13.5
+          }
+        },
+        "warm-tui": {
+          "elapsed_ms": {
+            "before": 956.016,
+            "after": 879.098,
+            "change_percent": -8.0
+          },
+          "peak_kib": {
+            "before": 9232,
+            "after": 8168,
+            "change_percent": -11.5
+          },
+          "reopen_kib": {
+            "before": 3596,
+            "after": 3108,
+            "change_percent": -13.6
+          }
+        },
+        "startup-cli": {
+          "elapsed_ms": {
+            "before": 62.872,
+            "after": 51.914,
+            "change_percent": -17.4
+          },
+          "peak_kib": {
+            "before": 3568,
+            "after": 3120,
+            "change_percent": -12.6
+          }
+        },
+        "cli": {
+          "elapsed_ms": {
+            "before": 300.301,
+            "after": 234.97,
+            "change_percent": -21.8
+          },
+          "peak_kib": {
+            "before": 9076,
+            "after": 7828,
+            "change_percent": -13.8
+          },
+          "reopen_kib": {
+            "before": 3528,
+            "after": 3056,
+            "change_percent": -13.4
+          }
+        },
+        "stream-tui": {
+          "elapsed_ms": {
+            "before": 2350.596,
+            "after": 2136.29,
+            "change_percent": -9.1
+          },
+          "peak_kib": {
+            "before": 9332,
+            "after": 8104,
+            "change_percent": -13.2
+          },
+          "reopen_kib": {
+            "before": 3556,
+            "after": 3160,
+            "change_percent": -11.1
+          }
+        },
+        "memory": {
+          "elapsed_ms": {
+            "before": 1507.215,
+            "after": 1116.916,
+            "change_percent": -25.9
+          },
+          "peak_kib": {
+            "before": 10888,
+            "after": 10768,
+            "change_percent": -1.1
+          }
+        },
+        "jsonl": {
+          "elapsed_ms": {
+            "before": 662.614,
+            "after": 571.792,
+            "change_percent": -13.7
+          },
+          "peak_kib": {
+            "before": 1520,
+            "after": 1284,
+            "change_percent": -15.5
+          }
+        },
+        "sqlite": {
+          "elapsed_ms": {
+            "before": 840.482,
+            "after": 727.376,
+            "change_percent": -13.5
+          },
+          "peak_kib": {
+            "before": 2660,
+            "after": 2472,
+            "change_percent": -7.1
+          }
+        },
+        "long-cli": {
+          "elapsed_ms": {
+            "before": 2000.636,
+            "after": 1342.599,
+            "change_percent": -32.9
+          },
+          "peak_kib": {
+            "before": 9644,
+            "after": 8372,
+            "change_percent": -13.2
+          },
+          "reopen_kib": {
+            "before": 3860,
+            "after": 3420,
+            "change_percent": -11.4
+          }
+        },
+        "long-sql": {
+          "elapsed_ms": {
+            "before": 1634.193,
+            "after": 1553.791,
+            "change_percent": -4.9
+          },
+          "peak_kib": {
+            "before": 10884,
+            "after": 9720,
+            "change_percent": -10.7
+          },
+          "reopen_kib": {
+            "before": 5028,
+            "after": 4488,
+            "change_percent": -10.7
+          }
+        },
+        "long-tui": {
+          "elapsed_ms": {
+            "before": 6210.65,
+            "after": 4752.951,
+            "change_percent": -23.5
+          },
+          "peak_kib": {
+            "before": 9876,
+            "after": 8708,
+            "change_percent": -11.8
+          },
+          "reopen_kib": {
+            "before": 3860,
+            "after": 3380,
+            "change_percent": -12.4
+          }
+        },
+        "long-sql-tui": {
+          "elapsed_ms": {
+            "before": 6312.2,
+            "after": 5700.233,
+            "change_percent": -9.7
+          },
+          "peak_kib": {
+            "before": 11108,
+            "after": 10004,
+            "change_percent": -9.9
+          },
+          "reopen_kib": {
+            "before": 4896,
+            "after": 4472,
+            "change_percent": -8.7
+          }
+        }
+      },
+      "reference_pangu": {
+        "read": {
+          "elapsed_ms": 383.903392,
+          "peak_kib": 7764,
+          "elapsed_ms_vs_abi3": {
+            "before": 485.335952,
+            "after": 383.903392,
+            "change_percent": -20.9
+          },
+          "peak_kib_vs_abi3": {
+            "before": 8960,
+            "after": 7764,
+            "change_percent": -13.3
+          }
+        },
+        "parallel": {
+          "elapsed_ms": 1217.955152,
+          "peak_kib": 7920,
+          "elapsed_ms_vs_abi3": {
+            "before": 1006.002704,
+            "after": 1217.955152,
+            "change_percent": 21.1
+          },
+          "peak_kib_vs_abi3": {
+            "before": 9060,
+            "after": 7920,
+            "change_percent": -12.6
+          }
+        },
+        "history": {
+          "elapsed_ms": 1844.063792,
+          "peak_kib": 8516,
+          "elapsed_ms_vs_abi3": {
+            "before": 1790.852512,
+            "after": 1844.063792,
+            "change_percent": 3.0
+          },
+          "peak_kib_vs_abi3": {
+            "before": 9572,
+            "after": 8516,
+            "change_percent": -11.0
+          }
+        }
+      },
+      "reference_comparison_to_fixed_binaries": {
+        "read": {
+          "elapsed_ms": {
+            "nullclaw_parent_wait4": 977.214352,
+            "zeroclaw": 2149.129792,
+            "pangu_current": 383.903392,
+            "beats_nullclaw_parent_wait4": true,
+            "beats_zeroclaw": true
+          },
+          "peak_kib": {
+            "nullclaw_parent_wait4": 5428,
+            "zeroclaw": 25884,
+            "pangu_current": 7764,
+            "beats_nullclaw_parent_wait4": false,
+            "beats_zeroclaw": true
+          }
+        },
+        "parallel": {
+          "elapsed_ms": {
+            "nullclaw_parent_wait4": 2944.686224,
+            "zeroclaw": 5616.132544,
+            "pangu_current": 1217.955152,
+            "beats_nullclaw_parent_wait4": true,
+            "beats_zeroclaw": true
+          },
+          "peak_kib": {
+            "nullclaw_parent_wait4": 5428,
+            "zeroclaw": 26104,
+            "pangu_current": 7920,
+            "beats_nullclaw_parent_wait4": false,
+            "beats_zeroclaw": true
+          }
+        },
+        "history": {
+          "elapsed_ms": {
+            "nullclaw_parent_wait4": 214848.770416,
+            "zeroclaw": 10454.433104,
+            "pangu_current": 1844.063792,
+            "beats_nullclaw_parent_wait4": true,
+            "beats_zeroclaw": true
+          },
+          "peak_kib": {
+            "nullclaw_parent_wait4": 5592,
+            "zeroclaw": 27232,
+            "pangu_current": 8516,
+            "beats_nullclaw_parent_wait4": false,
+            "beats_zeroclaw": true
+          }
+        }
+      }
+    }
+  },
+  "limitations": "Virtual-board measurements only; no physical flash, power-loss timing, hardware thermals, live model, or Pi same-board result. ARM32 NullClaw remains unavailable because the pinned upstream ARMv7 build fails in qq.zig 64-bit atomics. Direct-child wait4 still loses to NullClaw parent-only peak on ARM64, but the diagnostic descendant-tree measurement shows NullClaw external curl memory exceeds PanGu in read/parallel. No full victory is claimed."
+}

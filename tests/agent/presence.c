@@ -143,6 +143,22 @@ static void codec(void) {
     yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
     yyjson_mut_val *v = pg_encode_message(d, &m);
     assert(v && yyjson_mut_get_uint(yyjson_mut_obj_get(v, "presence")) == 0);
+    /* Sparse journal records omit ordinary C-zero values while preserving the
+     * explicit presence marker and optional-NULL string distinction. */
+    assert(!yyjson_mut_obj_get(v, "stop_reason") &&
+           !yyjson_mut_obj_get(v, "is_error") &&
+           !yyjson_mut_obj_get(v, "terminate") &&
+           !yyjson_mut_obj_get(v, "timestamp_ms") &&
+           !yyjson_mut_obj_get(v, "has_duration") &&
+           !yyjson_mut_obj_get(v, "duration_ms") &&
+           !yyjson_mut_obj_get(v, "details_json") &&
+           !yyjson_mut_obj_get(v, "structured_json") &&
+           !yyjson_mut_obj_get(v, "usage"));
+    yyjson_mut_val *wire_content = yyjson_mut_obj_get(v, "content");
+    assert(wire_content && yyjson_mut_arr_size(wire_content) == 1);
+    yyjson_mut_val *first_content = yyjson_mut_arr_get_first(wire_content);
+    assert(first_content && !yyjson_mut_obj_get(first_content, "kind") &&
+           !yyjson_mut_obj_get(first_content, "data"));
     yyjson_mut_obj_remove_key(v, "presence");
     yyjson_mut_doc_set_root(d, v);
     yyjson_doc *r = yyjson_mut_doc_imut_copy(d, NULL);

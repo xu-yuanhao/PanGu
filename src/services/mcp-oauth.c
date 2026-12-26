@@ -1,9 +1,8 @@
 /* Pi d5b3de22 packages/mcp/src/oauth/{discovery,flow,provider}.ts.
  * Owner-thread OAuth client with host-mediated browser and secure storage. */
 #include <pangu/services/mcp-oauth.h>
-#include <curl/curl.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+#include "curl-lazy.h"
+#include "crypto-lazy.h"
 #include <yyjson.h>
 #include <stdlib.h>
 #include <string.h>

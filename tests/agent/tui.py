@@ -83,7 +83,7 @@ def cli_terminal(path, flags):
     t.until(b'/tree /switch ID /branch ID /reset /handoff TEXT /compact [keep tokens] /usage')
     return t
 
-from journal_fixture import linear_history as snapshot
+from journal_fixture import linear_history as snapshot, framed_records, write_framed_records
 
 with tempfile.TemporaryDirectory(prefix='pangu-app-history ') as directory:
     root = Path(directory)
@@ -139,11 +139,12 @@ with tempfile.TemporaryDirectory(prefix='pangu-app-history ') as directory:
         for n in now['tree']['nodes']:
             n.pop('original_input', None)
         if backend == 'jsonl':
-            records = [json.loads(line) for line in path.read_text().splitlines()]
+            records = [json.loads(line) for line in framed_records(path)]
             for record in records:
                 for node in record.get('tree', {}).get('nodes', []):
                     node.pop('original_input', None)
-            path.write_text(''.join(json.dumps(record, ensure_ascii=False) + '\n' for record in records))
+            write_framed_records(path, [json.dumps(record, ensure_ascii=False) + '\n'
+                                        for record in records])
         else:
             with sqlite3.connect(path) as db:
                 for key, raw in db.execute('SELECT id,record FROM pangu_journal').fetchall():

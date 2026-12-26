@@ -2,7 +2,7 @@
 
 目标 Linux 开发板不可用时，使用下方虚拟板流程。先核对架构、系统、内存和交付组合，再运行原定负载。无法模拟的外设或不匹配的目标单列为待测，比如 ARM Linux 结果不能推及 MCU 或 RTOS。
 
-归档时保存虚拟板型号、镜像哈希、内存与交换配置、测试组合、逐次结果及未覆盖项，参见[现有虚拟板记录](../../../docs/measurements/p1-qemu-linux.json)。实板可用后按相同条件复测，实板数据与虚拟板记录分别保存。
+归档时保存虚拟板型号、镜像哈希、内存与交换配置、测试组合、逐次结果及未覆盖项，参见[当前 ABI 3 虚拟板记录](../../../docs/measurements/p1-qemu-linux-abi3-2026-12-25.json)和[历史记录](../../../docs/measurements/p1-qemu-linux.json)。实板可用后按相同条件复测，实板数据与虚拟板记录分别保存。
 
 在 WSL2 的 Linux 文件系统中运行。宿主需要 QEMU system-arm 与 system-aarch64、常规 Buildroot 构建依赖、CMake、pkg-config、Python 3。已验证环境使用 Ubuntu 24.04、QEMU 8.2.2、Buildroot 2025.02.21。将对应 Buildroot 源码置于 `~/embedded/buildroot`，在 PanGu 根目录执行以下命令。
 
@@ -39,7 +39,7 @@ bash tools/integration/boards/build_full.sh arm64
 python3 -B tools/integration/boards/full.py arm64 --interactive
 ```
 
-交互模式使用临时副本，不注入密钥。以 root 登录，运行 `pangu create /root/session --tui`，用 `/quit` 退出。执行 `sync` 和 `reboot -f` 结束虚拟机。完整构建在独立 sysroot 中启用 OpenSSL、HTTPS curl、libgit2、libyaml、Expat 和 zstd。沿用默认 Agent 与 TUI 开关，可选 Durable、CodeMode 和图片服务关闭。磁盘 512 MiB，RAM 固定 256 MiB，无交换。ARMv7 使用模拟 SD 卡，AArch64 使用 virtio-blk。
+交互模式使用临时副本，不注入密钥。以 root 登录，运行 `pangu create /root/session --tui`，用 `/quit` 退出。执行 `sync` 和 `reboot -f` 结束虚拟机。完整构建在独立 sysroot 中启用 OpenSSL、HTTPS/WebSocket curl、libgit2、libyaml、Expat 和 zstd。嵌入式 curl 使用 `tools/integration/boards/curl-linux-lazy-init.patch` 推迟 OpenSSL provider/config 初始化，并只保留 PanGu 可达的 HTTP(S)/WebSocket 协议；HTTP 认证、代理、HSTS、alt-svc、MIME、TLS 和 zstd 保留。`curl_tls_probe.py` 用本地测试 CA 验证受信成功和默认不受信拒绝。沿用默认 Agent 与 TUI 开关，可选 Durable、CodeMode 和图片服务关闭。磁盘 512 MiB，RAM 固定 256 MiB，无交换。ARMv7 使用模拟 SD 卡，AArch64 使用 virtio-blk。
 
 真实模型需要 `.private/deepseek.env` 中的 `DEEPSEEK_API_KEY` 和客机到 DeepSeek 的 HTTPS 访问。调用可能计费。CLI 和 TUI 各自创建随机文件，仅发送合成测试数据。凭据通过关闭回显的串口传入临时进程，请勿录制串口。可用 `--cases tui cli stream-tui` 单跑本地 SSE 排障，该子集无法生成验收报告。
 

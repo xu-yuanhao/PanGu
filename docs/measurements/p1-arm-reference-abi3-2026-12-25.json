@@ -1,0 +1,180 @@
+{
+  "environment": "QEMU 8.2.2 TCG, 1 vCPU, 256 MiB, no swap, Buildroot 2025.02.21 Linux 6.12.27 musl; ARMv7 vexpress-a9 Cortex-A9 and AArch64 virt Cortex-A53. Compilation finished before measurement; no concurrent compile jobs.",
+  "workload": "Identical deterministic loopback file-read, four-process overlapping read, and 64-turn history workloads; every trial uses a cold copied full.ext2 guest. Fixed NullClaw 5f1cade0 and ZeroClaw 405c81fa; PanGu is the ABI 3 full-product ARM image binary.",
+  "timing": "Guest CLOCK_MONOTONIC observer start/end. peak_kib is wait4 ru_maxrss of the direct child only, not a simultaneous process-tree total; NullClaw spawns curl, so its external curl memory is outside this parent-only metric.",
+  "raw_files": {
+    "arm64": "p1-arm64-reference-abi3-2026-12-25.jsonl",
+    "arm32": "p1-arm32-reference-abi3-2026-12-25.jsonl"
+  },
+  "limitations": "Virtual-board measurements only. ARM32 NullClaw remains missing because the pinned upstream qq.zig uses 64-bit atomics unsupported by the ARMv7 build; no reference source or channel set was changed. all_metrics_pass remains false because parent-only peak_kib loses to NullClaw on ARM64 and ARM32 lacks NullClaw.",
+  "boards": {
+    "arm64": {
+      "binary_sha256": {
+        "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+        "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+        "pangu": "86d5481e4aa636eded991b017525e41154e2fbf0269528ed7ac5b108ea9b2dbf",
+        "zeroclaw": "a2b5e8739c0c8aa6a1b485eb62cc00cdd42151abd99749d55bbba7b483e71f3f"
+      },
+      "missing": [],
+      "median": {
+        "read.elapsed_ms": {
+          "pangu": 485.335952,
+          "nullclaw": 977.214352,
+          "zeroclaw": 2149.129792
+        },
+        "read.peak_kib": {
+          "pangu": 8960,
+          "nullclaw": 5428,
+          "zeroclaw": 25884
+        },
+        "parallel.elapsed_ms": {
+          "pangu": 1006.002704,
+          "nullclaw": 2944.686224,
+          "zeroclaw": 5616.132544
+        },
+        "parallel.peak_kib": {
+          "pangu": 9060,
+          "nullclaw": 5428,
+          "zeroclaw": 26104
+        },
+        "history.elapsed_ms": {
+          "pangu": 1790.852512,
+          "nullclaw": 214848.770416,
+          "zeroclaw": 10454.433104
+        },
+        "history.peak_kib": {
+          "pangu": 9572,
+          "nullclaw": 5592,
+          "zeroclaw": 27232
+        }
+      },
+      "beats_both": {
+        "read.elapsed_ms": true,
+        "read.peak_kib": false,
+        "parallel.elapsed_ms": true,
+        "parallel.peak_kib": false,
+        "history.elapsed_ms": true,
+        "history.peak_kib": false
+      },
+      "pangu_delta_vs_p1_arm_storage": {
+        "read.elapsed_ms": {
+          "before": 515.616896,
+          "after": 485.335952,
+          "change_percent": -5.9
+        },
+        "read.peak_kib": {
+          "before": 10932,
+          "after": 8960,
+          "change_percent": -18.0
+        },
+        "parallel.elapsed_ms": {
+          "before": 2039.355024,
+          "after": 1006.002704,
+          "change_percent": -50.7
+        },
+        "parallel.peak_kib": {
+          "before": 11168,
+          "after": 9060,
+          "change_percent": -18.9
+        },
+        "history.elapsed_ms": {
+          "before": 4385.492224,
+          "after": 1790.852512,
+          "change_percent": -59.2
+        },
+        "history.peak_kib": {
+          "before": 12196,
+          "after": 9572,
+          "change_percent": -21.5
+        }
+      },
+      "boot_seconds": [
+        2.1049519079970196,
+        1.85944429099618,
+        2.365400306000083
+      ]
+    },
+    "arm32": {
+      "binary_sha256": {
+        "observer": "753386f4e2b13c2f833435699ced07982f92f12ff52b7f4bf6600fad0e7c7307",
+        "pangu": "13c9d01b80b8f37ab81fa86d0392936dfb3aa8f0ecdaa5a399bb40b314c4be93",
+        "zeroclaw": "6802428be415c72620c3d2e12d44b9cf62a081ebbcb5d326cb3c2332cda45e8f"
+      },
+      "missing": [
+        "nullclaw"
+      ],
+      "median": {
+        "read.elapsed_ms": {
+          "pangu": 5337.715,
+          "zeroclaw": 23449.118
+        },
+        "read.peak_kib": {
+          "pangu": 7200,
+          "zeroclaw": 28396
+        },
+        "parallel.elapsed_ms": {
+          "pangu": 1357.263,
+          "zeroclaw": 7084.389
+        },
+        "parallel.peak_kib": {
+          "pangu": 7516,
+          "zeroclaw": 28824
+        },
+        "history.elapsed_ms": {
+          "pangu": 2837.327,
+          "zeroclaw": 11557.753
+        },
+        "history.peak_kib": {
+          "pangu": 7756,
+          "zeroclaw": 29368
+        }
+      },
+      "beats_both": {
+        "read.elapsed_ms": null,
+        "read.peak_kib": null,
+        "parallel.elapsed_ms": null,
+        "parallel.peak_kib": null,
+        "history.elapsed_ms": null,
+        "history.peak_kib": null
+      },
+      "pangu_delta_vs_p1_arm_storage": {
+        "read.elapsed_ms": {
+          "before": 12284.274,
+          "after": 5337.715,
+          "change_percent": -56.5
+        },
+        "read.peak_kib": {
+          "before": 8404,
+          "after": 7200,
+          "change_percent": -14.3
+        },
+        "parallel.elapsed_ms": {
+          "before": 3472.529,
+          "after": 1357.263,
+          "change_percent": -60.9
+        },
+        "parallel.peak_kib": {
+          "before": 8652,
+          "after": 7516,
+          "change_percent": -13.1
+        },
+        "history.elapsed_ms": {
+          "before": 69601.516,
+          "after": 2837.327,
+          "change_percent": -95.9
+        },
+        "history.peak_kib": {
+          "before": 9324,
+          "after": 7756,
+          "change_percent": -16.8
+        }
+      },
+      "boot_seconds": [
+        4.5736402299953625,
+        5.2244334959978005,
+        4.1931924570017145
+      ]
+    }
+  },
+  "all_metrics_pass": false
+}

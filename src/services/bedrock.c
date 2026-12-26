@@ -5,7 +5,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <uv.h>
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>

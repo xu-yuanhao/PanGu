@@ -4,6 +4,7 @@
 #include <pangu/core/state.h>
 #include <yyjson.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 typedef struct { yyjson_mut_doc *doc; pangu_status status; } conversion;
@@ -17,11 +18,29 @@ static pangu_status check(conversion *c, yyjson_val *s, yyjson_mut_val *v) {
   if (st==PANGU_NOMEM) c->status=st;
   return st;
 }
+static int integral_number(double x) {
+  if (!isfinite(x)) return 0;
+  /* Finite binary64 values with magnitude at least 2^63 have no fractional
+   * bits. Avoid libm solely for the JSON Schema integer type test; casting is
+   * only done after proving the value is representable in int64_t. */
+  if (x <= -0x1p63 || x >= 0x1p63) return 1;
+  return x == (double)(int64_t)x;
+}
+static yyjson_mut_val *integer_copy(yyjson_mut_doc *doc, yyjson_val *v) {
+  if (yyjson_is_uint(v)) return yyjson_mut_uint(doc,yyjson_get_uint(v));
+  if (yyjson_is_sint(v)) return yyjson_mut_sint(doc,yyjson_get_sint(v));
+  double x=yyjson_get_num(v);
+  yyjson_mut_val *out=NULL;
+  if (x >= 0 && x < 0x1p64) out=yyjson_mut_uint(doc,(uint64_t)x);
+  else if (x >= -0x1p63 && x < 0x1p63) out=yyjson_mut_sint(doc,(int64_t)x);
+  else out=yyjson_val_mut_copy(doc,v);
+  return out;
+}
 static int type_is(yyjson_mut_val *v, const char *t) {
   if (!strcmp(t,"null")) return yyjson_mut_is_null(v);
   if (!strcmp(t,"string")) return yyjson_mut_is_str(v);
   if (!strcmp(t,"number")) return yyjson_mut_is_num(v);
-  if (!strcmp(t,"integer")) return yyjson_mut_is_num(v) && floor(yyjson_mut_get_num(v))==yyjson_mut_get_num(v);
+  if (!strcmp(t,"integer")) return yyjson_mut_is_num(v) && integral_number(yyjson_mut_get_num(v));
   if (!strcmp(t,"boolean")) return yyjson_mut_is_bool(v);
   if (!strcmp(t,"object")) return yyjson_mut_is_obj(v);
   if (!strcmp(t,"array")) return yyjson_mut_is_arr(v);
@@ -60,8 +79,8 @@ static yyjson_mut_val *numeric_string(conversion *c,const char *p,size_t n,const
   if (error.code==YYJSON_READ_ERROR_MEMORY_ALLOCATION) c->status=PANGU_NOMEM;
   yyjson_val *r=parsed?yyjson_doc_get_root(parsed):NULL;
   yyjson_mut_val *out=NULL;
-  if (yyjson_is_num(r) && (strcmp(type,"integer") || floor(yyjson_get_num(r))==yyjson_get_num(r))) {
-    out=yyjson_val_mut_copy(c->doc,r);
+  if (yyjson_is_num(r) && (strcmp(type,"integer") || integral_number(yyjson_get_num(r)))) {
+    out=strcmp(type,"integer")?yyjson_val_mut_copy(c->doc,r):integer_copy(c->doc,r);
     if (!out) c->status=PANGU_NOMEM;
   }
   yyjson_doc_free(parsed); return out;

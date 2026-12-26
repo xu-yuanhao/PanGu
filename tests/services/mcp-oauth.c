@@ -8,7 +8,7 @@
 #include <string.h>
 #include <pangu/services/mcp-oauth.h>
 #include <pangu/services/schema.h>
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #define SL(s) ((pangu_slice){s,sizeof(s)-1})
 typedef struct {
   char *saved;

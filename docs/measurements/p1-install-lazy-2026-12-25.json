@@ -1,0 +1,811 @@
+{
+  "platform": "Ubuntu 24.04 x86-64 container, GCC 13.3, pinned curl 8.23.0 and libgit2 v1.9.1 0060d9cf",
+  "scope": "optimized relocatable Release CLI/runtime closure from tools/integration/claw-release.sh; SDK development archives counted separately",
+  "build_script": "tools/integration/claw-release.sh",
+  "validation": "cmake Release check.py all: 117/117 passed before installation",
+  "installed_bytes": 9421234,
+  "installed_groups": {
+    "bin": 3066096,
+    "include": 262017,
+    "lib": 5927210,
+    "share": 165911
+  },
+  "installed_files": [
+    {
+      "path": "bin/pangu_agent_cli",
+      "bytes": 3066096,
+      "sha256": "016c35ebe00e991b389dbe169814a0ee5f9e3f2f8ee1fd8c765ddb3e3effaa27"
+    },
+    {
+      "path": "include/pangu/agent/app.h",
+      "bytes": 15604,
+      "sha256": "804d4099beb299b4e5e09ac24003382ae661b4eba293121b458dc626b78273af"
+    },
+    {
+      "path": "include/pangu/agent/approval.h",
+      "bytes": 3145,
+      "sha256": "6054e691509d537d3afff76d372b8f01dead8ac31e04d88dbb2af69e09020233"
+    },
+    {
+      "path": "include/pangu/agent/budget.h",
+      "bytes": 1573,
+      "sha256": "b286da3a431d7135b5d3db19cc6948f58ad5f6b8351697b34ddefbf3581afae3"
+    },
+    {
+      "path": "include/pangu/agent/compaction.h",
+      "bytes": 1718,
+      "sha256": "8f27e97ff0939a61d5b930a791b57d9752e617d2dd852a2e0af1c9fc1bf92afd"
+    },
+    {
+      "path": "include/pangu/agent/durable.h",
+      "bytes": 31302,
+      "sha256": "6104986e4308dee758d91cfe1ecf5f3f64aceed7c8aa0ac190391de259b8ef55"
+    },
+    {
+      "path": "include/pangu/agent/plugin.h",
+      "bytes": 5833,
+      "sha256": "e7bac767e58e9f093c8d09b541d814dc39efa73fb5a878f8e824c7ded44ae915"
+    },
+    {
+      "path": "include/pangu/agent/recovery.h",
+      "bytes": 1859,
+      "sha256": "5901d6d3ab758fe09002d8b60f9092ed5277a2f239d160a42b7ddf30f98ddcda"
+    },
+    {
+      "path": "include/pangu/agent/runtime.h",
+      "bytes": 6537,
+      "sha256": "56b60eeb75093c4cfd990d3b45429556a680a9c0c17b13eb67ac46ca43d5d521"
+    },
+    {
+      "path": "include/pangu/agent/session.h",
+      "bytes": 12649,
+      "sha256": "7b58736861e06015096a1ad069ad16419c764497af2402ffc11d3be0b8c671cc"
+    },
+    {
+      "path": "include/pangu/agent/storage.h",
+      "bytes": 469,
+      "sha256": "0f2edea43c37fc363f70eba45a411e50607bc916eedb52a1810a736625247e38"
+    },
+    {
+      "path": "include/pangu/agent/tree.h",
+      "bytes": 14560,
+      "sha256": "fc506f150c2c9f627ebc89113821a76da51ee5657690063b47e865117c3ab46c"
+    },
+    {
+      "path": "include/pangu/core/clock.h",
+      "bytes": 604,
+      "sha256": "3ad7c3be77df90120e9040ab8beafcc79d6fbfaefbcba2ee1f469f2dd4589537"
+    },
+    {
+      "path": "include/pangu/core/core.h",
+      "bytes": 8040,
+      "sha256": "709c7cbfdf6fb2851072dc69d0893a0cd6de9f030d579710b32f04283c022dcd"
+    },
+    {
+      "path": "include/pangu/core/loop.h",
+      "bytes": 26554,
+      "sha256": "d2c1bd5dea7e40c57b4bbcd76319725bf93c38e7bacae9d22c230cac53c582cd"
+    },
+    {
+      "path": "include/pangu/core/overflow.h",
+      "bytes": 1933,
+      "sha256": "b9477f8d6a99e7d296b0056c5d919be78e77aaefdd1919e940c4a2290eafdf2c"
+    },
+    {
+      "path": "include/pangu/core/proxy.h",
+      "bytes": 3087,
+      "sha256": "9e7c377071cd4cb1d0c2a565023bf9366650cd1a868ad7fac7dd0a1490559a6e"
+    },
+    {
+      "path": "include/pangu/core/proxy_http.h",
+      "bytes": 1446,
+      "sha256": "628e478538c1c1df168a9ff8579e298e85b68caead875f1e4056830d56908662"
+    },
+    {
+      "path": "include/pangu/core/proxy_request.h",
+      "bytes": 1255,
+      "sha256": "5f2377697813fe0fed0870bc09d52982715434ddbd9d30b034c0f5cd4e1cb364"
+    },
+    {
+      "path": "include/pangu/core/state.h",
+      "bytes": 7390,
+      "sha256": "9a406bfcea3fec0aba4d8ca0b1075764093525a0070686875b68b5b69239485e"
+    },
+    {
+      "path": "include/pangu/core/transcript.h",
+      "bytes": 628,
+      "sha256": "209aa3afae6e8e7374c417fb5482ba675c1e708298af222ce1d5df626080d05b"
+    },
+    {
+      "path": "include/pangu/services/approval.h",
+      "bytes": 4627,
+      "sha256": "6c0bd5fe9914d9121e5ee76a1332f73f0c4e2427f22b1cd51efafe1225952fc7"
+    },
+    {
+      "path": "include/pangu/services/availability.h",
+      "bytes": 1981,
+      "sha256": "21d02dbdc4db596274b007e5fbba3c6a7bb3d21ec53d578ad4077507c0b2b355"
+    },
+    {
+      "path": "include/pangu/services/codemode.h",
+      "bytes": 5271,
+      "sha256": "504ad1e7ea828ea6f3e864130fffabe5f887316519e8d0b0f2903d08e49bf377"
+    },
+    {
+      "path": "include/pangu/services/composition.h",
+      "bytes": 1889,
+      "sha256": "3c2e43481a2d3e12f10f38bc11664d185a4c8c2ac65bcf25ac8f214935540ef1"
+    },
+    {
+      "path": "include/pangu/services/dynamic.h",
+      "bytes": 4437,
+      "sha256": "7998e5bb9edcb33a81eda14d3f9d6b94fe8e4441e30e1b999e836729862d85d2"
+    },
+    {
+      "path": "include/pangu/services/execution.h",
+      "bytes": 3207,
+      "sha256": "119a9ecbaabfe65cbb3a88046682d890185af0f670cbc463e7f7bffc9caf5fa8"
+    },
+    {
+      "path": "include/pangu/services/extensions.h",
+      "bytes": 2543,
+      "sha256": "ba24ee2c8373d702202b81edcf943596688fc866daa6f2844b581fea1a585976"
+    },
+    {
+      "path": "include/pangu/services/faux.h",
+      "bytes": 2175,
+      "sha256": "f64bee47cd53b2aafdbd433e66d06328b7faba410f195d22eb1113bd9da794b0"
+    },
+    {
+      "path": "include/pangu/services/host.h",
+      "bytes": 4192,
+      "sha256": "ebf8fb8ddd4b01fafcf3f8eca48f083f70c6fbd60afb236870c6f6f9f941108d"
+    },
+    {
+      "path": "include/pangu/services/images.h",
+      "bytes": 2020,
+      "sha256": "256ba317caebb9050117024d65187d4bf220b69f98895fa5182bc15e4899963e"
+    },
+    {
+      "path": "include/pangu/services/inference.h",
+      "bytes": 2543,
+      "sha256": "52da165e57a21eb7c3d28b624071eda731239f3e2576670f785a5f6a5c7d36d7"
+    },
+    {
+      "path": "include/pangu/services/mcp-oauth.h",
+      "bytes": 2897,
+      "sha256": "ad92a9808d553bd590b1118334468b3a9b1444d5782e1dee0005edb3ea78715b"
+    },
+    {
+      "path": "include/pangu/services/mcp.h",
+      "bytes": 9248,
+      "sha256": "326a5ca30d03bdde9a24f4a5999ed533c935470940cd5559c5944292fd022f5a"
+    },
+    {
+      "path": "include/pangu/services/model.h",
+      "bytes": 9143,
+      "sha256": "5df3c2bf0540c8d5599bb9d0c89bfcbdd5a4dd9bea9535c1a405b882f8776541"
+    },
+    {
+      "path": "include/pangu/services/oauth.h",
+      "bytes": 5577,
+      "sha256": "dcf726f564a3ff92431446c4a6eebde60f216bd3cf071f263b10767e52a79d75"
+    },
+    {
+      "path": "include/pangu/services/resources.h",
+      "bytes": 7881,
+      "sha256": "1c064a91401e85ef38ea8d98d7fe88c91dfb2bbdf73cdcb845788d96fb725eff"
+    },
+    {
+      "path": "include/pangu/services/schema.h",
+      "bytes": 2604,
+      "sha256": "0a19f027d4f225b3c9844330e342b8822aa473bbe30fd0ce9f54af36482fa346"
+    },
+    {
+      "path": "include/pangu/services/tools.h",
+      "bytes": 4479,
+      "sha256": "d6274434d1fe23ab152bac4358fc282c52ab25c35b9cf977b44cc6159ab498b4"
+    },
+    {
+      "path": "include/pangu/services/ui.h",
+      "bytes": 1731,
+      "sha256": "bdb2d79ba670f5db8bee1ae20b39c7ad5ac4a4c7580fdef3c5bc3a6355422fab"
+    },
+    {
+      "path": "include/pangu/services/virtual.h",
+      "bytes": 3023,
+      "sha256": "a509f7cbda3087544f6bdb2389aa6fee469d10cbc405b7f5da14a699b0662fc7"
+    },
+    {
+      "path": "include/pangu/tui/buffer.h",
+      "bytes": 3383,
+      "sha256": "fbca17ac2668615cccba9f170c4663f187110a2e791be7483394824dc342c538"
+    },
+    {
+      "path": "include/pangu/tui/chat.h",
+      "bytes": 10504,
+      "sha256": "e32a6f0da0f2998a5f4e3c65b6bdf2b2d2a26bdc215bd35c663558b9d0c22e87"
+    },
+    {
+      "path": "include/pangu/tui/completion.h",
+      "bytes": 1574,
+      "sha256": "d35910bd1238ea5b6bd569b07a4df5a4b8279da5e92126add97b9bdd174e9744"
+    },
+    {
+      "path": "include/pangu/tui/editor.h",
+      "bytes": 3805,
+      "sha256": "2f52120e66c86f1bf3240b1aab0db9acbd41be1252de81c4c753005dabaab82d"
+    },
+    {
+      "path": "include/pangu/tui/image.h",
+      "bytes": 566,
+      "sha256": "1d06f3a21f541817909a15e569749bd69862acb018647f6bc7e76be8883c5ffa"
+    },
+    {
+      "path": "include/pangu/tui/keys.h",
+      "bytes": 2602,
+      "sha256": "7ad670cd0328d7494aaa2667d0a2cedae5a720cbd756fc0fa9a5bded34b7dbb5"
+    },
+    {
+      "path": "include/pangu/tui/markdown.h",
+      "bytes": 1338,
+      "sha256": "87ac623cf4941d59df7b0c10cab41d16fe30591c63a3787544bc1c1bf78e8715"
+    },
+    {
+      "path": "include/pangu/tui/plugin.h",
+      "bytes": 6556,
+      "sha256": "797713c4398c6e32a928873d5fa4edf9537fe4562a5e657e36cb69773aac419e"
+    },
+    {
+      "path": "include/pangu/tui/terminal.h",
+      "bytes": 3319,
+      "sha256": "3ef6840324aad98e5583b544b7d98d65bf060dccffa81ce803a2471d8e5976be"
+    },
+    {
+      "path": "include/pangu/tui/view.h",
+      "bytes": 716,
+      "sha256": "30418225e1c61110335acc82b82ac29efcce67acd2873890cae7371e855c7ec7"
+    },
+    {
+      "path": "lib/cmake/PanGuAgent/PanGuAgentConfig.cmake",
+      "bytes": 1609,
+      "sha256": "c9ae5b77fb5f8d846a547d1b2c09019e401e13007a33d46cd45c537d75bf44be"
+    },
+    {
+      "path": "lib/cmake/PanGuAgent/PanGuAgentTargets-release.cmake",
+      "bytes": 1844,
+      "sha256": "055f8d69b12e6781dbab507266896968dc7012930a37780e724d3f71406d0242"
+    },
+    {
+      "path": "lib/cmake/PanGuAgent/PanGuAgentTargets.cmake",
+      "bytes": 5617,
+      "sha256": "ddb909e599c239f3c065d77f9dd5d6633b7e34e08c2050e29bc2521f80c07df4"
+    },
+    {
+      "path": "lib/cmake/PanGuCore/PanGuCoreConfig.cmake",
+      "bytes": 979,
+      "sha256": "4d030c9984101af22ce25f0a4df6221fb02ad5891597d6c72eec45cb2db605d4"
+    },
+    {
+      "path": "lib/cmake/PanGuCore/PanGuCoreTargets-release.cmake",
+      "bytes": 834,
+      "sha256": "9f06c0eccbbe477e83a76dff3b20f604ab2a99edaa8f89f0f973f4d50e5429c5"
+    },
+    {
+      "path": "lib/cmake/PanGuCore/PanGuCoreTargets.cmake",
+      "bytes": 3889,
+      "sha256": "84339fa02d1030dc3ae0f35a21f7a3e4c70512612b49b67f66b64abd2cb7f308"
+    },
+    {
+      "path": "lib/cmake/PanGuServices/PanGuServicesConfig.cmake",
+      "bytes": 1939,
+      "sha256": "12704a247619777905bf282844ec6d3f60d7b10ed0a596519854d68e0a8a1911"
+    },
+    {
+      "path": "lib/cmake/PanGuServices/PanGuServicesTargets-release.cmake",
+      "bytes": 6294,
+      "sha256": "ce31f557fa68e2a703bba7e73e00ff58ec8068d91aec94f53df27bd007bbef75"
+    },
+    {
+      "path": "lib/cmake/PanGuServices/PanGuServicesTargets.cmake",
+      "bytes": 7615,
+      "sha256": "8e0b1498515807a421c0da940ffdaeffbe7c29d51947dbc1fae5316e347953a0"
+    },
+    {
+      "path": "lib/cmake/PanGuTUI/PanGuTUIConfig.cmake",
+      "bytes": 1251,
+      "sha256": "525c4c027ce1419a680ab6b8cd5e14839d23f516824e5b694229f484705be479"
+    },
+    {
+      "path": "lib/cmake/PanGuTUI/PanGuTUITargets-release.cmake",
+      "bytes": 827,
+      "sha256": "a5b5223b4bffae9851a36a88d8d6b651585cb631448d30a34c76b741fbc379fb"
+    },
+    {
+      "path": "lib/cmake/PanGuTUI/PanGuTUITargets.cmake",
+      "bytes": 4105,
+      "sha256": "22255af70434baaed9257094107a04c0ab20dccc64dd0d2875e8bd32120ecb82"
+    },
+    {
+      "path": "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationConfig.cmake",
+      "bytes": 1114,
+      "sha256": "a727f48756bc9f4b9a771ea9525a89140faf36207e1a90021367483435e9e031"
+    },
+    {
+      "path": "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationTargets-release.cmake",
+      "bytes": 876,
+      "sha256": "d4ff9f21f90bfef08b7d2e7f0731f33a3e1a59ad651a6933ac814f75acb41565"
+    },
+    {
+      "path": "lib/cmake/PanGuTUIPresentation/PanGuTUIPresentationTargets.cmake",
+      "bytes": 4975,
+      "sha256": "81a7c748d4cd8059094471e2ed3f9fc05b0aea6fcae7bb06e0e71df6adf39d54"
+    },
+    {
+      "path": "lib/libcurl.so.4",
+      "bytes": 1251040,
+      "sha256": "da8dbc5411a57bc8a748073e22ae07fc93e38dd9931ee8e53d6b3f821afba758"
+    },
+    {
+      "path": "lib/libpangu_agent.a",
+      "bytes": 244780,
+      "sha256": "491c9066a23516ae81c7690e923be9c96954b233b93d64c22da163e45f2e768d"
+    },
+    {
+      "path": "lib/libpangu_agent_app.a",
+      "bytes": 137172,
+      "sha256": "5a23171f6cebd5261144e137d0b7cda9847b08eba0303f4f2e0549af2cf42363"
+    },
+    {
+      "path": "lib/libpangu_agent_budget.a",
+      "bytes": 7592,
+      "sha256": "60d28e37eb4f0f657d05c784fe75b5f5194d609df2cf23d8e9727b9a1889db81"
+    },
+    {
+      "path": "lib/libpangu_core.a",
+      "bytes": 425892,
+      "sha256": "700a36eac6467b9a3f72f309e4e5f6f4201d925b664607624ee29f3f725d78a6"
+    },
+    {
+      "path": "lib/libpangu_services.a",
+      "bytes": 64932,
+      "sha256": "b012a37be1b1dda12f86cc37160ca8708cc216a07d2b936b9874bfcd44f37344"
+    },
+    {
+      "path": "lib/libpangu_services_approval.a",
+      "bytes": 11904,
+      "sha256": "037a356dfd682a371c90358609292280daf3acf14ac27ef1f77086085c9c4ce6"
+    },
+    {
+      "path": "lib/libpangu_services_deepseek.a",
+      "bytes": 1846836,
+      "sha256": "827dd0c85669e74a1ba14147dfbd5b84edcec24d07dfce7d013b49792e0402ae"
+    },
+    {
+      "path": "lib/libpangu_services_mcp.a",
+      "bytes": 18644,
+      "sha256": "5dfdba706f65b407069a53931c1e0c29ad9ec45202d7621100737f734ab654c7"
+    },
+    {
+      "path": "lib/libpangu_services_mcp_client.a",
+      "bytes": 42884,
+      "sha256": "040beee45903f0513578c7d8715184982e27958561eaeaa4ee9875cd595eb898"
+    },
+    {
+      "path": "lib/libpangu_services_mcp_http.a",
+      "bytes": 36892,
+      "sha256": "b5a695715c360ab18354090cccdcba69c62a9fe9834d8f352efd5070d6234cdd"
+    },
+    {
+      "path": "lib/libpangu_services_mcp_oauth.a",
+      "bytes": 47326,
+      "sha256": "1dc437e5da8008194ae2c19a74aec4858331312a71868f57c976fced781e59b5"
+    },
+    {
+      "path": "lib/libpangu_services_resources.a",
+      "bytes": 152794,
+      "sha256": "1797da68f15813bd26097cc06959d9c86d5655f88a4016d70644b09341846161"
+    },
+    {
+      "path": "lib/libpangu_services_schema.a",
+      "bytes": 1225112,
+      "sha256": "e884bfdc504bea904dc0e32fc31755215da868117de10d12b0c9db44283fbf12"
+    },
+    {
+      "path": "lib/libpangu_services_snapshot.a",
+      "bytes": 24274,
+      "sha256": "d1cc08ce8ce06125b609b9422f180602fbabc5f64547e962a7810cc64653d381"
+    },
+    {
+      "path": "lib/libpangu_services_tools.a",
+      "bytes": 72770,
+      "sha256": "78e1a171d21125cac6b529d7844640d4b7d85bc6b96a2066882d0beb409a58b8"
+    },
+    {
+      "path": "lib/libpangu_tui.a",
+      "bytes": 207076,
+      "sha256": "057ef270e394168979c81c2bc0ac92831fee20dec3b2707682f3bf69930741a4"
+    },
+    {
+      "path": "lib/libpangu_tui_plugin.a",
+      "bytes": 65522,
+      "sha256": "2234126ac3c4f2ce0689e43b885a56e741d35d34f6ef4f66a7aa8b23d51411fb"
+    },
+    {
+      "path": "share/licenses/PanGu/Pi-LICENSE",
+      "bytes": 1069,
+      "sha256": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48"
+    },
+    {
+      "path": "share/licenses/PanGu/curl",
+      "bytes": 1088,
+      "sha256": "82f2f4427d6545ee5aaac4f0b80428da6cc8ba41c2cf5da3a03680ec327b9681"
+    },
+    {
+      "path": "share/licenses/PanGu/curl-LICENSE",
+      "bytes": 1088,
+      "sha256": "82f2f4427d6545ee5aaac4f0b80428da6cc8ba41c2cf5da3a03680ec327b9681"
+    },
+    {
+      "path": "share/licenses/PanGu/libgit2",
+      "bytes": 70580,
+      "sha256": "e3712465634e97cfd850822a4eb5ac7d2f8a10f753189366d5a2060046f28288"
+    },
+    {
+      "path": "share/licenses/PanGu/libgit2-COPYING",
+      "bytes": 72970,
+      "sha256": "e0938121c0554985fe17196ac38fc590d149268e9c46e0c0e7a2eae1354fae71"
+    },
+    {
+      "path": "share/licenses/PanGu/libuv-LICENSE",
+      "bytes": 1079,
+      "sha256": "16de0c32b265cb7d46a6d3bd614f259dd4d693a5e26b3407b04aae8d73041f0c"
+    },
+    {
+      "path": "share/licenses/PanGu/libyaml-LICENSE",
+      "bytes": 1101,
+      "sha256": "c40112449f254b9753045925248313e9270efa36d226b22d82d4cc6c43c57f29"
+    },
+    {
+      "path": "share/licenses/PanGu/picojson-LICENSE",
+      "bytes": 1336,
+      "sha256": "5585fe141cc7bb08c953f3859db608852968d0bbc625b9b6d95c0bd6349bacb6"
+    },
+    {
+      "path": "share/licenses/PanGu/services-NOTICES",
+      "bytes": 4527,
+      "sha256": "6b2f01fa5d6571000aee5ae428a9e4d43d8395bf5b91276640706a9e2a9774af"
+    },
+    {
+      "path": "share/licenses/PanGu/sqlite-LICENSE",
+      "bytes": 3518,
+      "sha256": "4e57d9ac979f1c9872e69799c2597eeef4c6ce7224f3ede0bf9dc8d217b1e65d"
+    },
+    {
+      "path": "share/licenses/PanGu/utf8proc-LICENSE.md",
+      "bytes": 5125,
+      "sha256": "3b510150d34f248a221bb88e1d811238d6c6c18b51231822c42974c39bb07256"
+    },
+    {
+      "path": "share/licenses/PanGu/valijson-LICENSE",
+      "bytes": 1346,
+      "sha256": "61b5766db38eaa3f320c366357956d7743424bfbf90fd78f5943866ba237589e"
+    },
+    {
+      "path": "share/licenses/PanGu/yyjson-LICENSE",
+      "bytes": 1084,
+      "sha256": "45e384d3d52c73cba3a64d6e6c25d47cd738cd8a55c30629e3201046eda62947"
+    }
+  ],
+  "cli_executable": {
+    "path": "bin/pangu_agent_cli",
+    "bytes": 3066096,
+    "sha256": "016c35ebe00e991b389dbe169814a0ee5f9e3f2f8ee1fd8c765ddb3e3effaa27"
+  },
+  "startup_elf": {
+    "bytes": 7444656,
+    "ldd_output": "\tlinux-vdso.so.1 (0x00007ffcf78d7000)\n\tlibyaml-0.so.2 => /lib/x86_64-linux-gnu/libyaml-0.so.2 (0x000074535de6c000)\n\tlibexpat.so.1 => /lib/x86_64-linux-gnu/libexpat.so.1 (0x000074535de3d000)\n\tlibgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x000074535de0f000)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x000074535d7ee000)\n\t/lib64/ld-linux-x86-64.so.2 (0x000074535de92000)\n\tlibutf8proc.so.3 => /lib/x86_64-linux-gnu/libutf8proc.so.3 (0x000074535ddb8000)\n\tlibuv.so.1 => /lib/x86_64-linux-gnu/libuv.so.1 (0x000074535dd81000)\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x000074535d705000)\n",
+    "libraries": {
+      "ld-linux-x86-64.so.2": {
+        "path": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+        "bytes": 236616,
+        "sha256": "f71b2e91eeb83b69f3ab1b68cb85e1092fcf7c722782f26c4621e6b4d1e0c978"
+      },
+      "libc.so.6": {
+        "path": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+        "bytes": 2125328,
+        "sha256": "18840a43bdeaf17ca5ff5d8f05c1faf72eba59697d0f272594fd35aa6d3a8e8a"
+      },
+      "libexpat.so.1.9.1": {
+        "path": "/usr/lib/x86_64-linux-gnu/libexpat.so.1.9.1",
+        "bytes": 190728,
+        "sha256": "dd8d939e5f1f5382f906875dd8973c9783ad04908e9ce903c850f56cea370ff6"
+      },
+      "libgcc_s.so.1": {
+        "path": "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1",
+        "bytes": 183024,
+        "sha256": "96c052980c61f341ed58c5286b8c4f14d798ddfd83bd72a2e80a4a8262b0a76f"
+      },
+      "libm.so.6": {
+        "path": "/usr/lib/x86_64-linux-gnu/libm.so.6",
+        "bytes": 952616,
+        "sha256": "9741a2484ff6349e54c4ad74eae707c59f8e3e8b1cc690154b0100bb04dc0bf4"
+      },
+      "libutf8proc.so.3.0.0": {
+        "path": "/usr/lib/x86_64-linux-gnu/libutf8proc.so.3.0.0",
+        "bytes": 350200,
+        "sha256": "622b6ae8a8f2d9edc3d9017aa0e858e8f4113f691ecacca71a1216d8ca44bdd5"
+      },
+      "libuv.so.1.0.0": {
+        "path": "/usr/lib/x86_64-linux-gnu/libuv.so.1.0.0",
+        "bytes": 211032,
+        "sha256": "11933a4a53d7cc817afb01610242b59a0e2e1b2bd64589a2203c1f84bbf7083f"
+      },
+      "libyaml-0.so.2.0.9": {
+        "path": "/usr/lib/x86_64-linux-gnu/libyaml-0.so.2.0.9",
+        "bytes": 129016,
+        "sha256": "a518a0ec7ee915fbeabe80551b8c9573b34e37b9402cc3e3eeab0fe346ba6ef0"
+      }
+    }
+  },
+  "lazy_runtime": {
+    "curl": {
+      "bytes": 1251040,
+      "sha256": "da8dbc5411a57bc8a748073e22ae07fc93e38dd9931ee8e53d6b3f821afba758",
+      "libraries": {
+        "ld-linux-x86-64.so.2": {
+          "path": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+          "bytes": 236616,
+          "sha256": "f71b2e91eeb83b69f3ab1b68cb85e1092fcf7c722782f26c4621e6b4d1e0c978"
+        },
+        "libc.so.6": {
+          "path": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+          "bytes": 2125328,
+          "sha256": "18840a43bdeaf17ca5ff5d8f05c1faf72eba59697d0f272594fd35aa6d3a8e8a"
+        },
+        "libcom_err.so.2.1": {
+          "path": "/usr/lib/x86_64-linux-gnu/libcom_err.so.2.1",
+          "bytes": 18504,
+          "sha256": "022943b3b11c860b049bce41342f1c2594941b7b401d95dfdf235521099fee08"
+        },
+        "libcrypto.so.3": {
+          "path": "/usr/lib/x86_64-linux-gnu/libcrypto.so.3",
+          "bytes": 5309400,
+          "sha256": "2785b623b3867b92d9c996b65b475a2e7ea048fd62155b80db5fbc1ead88b05e"
+        },
+        "libgssapi_krb5.so.2.2": {
+          "path": "/usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2.2",
+          "bytes": 338696,
+          "sha256": "be9269432f67c4771b6a4dfa7c6bf4d5c315b0d217cbe162052978d552d6269b"
+        },
+        "libidn2.so.0.4.0": {
+          "path": "/usr/lib/x86_64-linux-gnu/libidn2.so.0.4.0",
+          "bytes": 133192,
+          "sha256": "6e632fd9a3125db60bbc623719bbc17b0470330321c5b1c57f1ff7190e5551ad"
+        },
+        "libk5crypto.so.3.1": {
+          "path": "/usr/lib/x86_64-linux-gnu/libk5crypto.so.3.1",
+          "bytes": 178648,
+          "sha256": "a30b555eda880516b298e115bf4ada99071a9e783d3cd09a2c76ba846416ca01"
+        },
+        "libkeyutils.so.1.10": {
+          "path": "/usr/lib/x86_64-linux-gnu/libkeyutils.so.1.10",
+          "bytes": 22600,
+          "sha256": "f48214417757f18793ed6e180cc14ee1d6f04252a518fc7270e8ca1d0b4260fe"
+        },
+        "libkrb5.so.3.3": {
+          "path": "/usr/lib/x86_64-linux-gnu/libkrb5.so.3.3",
+          "bytes": 823488,
+          "sha256": "3ffdda0bb713255d294d24242a51d0d47c3d42c04cdf0883375cccde89b56889"
+        },
+        "libkrb5support.so.0.1": {
+          "path": "/usr/lib/x86_64-linux-gnu/libkrb5support.so.0.1",
+          "bytes": 47904,
+          "sha256": "f908b38ef7d7d280ffde46333a13dc0edb19741942b92be74f2eb3a5f3696157"
+        },
+        "libnghttp2.so.14.26.0": {
+          "path": "/usr/lib/x86_64-linux-gnu/libnghttp2.so.14.26.0",
+          "bytes": 170352,
+          "sha256": "b516ac4c9e2d50786518eb03701517e677e577002b2351f3100e77abec32c9a8"
+        },
+        "libpsl.so.5.3.4": {
+          "path": "/usr/lib/x86_64-linux-gnu/libpsl.so.5.3.4",
+          "bytes": 75768,
+          "sha256": "ae6c5a9aecc249fc66e03c16ec6c4385d09d7e12e0ea7694bb831ab4fee8133c"
+        },
+        "libresolv.so.2": {
+          "path": "/usr/lib/x86_64-linux-gnu/libresolv.so.2",
+          "bytes": 64008,
+          "sha256": "5eb1dc9e2deaf10f2ee7df49cf653d26b7252c3a1beba45f1db9c49a2d321079"
+        },
+        "libssl.so.3": {
+          "path": "/usr/lib/x86_64-linux-gnu/libssl.so.3",
+          "bytes": 696512,
+          "sha256": "4d1e02ad7927d724df5b3d59d6ec4f5a04e871fb74daf01c18d0714e2fafed2f"
+        },
+        "libunistring.so.5.0.0": {
+          "path": "/usr/lib/x86_64-linux-gnu/libunistring.so.5.0.0",
+          "bytes": 1755312,
+          "sha256": "7bcf825cd449892db5105ad2aed91dcf94a27b796426600c765720c584c54dd1"
+        },
+        "libz.so.1.3": {
+          "path": "/usr/lib/x86_64-linux-gnu/libz.so.1.3",
+          "bytes": 113000,
+          "sha256": "f61677c7bdb7c2aa2a243ea781bfd16afcb361cede7b4ef76127a9d8eb9a5242"
+        },
+        "libcurl.so.4": {
+          "path": "/work/build/p1race/installed/lib/libcurl.so.4",
+          "bytes": 1251040,
+          "sha256": "da8dbc5411a57bc8a748073e22ae07fc93e38dd9931ee8e53d6b3f821afba758"
+        }
+      },
+      "ldd_output": "\tlinux-vdso.so.1 (0x00007ffe28f7f000)\n\tlibssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3 (0x000072c7bf0b9000)\n\tlibcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3 (0x000072c7beba5000)\n\tlibz.so.1 => /lib/x86_64-linux-gnu/libz.so.1 (0x000072c7beb89000)\n\tlibidn2.so.0 => /lib/x86_64-linux-gnu/libidn2.so.0 (0x000072c7beb67000)\n\tlibnghttp2.so.14 => /lib/x86_64-linux-gnu/libnghttp2.so.14 (0x000072c7beb3c000)\n\tlibpsl.so.5 => /lib/x86_64-linux-gnu/libpsl.so.5 (0x000072c7beb26000)\n\tlibgssapi_krb5.so.2 => /lib/x86_64-linux-gnu/libgssapi_krb5.so.2 (0x000072c7bead2000)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x000072c7be8c0000)\n\tlibunistring.so.5 => /lib/x86_64-linux-gnu/libunistring.so.5 (0x000072c7be713000)\n\tlibkrb5.so.3 => /lib/x86_64-linux-gnu/libkrb5.so.3 (0x000072c7be64a000)\n\tlibk5crypto.so.3 => /lib/x86_64-linux-gnu/libk5crypto.so.3 (0x000072c7be61c000)\n\tlibcom_err.so.2 => /lib/x86_64-linux-gnu/libcom_err.so.2 (0x000072c7be616000)\n\tlibkrb5support.so.0 => /lib/x86_64-linux-gnu/libkrb5support.so.0 (0x000072c7be609000)\n\t/lib64/ld-linux-x86-64.so.2 (0x000072c7bf29b000)\n\tlibkeyutils.so.1 => /lib/x86_64-linux-gnu/libkeyutils.so.1 (0x000072c7be602000)\n\tlibresolv.so.2 => /lib/x86_64-linux-gnu/libresolv.so.2 (0x000072c7be5f0000)\n"
+    },
+    "sqlite": {
+      "bytes": 1468440,
+      "sha256": "fa6d79b17cd5245e288746e4de641e1b75bae90e56aa6287866030efb55a59ba",
+      "libraries": {
+        "ld-linux-x86-64.so.2": {
+          "path": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+          "bytes": 236616,
+          "sha256": "f71b2e91eeb83b69f3ab1b68cb85e1092fcf7c722782f26c4621e6b4d1e0c978"
+        },
+        "libc.so.6": {
+          "path": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+          "bytes": 2125328,
+          "sha256": "18840a43bdeaf17ca5ff5d8f05c1faf72eba59697d0f272594fd35aa6d3a8e8a"
+        },
+        "libm.so.6": {
+          "path": "/usr/lib/x86_64-linux-gnu/libm.so.6",
+          "bytes": 952616,
+          "sha256": "9741a2484ff6349e54c4ad74eae707c59f8e3e8b1cc690154b0100bb04dc0bf4"
+        },
+        "libsqlite3.so.0.8.6": {
+          "path": "/usr/lib/x86_64-linux-gnu/libsqlite3.so.0.8.6",
+          "bytes": 1468440,
+          "sha256": "fa6d79b17cd5245e288746e4de641e1b75bae90e56aa6287866030efb55a59ba"
+        }
+      },
+      "ldd_output": "\tlinux-vdso.so.1 (0x00007ffc6f8b7000)\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x000074f572d64000)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x000074f572b52000)\n\t/lib64/ld-linux-x86-64.so.2 (0x000074f572fba000)\n"
+    }
+  },
+  "full_runtime_closure": {
+    "bytes": 19911520,
+    "libraries": {
+      "ld-linux-x86-64.so.2": {
+        "path": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+        "bytes": 236616,
+        "sha256": "f71b2e91eeb83b69f3ab1b68cb85e1092fcf7c722782f26c4621e6b4d1e0c978"
+      },
+      "libc.so.6": {
+        "path": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+        "bytes": 2125328,
+        "sha256": "18840a43bdeaf17ca5ff5d8f05c1faf72eba59697d0f272594fd35aa6d3a8e8a"
+      },
+      "libcom_err.so.2.1": {
+        "path": "/usr/lib/x86_64-linux-gnu/libcom_err.so.2.1",
+        "bytes": 18504,
+        "sha256": "022943b3b11c860b049bce41342f1c2594941b7b401d95dfdf235521099fee08"
+      },
+      "libcrypto.so.3": {
+        "path": "/usr/lib/x86_64-linux-gnu/libcrypto.so.3",
+        "bytes": 5309400,
+        "sha256": "2785b623b3867b92d9c996b65b475a2e7ea048fd62155b80db5fbc1ead88b05e"
+      },
+      "libexpat.so.1.9.1": {
+        "path": "/usr/lib/x86_64-linux-gnu/libexpat.so.1.9.1",
+        "bytes": 190728,
+        "sha256": "dd8d939e5f1f5382f906875dd8973c9783ad04908e9ce903c850f56cea370ff6"
+      },
+      "libgcc_s.so.1": {
+        "path": "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1",
+        "bytes": 183024,
+        "sha256": "96c052980c61f341ed58c5286b8c4f14d798ddfd83bd72a2e80a4a8262b0a76f"
+      },
+      "libgssapi_krb5.so.2.2": {
+        "path": "/usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2.2",
+        "bytes": 338696,
+        "sha256": "be9269432f67c4771b6a4dfa7c6bf4d5c315b0d217cbe162052978d552d6269b"
+      },
+      "libidn2.so.0.4.0": {
+        "path": "/usr/lib/x86_64-linux-gnu/libidn2.so.0.4.0",
+        "bytes": 133192,
+        "sha256": "6e632fd9a3125db60bbc623719bbc17b0470330321c5b1c57f1ff7190e5551ad"
+      },
+      "libk5crypto.so.3.1": {
+        "path": "/usr/lib/x86_64-linux-gnu/libk5crypto.so.3.1",
+        "bytes": 178648,
+        "sha256": "a30b555eda880516b298e115bf4ada99071a9e783d3cd09a2c76ba846416ca01"
+      },
+      "libkeyutils.so.1.10": {
+        "path": "/usr/lib/x86_64-linux-gnu/libkeyutils.so.1.10",
+        "bytes": 22600,
+        "sha256": "f48214417757f18793ed6e180cc14ee1d6f04252a518fc7270e8ca1d0b4260fe"
+      },
+      "libkrb5.so.3.3": {
+        "path": "/usr/lib/x86_64-linux-gnu/libkrb5.so.3.3",
+        "bytes": 823488,
+        "sha256": "3ffdda0bb713255d294d24242a51d0d47c3d42c04cdf0883375cccde89b56889"
+      },
+      "libkrb5support.so.0.1": {
+        "path": "/usr/lib/x86_64-linux-gnu/libkrb5support.so.0.1",
+        "bytes": 47904,
+        "sha256": "f908b38ef7d7d280ffde46333a13dc0edb19741942b92be74f2eb3a5f3696157"
+      },
+      "libm.so.6": {
+        "path": "/usr/lib/x86_64-linux-gnu/libm.so.6",
+        "bytes": 952616,
+        "sha256": "9741a2484ff6349e54c4ad74eae707c59f8e3e8b1cc690154b0100bb04dc0bf4"
+      },
+      "libnghttp2.so.14.26.0": {
+        "path": "/usr/lib/x86_64-linux-gnu/libnghttp2.so.14.26.0",
+        "bytes": 170352,
+        "sha256": "b516ac4c9e2d50786518eb03701517e677e577002b2351f3100e77abec32c9a8"
+      },
+      "libpsl.so.5.3.4": {
+        "path": "/usr/lib/x86_64-linux-gnu/libpsl.so.5.3.4",
+        "bytes": 75768,
+        "sha256": "ae6c5a9aecc249fc66e03c16ec6c4385d09d7e12e0ea7694bb831ab4fee8133c"
+      },
+      "libresolv.so.2": {
+        "path": "/usr/lib/x86_64-linux-gnu/libresolv.so.2",
+        "bytes": 64008,
+        "sha256": "5eb1dc9e2deaf10f2ee7df49cf653d26b7252c3a1beba45f1db9c49a2d321079"
+      },
+      "libsqlite3.so.0.8.6": {
+        "path": "/usr/lib/x86_64-linux-gnu/libsqlite3.so.0.8.6",
+        "bytes": 1468440,
+        "sha256": "fa6d79b17cd5245e288746e4de641e1b75bae90e56aa6287866030efb55a59ba"
+      },
+      "libssl.so.3": {
+        "path": "/usr/lib/x86_64-linux-gnu/libssl.so.3",
+        "bytes": 696512,
+        "sha256": "4d1e02ad7927d724df5b3d59d6ec4f5a04e871fb74daf01c18d0714e2fafed2f"
+      },
+      "libunistring.so.5.0.0": {
+        "path": "/usr/lib/x86_64-linux-gnu/libunistring.so.5.0.0",
+        "bytes": 1755312,
+        "sha256": "7bcf825cd449892db5105ad2aed91dcf94a27b796426600c765720c584c54dd1"
+      },
+      "libutf8proc.so.3.0.0": {
+        "path": "/usr/lib/x86_64-linux-gnu/libutf8proc.so.3.0.0",
+        "bytes": 350200,
+        "sha256": "622b6ae8a8f2d9edc3d9017aa0e858e8f4113f691ecacca71a1216d8ca44bdd5"
+      },
+      "libuv.so.1.0.0": {
+        "path": "/usr/lib/x86_64-linux-gnu/libuv.so.1.0.0",
+        "bytes": 211032,
+        "sha256": "11933a4a53d7cc817afb01610242b59a0e2e1b2bd64589a2203c1f84bbf7083f"
+      },
+      "libyaml-0.so.2.0.9": {
+        "path": "/usr/lib/x86_64-linux-gnu/libyaml-0.so.2.0.9",
+        "bytes": 129016,
+        "sha256": "a518a0ec7ee915fbeabe80551b8c9573b34e37b9402cc3e3eeab0fe346ba6ef0"
+      },
+      "libz.so.1.3": {
+        "path": "/usr/lib/x86_64-linux-gnu/libz.so.1.3",
+        "bytes": 113000,
+        "sha256": "f61677c7bdb7c2aa2a243ea781bfd16afcb361cede7b4ef76127a9d8eb9a5242"
+      },
+      "libcurl.so.4": {
+        "path": "/work/build/p1race/installed/lib/libcurl.so.4",
+        "bytes": 1251040,
+        "sha256": "da8dbc5411a57bc8a748073e22ae07fc93e38dd9931ee8e53d6b3f821afba758"
+      }
+    }
+  },
+  "comparison": {
+    "standard_stripped_closure_bytes": 30846448,
+    "baseline_unstripped_closure_bytes": 31052664,
+    "reduction_vs_standard_stripped": 0.3544955321922316,
+    "reduction_vs_baseline_unstripped": 0.3587822287968594,
+    "previous_optimized_full_runtime_bytes": 19870560
+  },
+  "caveats": [
+    "startup_elf excludes lazy libcurl and SQLite because neither is a startup DT_NEEDED dependency.",
+    "full_runtime_closure deliberately includes the actual lazy libcurl and SQLite providers plus dependencies; lazy loading is not counted as size removal.",
+    "libgit2 is built without unused network transport/NTLM because PanGu consumes only in-memory ignore matching; Release behavior suite covers resource ignore paths.",
+    "System dependency bytes are unique resolved files reported by ldd inside the fixed Ubuntu 24.04 container; CA certificates and external tools remain excluded.",
+    "The SDK install contains headers/static development archives and is not a minimal application-only package."
+  ]
+}

@@ -1,4 +1,5 @@
 #include <assert.h>
+#include "journal_fault.h"
 #include <pangu/agent/session.h>
 #include <pangu/agent/tree.h>
 #include <sqlite3.h>
@@ -31,10 +32,8 @@ static pangu_status model(void *ctx, pangu_core *c, pangu_model_sink sink,
     f->fail_active = 0;
     assert(pangu_core_queue_count(c, PANGU_FOLLOW_UP) == 1);
     assert(is(pangu_core_queue_at(c, PANGU_FOLLOW_UP, 0), "A"));
-    assert(!rename(f->path, "queue-active.old"));
-    uv_fs_t req;
-    assert(!uv_fs_mkdir(NULL, &req, f->path, 0700, NULL));
-    uv_fs_req_cleanup(&req);
+    journal_fault fault = {0};
+    journal_fault_enable(f->path, &fault);
     pangu_content content;
     pangu_message input = user("B", &content);
     uint64_t sequence = pg_session_sequence(f->s);
@@ -44,9 +43,7 @@ static pangu_status model(void *ctx, pangu_core *c, pangu_model_sink sink,
     assert(is(pangu_core_queue_at(c, PANGU_FOLLOW_UP, 0), "A"));
     assert(pg_session_queue_count(f->s, PANGU_FOLLOW_UP) == 1);
     assert(is(pg_session_queue_at(f->s, PANGU_FOLLOW_UP, 0), "A"));
-    assert(!uv_fs_rmdir(NULL, &req, f->path, NULL));
-    uv_fs_req_cleanup(&req);
-    assert(!rename("queue-active.old", f->path));
+    journal_fault_disable(&fault);
     pg_session_options options = {
         {f->path, strlen(f->path)}, PG_STORE_JSONL, 0, 1};
     pangu_session *reader = NULL;
@@ -183,18 +180,14 @@ static void failure(void) {
   pg_session_options options = {S("queue-failure.jsonl"), PG_STORE_JSONL, 1, 0};
   pangu_session *s = NULL;
   assert(pg_session_open(&options, &s, NULL) == PG_SESSION_OK);
-  assert(!rename(path, "queue-failure.old"));
-  uv_fs_t req;
-  assert(!uv_fs_mkdir(NULL, &req, path, 0700, NULL));
-  uv_fs_req_cleanup(&req);
+  journal_fault fault = {0};
+  journal_fault_enable(path, &fault);
   pangu_content c;
   pangu_message m = user("not accepted", &c);
   assert(pg_session_enqueue(s, PANGU_STEERING, &m) == PG_SESSION_IO);
   assert(!pg_session_queue_count(s, PANGU_STEERING) &&
          pg_session_sequence(s) == 0);
-  assert(!uv_fs_rmdir(NULL, &req, path, NULL));
-  uv_fs_req_cleanup(&req);
-  assert(!rename("queue-failure.old", path));
+  journal_fault_disable(&fault);
   assert(pg_session_enqueue(s, PANGU_STEERING, &m) == PG_SESSION_OK);
   pg_session_destroy(s);
   options.create = 0;
@@ -263,11 +256,9 @@ static void raw_failure(pg_session_backend backend) {
   pangu_session *s = NULL;
   assert(pg_session_open(&opts, &s, NULL) == PG_SESSION_OK);
   sqlite3 *db = NULL;
-  uv_fs_t req;
+  journal_fault fault = {0};
   if (backend == PG_STORE_JSONL) {
-    assert(!rename(path, "raw-failure.old"));
-    assert(!uv_fs_mkdir(NULL, &req, path, 0700, NULL));
-    uv_fs_req_cleanup(&req);
+    journal_fault_enable(path, &fault);
   } else {
     assert(sqlite3_open(path, &db) == SQLITE_OK);
     assert(
@@ -289,9 +280,7 @@ static void raw_failure(pg_session_backend backend) {
   assert(!pg_session_sequence(s) &&
          !pg_session_queue_count(s, PANGU_FOLLOW_UP));
   if (backend == PG_STORE_JSONL) {
-    assert(!uv_fs_rmdir(NULL, &req, path, NULL));
-    uv_fs_req_cleanup(&req);
-    assert(!rename("raw-failure.old", path));
+    journal_fault_disable(&fault);
   } else {
     assert(sqlite3_exec(db, "DROP TRIGGER fail_raw", NULL, NULL, NULL) ==
            SQLITE_OK);

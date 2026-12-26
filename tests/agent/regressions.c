@@ -1,4 +1,5 @@
 #include <assert.h>
+#include "journal_fault.h"
 #include <pangu/agent/app.h>
 #include <pangu/agent/recovery.h>
 #include <pangu/agent/tree.h>
@@ -187,17 +188,12 @@ static void failure(void) {
   pangu_message m = user(&c);
   assert(pg_session_begin(s) == PG_SESSION_OK);
   assert(pg_session_append(s, &m) == PG_SESSION_OK);
-  remove("failure.old");
-  assert(!rename(path, "failure.old"));
-  uv_fs_t request;
-  assert(!uv_fs_mkdir(NULL, &request, path, 0700, NULL));
-  uv_fs_req_cleanup(&request);
+  journal_fault fault = {0};
+  journal_fault_enable(path, &fault);
   assert(pg_session_commit(s) == PG_SESSION_IO);
   assert(pg_session_sequence(s) == 0);
   assert(!pangu_core_message_count(pg_session_messages(s)));
-  assert(!uv_fs_rmdir(NULL, &request, path, NULL));
-  uv_fs_req_cleanup(&request);
-  assert(!rename("failure.old", path));
+  journal_fault_disable(&fault);
   assert(pg_session_commit(s) == PG_SESSION_OK);
   pg_session_destroy(s);
   pg_session_options o = {S("failure.jsonl"), PG_STORE_JSONL, 0, 1};

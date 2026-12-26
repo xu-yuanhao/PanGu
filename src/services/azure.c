@@ -1,7 +1,7 @@
 /* Pi d5b3de22 azure-openai-config.ts, providers/azure.ts.
  * Resolve per request; the immutable catalog and stored message keep the model ID. */
 #include "chat-internal.h"
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <stdlib.h>
 #include <string.h>
 #define SL(s) ((pangu_slice){s,sizeof(s)-1})

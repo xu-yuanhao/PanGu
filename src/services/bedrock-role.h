@@ -1,7 +1,7 @@
 #ifndef PG_BEDROCK_ROLE_H
 #define PG_BEDROCK_ROLE_H
 #include "chat-internal.h"
-#include <curl/curl.h>
+#include "curl-lazy.h"
 
 /* Private to a single synchronous Bedrock request. No directory/global cache.
  * Keep the input proof until failure diagnostics have been filtered. */

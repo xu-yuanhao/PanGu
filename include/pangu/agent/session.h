@@ -68,15 +68,15 @@ typedef struct {
  * The options backend selects only the built-in provider when no override exists.
  * All calls are synchronous on the session owner thread, never reentrant or
  * asynchronously cancelled. Table and context must outlive session close.
- * open exclusively creates from initial or loads an existing record; pass
- * its complete bytes exactly once to receive, propagating any error. All
- * slices and receive context are borrowed only during the call. On success
- * transfer a non-null handle to the session; on failure clean up locally.
- * append receives one borrowed LF-terminated revision. Commit it atomically
- * on OK or preserve the previous journal. Serialize writers per path.
- * close releases the handle exactly once, including on restore failure. */
+ * open exclusively creates from initial or loads an existing journal. Invoke
+ * receive once for each committed LF-terminated revision, in order, propagating
+ * any error. All slices and receive context are borrowed only during the call.
+ * On success transfer a non-null handle to the session; on failure clean up
+ * locally. append receives one borrowed LF-terminated revision. Commit it
+ * atomically on OK or preserve the previous journal. Serialize writers per
+ * path. close releases the handle exactly once, including on restore failure. */
 #define PG_STORAGE_SERVICE "pangu.session.storage"
-#define PG_STORAGE_ABI 2u
+#define PG_STORAGE_ABI 3u
 typedef pg_session_status (*pg_storage_receive)(void *, pangu_slice);
 typedef struct {
   size_t size;

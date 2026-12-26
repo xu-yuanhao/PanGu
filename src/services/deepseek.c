@@ -1,7 +1,7 @@
 #ifdef PG_CODEX_ZSTD
 #include <zstd.h>
 #endif
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <limits.h>
 #include <math.h>
 #include <time.h>

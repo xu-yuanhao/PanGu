@@ -1,0 +1,46 @@
+{
+  "fixture_bytes": {
+    "before": 43056,
+    "after": 66304
+  },
+  "final_bytes": {
+    "before": 43482,
+    "after": 67328
+  },
+  "sha256": {
+    "before": "4f9c45afc02d24eb04b2e2fd50f98a5590b5ee2d4b3c2c02734c849b53711111",
+    "after": "35a2171950fe910b35e4c66892a49d6a4ab1e71eb21b27012b34a73e116f9bf2"
+  },
+  "samples": {
+    "before": [
+      {
+        "write_bytes": 94208
+      },
+      {
+        "write_bytes": 94208
+      },
+      {
+        "write_bytes": 94208
+      }
+    ],
+    "after": [
+      {
+        "write_bytes": 16384
+      },
+      {
+        "write_bytes": 16384
+      },
+      {
+        "write_bytes": 16384
+      }
+    ]
+  },
+  "median": {
+    "before": {
+      "write_bytes": 94208
+    },
+    "after": {
+      "write_bytes": 16384
+    }
+  }
+}

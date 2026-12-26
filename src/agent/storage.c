@@ -8,17 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <uv.h>
-#if defined(__linux__) && !defined(__ANDROID__)
-#include <sys/stat.h>
-#include <unistd.h>
-#include <signal.h>
-#if defined(F_SETLEASE) && defined(F_SETSIG)
-#define PG_RECYCLE_LOG
-#include <sys/inotify.h>
-#include <sys/statvfs.h>
-#include <errno.h>
-#endif
-#endif
 #ifdef PANGU_AGENT_SQLITE
 #include <sqlite3.h>
 #include "sqlite_init.h"
@@ -46,9 +35,10 @@ static int load_sqlite(void) {
   RESOLVE(initialize,initialize);
 #define LOAD(name) RESOLVE(api.name,name)
   LOAD(bind_text64); LOAD(blob_bytes); LOAD(blob_close); LOAD(blob_open);
-  LOAD(blob_read); LOAD(blob_write); LOAD(changes); LOAD(close); LOAD(close_v2);
-  LOAD(column_blob); LOAD(column_bytes); LOAD(column_int64); LOAD(exec);
-  LOAD(finalize); LOAD(get_autocommit); LOAD(open_v2); LOAD(prepare_v2); LOAD(step);
+  LOAD(blob_read); LOAD(blob_write); LOAD(changes); LOAD(clear_bindings);
+  LOAD(close); LOAD(close_v2); LOAD(column_blob); LOAD(column_bytes);
+  LOAD(column_int64); LOAD(exec); LOAD(finalize); LOAD(get_autocommit);
+  LOAD(open_v2); LOAD(prepare_v2); LOAD(reset); LOAD(step);
 #undef LOAD
 #undef RESOLVE
   pg_agent_sqlite_api=&api;
@@ -87,90 +77,34 @@ static int unlinkpath(const char *p) {
   uv_fs_req_cleanup(&r);
   return n;
 }
-static int writefrom(int fd, const char *p, size_t n, size_t offset) {
-  while (offset < n) {
-    size_t chunk = n - offset;
+static int write_at(int fd, const char *p, size_t n, uint64_t offset) {
+  size_t done = 0;
+  if (offset > INT64_MAX || n > INT64_MAX - offset)
+    return -1;
+  while (done < n) {
+    size_t chunk = n - done;
     if (chunk > INT_MAX)
       chunk = INT_MAX;
-    uv_buf_t b = uv_buf_init((char *)p + offset, (unsigned)chunk);
+    uv_buf_t b = uv_buf_init((char *)p + done, (unsigned)chunk);
     uv_fs_t r;
-    int z = uv_fs_write(NULL, &r, fd, &b, 1, (int64_t)offset, NULL);
+    int z = uv_fs_write(NULL, &r, fd, &b, 1, (int64_t)(offset + done), NULL);
     uv_fs_req_cleanup(&r);
     if (z <= 0)
       return -1;
-    offset += (size_t)z;
+    done += (size_t)z;
   }
+  return 0;
+}
+static int syncdata(int fd) {
   uv_fs_t r;
-  int z = uv_fs_fsync(NULL, &r, fd, NULL);
+  int z = uv_fs_fdatasync(NULL, &r, fd, NULL);
   uv_fs_req_cleanup(&r);
   return z;
 }
-#ifdef PG_RECYCLE_LOG
-typedef struct {
-  char *path;
-  struct stat identity;
-  int watch;
-} stage_file;
-#endif
-
-typedef struct {
-  char *path, *history;
-  size_t used, capacity;
-#ifdef PG_RECYCLE_LOG
-  int current_watch;
-  struct stat published;
-  stage_file spare, delayed;
-  unsigned grace;
-#endif
-} json_store;
-
-static pg_session_status file_read(const char *path, pg_storage_receive receive, void *ctx,
-                                   char **keep, size_t *used,
-                                   pg_session_diagnostic *diag) {
-  uv_fs_t r;
-  int fd = uv_fs_open(NULL, &r, path, O_RDONLY, 0, NULL);
-  uv_fs_req_cleanup(&r);
-  if (fd < 0) {
-    if (diag)
-      diag->native_code = fd;
-    return fd == UV_ENOENT ? PG_SESSION_NOT_FOUND : PG_SESSION_IO;
-  }
-  int n = uv_fs_fstat(NULL, &r, fd, NULL);
-  uint64_t len = n < 0 ? 0 : r.statbuf.st_size;
-  uv_fs_req_cleanup(&r);
-  if (n < 0 || len > SIZE_MAX - 1) {
-    closefd(fd);
-    return PG_SESSION_IO;
-  }
-  char *log = malloc((size_t)len + 1);
-  if (!log) {
-    closefd(fd);
-    return PG_SESSION_NOMEM;
-  }
-  size_t off = 0;
-  while (off < len) {
-    size_t chunk = (size_t)len - off;
-    if (chunk > INT_MAX)
-      chunk = INT_MAX;
-    uv_buf_t b = uv_buf_init(log + off, (unsigned)chunk);
-    n = uv_fs_read(NULL, &r, fd, &b, 1, (int64_t)off, NULL);
-    uv_fs_req_cleanup(&r);
-    if (n <= 0) {
-      free(log);
-      closefd(fd);
-      return PG_SESSION_IO;
-    }
-    off += (size_t)n;
-  }
-  closefd(fd);
-  pg_session_status status = receive(ctx, (pangu_slice){log, off});
-  if (status==PG_SESSION_OK && keep) {
-    *keep=log;
-    *used=off;
-  } else free(log);
-  return status;
+static int writefrom(int fd, const char *p, size_t n, size_t offset) {
+  int rc = write_at(fd, p, n, offset);
+  return rc ? rc : syncdata(fd);
 }
-
 static pg_session_status create_file(const char *path, pangu_slice bytes,
                                      pg_session_diagnostic *diag) {
   uv_fs_t r;
@@ -216,135 +150,370 @@ static pg_session_status memory_write(void *handle, pangu_slice bytes) {
 }
 static void memory_close(void *handle) { (void)handle; }
 
-#ifdef PG_RECYCLE_LOG
-/* The public name is never appended to. Retain the previous inode across
- * one rename, and only use it as staging if no reader can observe changes.
- * Check bytes too: a host can edit a file between two transactions. */
-static int same_file(const char *path, const struct stat *saved) {
-  struct stat st;
-  return saved->st_ino && !lstat(path,&st) && S_ISREG(st.st_mode) &&
-         st.st_dev==saved->st_dev && st.st_ino==saved->st_ino;
+/* The framed journal keeps one immutable committed prefix in a sibling data
+ * file. The public path is a fixed-size, two-slot manifest naming the committed
+ * end and the checksum of the last frame. Readers therefore keep a stable
+ * manifest inode and length while the data file may grow; committed payload
+ * bytes are never rewritten. Frames carry their length, xxHash64 checksum and
+ * an explicit commit marker so a torn tail can be discarded without guessing. */
+static uint64_t rotl64(uint64_t v, int bits) {
+  return (v << bits) | (v >> (64 - bits));
 }
-static int watch_stage(int fd) {
-  char name[64];
-  snprintf(name,sizeof name,"/proc/self/fd/%d",fd);
-  int w=inotify_init1(IN_NONBLOCK|IN_CLOEXEC);
-  if (w>=0 && inotify_add_watch(w,name,IN_MODIFY|IN_CLOSE_WRITE|IN_DELETE_SELF)<0) {
-    close(w);
-    return -1;
+static uint64_t xxh64_round(uint64_t acc, uint64_t input) {
+  const uint64_t prime1 = 11400714785074694791ULL;
+  const uint64_t prime2 = 14029467366897019727ULL;
+  acc += input * prime2;
+  acc = rotl64(acc, 31);
+  return acc * prime1;
+}
+static uint64_t xxh64_merge(uint64_t acc, uint64_t lane) {
+  const uint64_t prime1 = 11400714785074694791ULL;
+  const uint64_t prime4 = 9650029242287828579ULL;
+  acc ^= xxh64_round(0, lane);
+  return acc * prime1 + prime4;
+}
+static uint64_t read64le(const unsigned char *p) {
+  uint64_t v = 0;
+  for (int i = 0; i < 8; i++) v |= (uint64_t)p[i] << (8 * i);
+  return v;
+}
+static uint32_t read32le(const unsigned char *p) {
+  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+         ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+static uint64_t xxh64(const void *input, size_t len) {
+  const uint64_t prime1 = 11400714785074694791ULL;
+  const uint64_t prime2 = 14029467366897019727ULL;
+  const uint64_t prime3 = 1609587929392839161ULL;
+  const uint64_t prime4 = 9650029242287828579ULL;
+  const uint64_t prime5 = 2870177450012600261ULL;
+  const unsigned char *p = input, *end = p + len;
+  uint64_t h;
+  if (len >= 32) {
+    uint64_t v1 = prime1 + prime2, v2 = prime2, v3 = 0, v4 = 0 - prime1;
+    do {
+      v1 = xxh64_round(v1, read64le(p));
+      v2 = xxh64_round(v2, read64le(p + 8));
+      v3 = xxh64_round(v3, read64le(p + 16));
+      v4 = xxh64_round(v4, read64le(p + 24));
+      p += 32;
+    } while (end - p >= 32);
+    h = rotl64(v1, 1) + rotl64(v2, 7) + rotl64(v3, 12) + rotl64(v4, 18);
+    h = xxh64_merge(h, v1);
+    h = xxh64_merge(h, v2);
+    h = xxh64_merge(h, v3);
+    h = xxh64_merge(h, v4);
+  } else h = prime5;
+  h += len;
+  while (end - p >= 8) {
+    h ^= xxh64_round(0, read64le(p));
+    h = rotl64(h, 27) * prime1 + prime4;
+    p += 8;
   }
-  return w;
-}
-/* Retain a watch across reuse of the same inode. During our exclusive
- * lease, consume only our own modification. After close require exactly
- * the expected close event. A later writable mapping also produces a
- * close event, even if its owner restores the original mtime. */
-static int consume_event(int watch, uint32_t expected) {
-  if (watch<0) return -1;
-  struct inotify_event event;
-  if (read(watch,&event,sizeof event)==(ssize_t)sizeof event &&
-      event.mask==expected) return watch;
-  close(watch);
-  return -1;
-}
-static void discard_stage(stage_file *stage) {
-  if (stage->path && same_file(stage->path,&stage->identity))
-    unlinkpath(stage->path);
-  if (stage->watch>=0) close(stage->watch);
-  free(stage->path);
-  *stage=(stage_file){.watch=-1};
-}
-static void discard_spares(json_store *store) {
-  discard_stage(&store->spare);
-  discard_stage(&store->delayed);
-  store->grace=0;
-}
-static int reusable(stage_file *stage, pangu_slice bytes, int *busy) {
-  if (!stage->path) return -1;
-  int fd=open(stage->path,O_RDWR|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
-  if (fd<0) return -1;
-  struct stat st;
-  if (fstat(fd,&st) || !S_ISREG(st.st_mode) || st.st_nlink!=1 ||
-      st.st_dev!=stage->identity.st_dev || st.st_ino!=stage->identity.st_ino ||
-      st.st_size<=0 || (uint64_t)st.st_size>=bytes.len ||
-      st.st_uid!=geteuid() || (st.st_mode & 0777)!=0600 ||
-      /* A write lease fails for an outstanding reader or mapping. Avoid
-       * SIGIO's default termination if a scanner opens the private stage. */
-      fcntl(fd,F_SETSIG,SIGURG)<0)
-    goto fail;
-  if (fcntl(fd,F_SETLEASE,F_WRLCK)<0) {
-    if (busy && errno==EAGAIN) *busy=1;
-    goto fail;
+  if (end - p >= 4) {
+    h ^= (uint64_t)read32le(p) * prime1;
+    h = rotl64(h, 23) * prime2 + prime3;
+    p += 4;
   }
-  /* Only append services guarantee an unchanged input prefix. Missing
-   * watches, queue overflow and external modifications take the slow path. */
-  char events[4096];
-  if (stage->watch>=0 && st.st_size==stage->identity.st_size &&
-      st.st_mtim.tv_sec==stage->identity.st_mtim.tv_sec &&
-      st.st_mtim.tv_nsec==stage->identity.st_mtim.tv_nsec &&
-      read(stage->watch,events,sizeof events)<0 && errno==EAGAIN)
-    return fd;
-  char buffer[8192];
-  for (off_t off=0;off<st.st_size;) {
-    size_t n=(size_t)(st.st_size-off);
-    if (n>sizeof buffer) n=sizeof buffer;
-    if (pread(fd,buffer,n,off)!=(ssize_t)n || memcmp(buffer,bytes.data+off,n))
-      goto fail;
-    off+=(off_t)n;
+  while (p < end) {
+    h ^= (uint64_t)*p++ * prime5;
+    h = rotl64(h, 11) * prime1;
   }
-  stage->identity.st_size=st.st_size;
-  return fd;
-fail:
-  closefd(fd);
-  return -1;
-}
-/* Never budget the optional extra generation against space needed for
- * another full replacement. A failed space query disables this cache. */
-static int stage_room(const char *path,size_t len) {
-  struct statvfs fs;
-  return !statvfs(path,&fs) && fs.f_frsize &&
-         fs.f_bavail/2>len/fs.f_frsize;
+  h ^= h >> 33;
+  h *= prime2;
+  h ^= h >> 29;
+  h *= prime3;
+  return h ^ (h >> 32);
 }
 
-/* A reader can pin every other revision while a model is running. Don't
- * wait for it or write to its inode. Keep one blocked candidate for at
- * most two further commits, retrying all identity, lease and byte checks.
- * The extra link costs no new data blocks while the reader holds it. */
-static int take_stage(json_store *store,pangu_slice bytes) {
-  int busy=0;
-  int fd=reusable(&store->spare,bytes,&busy);
-  if (fd>=0) {
-    if (store->grace && (!--store->grace || !stage_room(store->path,bytes.len))) {
-      discard_stage(&store->delayed);
-      store->grace=0;
-    }
-    return fd;
+typedef struct {
+  char *path, *log_path;
+  int fd, manifest_fd;
+  uint64_t offset, last_hash, sequence;
+} json_store;
+
+#define FRAME_HEAD_LEN 40u
+#define FRAME_TAIL "#PGCOMMIT\n"
+#define FRAME_TAIL_LEN 10u
+#define FRAME_OVERHEAD (FRAME_HEAD_LEN + FRAME_TAIL_LEN)
+#define FRAME_ALIGN 512u
+
+static int read_exact(int fd, char *out, size_t len, uint64_t offset) {
+  size_t done = 0;
+  while (done < len) {
+    size_t chunk = len - done;
+    if (chunk > INT_MAX) chunk = INT_MAX;
+    uv_buf_t b = uv_buf_init(out + done, (unsigned)chunk);
+    uv_fs_t r;
+    int n = uv_fs_read(NULL, &r, fd, &b, 1, (int64_t)(offset + done), NULL);
+    uv_fs_req_cleanup(&r);
+    if (!n) return -2;
+    if (n < 0) return -1;
+    done += (size_t)n;
   }
-  if (store->delayed.path)
-    fd=reusable(&store->delayed,bytes,NULL);
-  if (fd<0) discard_stage(&store->delayed);
-  stage_file next=store->delayed;
-  store->delayed=(stage_file){.watch=-1};
-  store->grace=0;
-  /* Journal bursts also alternate user and assistant commits. Holding
-   * one leased-out candidate avoids a full copy and watch teardown on
-   * every turn. */
-  if (busy && bytes.len>=65536 &&
-      stage_room(store->spare.path,bytes.len)) {
-    store->delayed=store->spare;
-    store->grace=2;
-  } else discard_stage(&store->spare);
-  store->spare=next;
-  return fd;
+  return 0;
 }
-#endif
+static int writev_at(int fd, uv_buf_t *bufs, unsigned count, uint64_t offset) {
+  while (count) {
+    uv_fs_t r;
+    int z = uv_fs_write(NULL, &r, fd, bufs, count, (int64_t)offset, NULL);
+    uv_fs_req_cleanup(&r);
+    if (z <= 0) return -1;
+    offset += (uint64_t)z;
+    unsigned left = (unsigned)z;
+    while (left && count) {
+      if ((size_t)left < bufs[0].len) {
+        bufs[0].base += left;
+        bufs[0].len -= left;
+        left = 0;
+      } else {
+        left -= (unsigned)bufs[0].len;
+        bufs++;
+        count--;
+      }
+    }
+  }
+  return 0;
+}
+static int frame_header(char out[FRAME_HEAD_LEN + 1], uint64_t len,
+                        uint64_t hash) {
+  int n = snprintf(out, FRAME_HEAD_LEN + 1, "#PGJ3 %016llx %016llx\n",
+                   (unsigned long long)len, (unsigned long long)hash);
+  return n == (int)FRAME_HEAD_LEN ? n : -1;
+}
+static int frame_layout(uint64_t offset, uint64_t len, uint64_t *raw_out,
+                        uint64_t *end_out) {
+  if (!len || offset % FRAME_ALIGN || offset > UINT64_MAX - FRAME_OVERHEAD ||
+      len > UINT64_MAX - FRAME_OVERHEAD - offset)
+    return -1;
+  uint64_t raw = offset + FRAME_OVERHEAD + len;
+  uint64_t padding = (FRAME_ALIGN - raw % FRAME_ALIGN) % FRAME_ALIGN;
+  if (raw > UINT64_MAX - padding) return -1;
+  *raw_out = raw;
+  *end_out = raw + padding;
+  return 0;
+}
+static int write_frame(int fd, pangu_slice data, uint64_t offset,
+                       uint64_t *hash_out, uint64_t *end_out) {
+  uint64_t raw = 0, end = 0;
+  if (frame_layout(offset, data.len, &raw, &end)) return -1;
+  uint64_t hash = xxh64(data.data, data.len);
+  char head[FRAME_HEAD_LEN + 1];
+  int hn = frame_header(head, data.len, hash);
+  if (hn < 0) return -1;
+  /* Pad after the commit marker to a 512-byte boundary. Synchronous small
+   * appends otherwise rewrite the same partially filled filesystem sector on
+   * nearly every commit. Padding is deterministic from the payload length, so
+   * it costs no extra header bytes and normally only a few dozen bytes. */
+  static const char tail_padding[FRAME_TAIL_LEN + FRAME_ALIGN - 1] = FRAME_TAIL;
+  uint64_t padding = end - raw;
+  uint64_t tail_len = FRAME_TAIL_LEN + padding;
+  int wrote;
+  if (end - offset <= 2048) {
+    /* Pack small frames instead of depending on the platform's positional
+     * writev. Static libuv builds can otherwise emulate it with three separate
+     * positioned writes; the copy is bounded and small beside fdatasync. */
+    char packed[2048];
+    memcpy(packed, head, (size_t)hn);
+    memcpy(packed + hn, data.data, data.len);
+    memcpy(packed + hn + data.len, tail_padding, (size_t)tail_len);
+    wrote = write_at(fd, packed, (size_t)(end - offset), offset);
+  } else if (data.len <= INT_MAX && end - offset <= INT_MAX) {
+    uv_buf_t parts[3] = {
+        uv_buf_init(head, (unsigned)hn),
+        uv_buf_init((char *)data.data, (unsigned)data.len),
+        uv_buf_init((char *)tail_padding, (unsigned)tail_len)};
+    wrote = writev_at(fd, parts, 3, offset);
+  } else {
+    wrote = write_at(fd, head, (size_t)hn, offset) ||
+            write_at(fd, data.data, data.len, offset + (uint64_t)hn) ||
+            write_at(fd, tail_padding, (size_t)tail_len,
+                     offset + (uint64_t)hn + data.len);
+  }
+  if (wrote || syncdata(fd))
+    return -1;
+  *hash_out = hash;
+  *end_out = end;
+  return 0;
+}
+#define MANIFEST_SLOT_LEN 128u
+#define MANIFEST_LEN (2u * MANIFEST_SLOT_LEN)
+#define MANIFEST_MAGIC "PGJ3SLT1"
+
+static void put64le(char *out, uint64_t value) {
+  for (unsigned i = 0; i < 8; i++) out[i] = (char)(value >> (8*i));
+}
+static uint64_t get64le(const char *in) {
+  uint64_t value = 0;
+  for (unsigned i = 0; i < 8; i++)
+    value |= (uint64_t)(unsigned char)in[i] << (8*i);
+  return value;
+}
+static int decode_manifest_slot(const char slot[MANIFEST_SLOT_LEN],
+                                uint64_t *sequence, uint64_t *offset,
+                                uint64_t *hash) {
+  if (memcmp(slot, MANIFEST_MAGIC, 8)) return -1;
+  uint64_t seq = get64le(slot + 8), end = get64le(slot + 16);
+  uint64_t h = get64le(slot + 24), check = get64le(slot + 32);
+  if (!seq || !end || end % FRAME_ALIGN || xxh64(slot, 32) != check)
+    return -1;
+  for (size_t i = 40; i < MANIFEST_SLOT_LEN; i++)
+    if (slot[i]) return -1;
+  *sequence = seq;
+  *offset = end;
+  *hash = h;
+  return 0;
+}
+static pg_session_status read_manifest(int fd, uint64_t *sequence,
+                                       uint64_t *offset, uint64_t *hash) {
+  uv_fs_t r;
+  int n = uv_fs_fstat(NULL, &r, fd, NULL);
+  uint64_t size = n < 0 ? 0 : (uint64_t)r.statbuf.st_size;
+  uv_fs_req_cleanup(&r);
+  if (n < 0) return PG_SESSION_IO;
+  if (size != MANIFEST_LEN) return PG_SESSION_CORRUPT;
+  char manifest[MANIFEST_LEN];
+  int rc = read_exact(fd, manifest, sizeof manifest, 0);
+  if (rc) return rc == -1 ? PG_SESSION_IO : PG_SESSION_CORRUPT;
+  uint64_t seq[2] = {0, 0}, end[2] = {0, 0}, h[2] = {0, 0};
+  int valid[2] = {
+      !decode_manifest_slot(manifest, seq, end, h),
+      !decode_manifest_slot(manifest + MANIFEST_SLOT_LEN,
+                            seq + 1, end + 1, h + 1)};
+  if (!valid[0] && !valid[1]) return PG_SESSION_CORRUPT;
+  int newest = valid[1] && (!valid[0] || seq[1] > seq[0]);
+  *sequence = seq[newest];
+  *offset = end[newest];
+  *hash = h[newest];
+  return PG_SESSION_OK;
+}
+/* The manifest is a fixed-size, two-slot commit pointer. Each slot carries a
+ * sequence, checksum and zero padding; a partially written slot is therefore
+ * distinguishable from the previous slot without rename metadata traffic on
+ * every commit. The data frame itself is fdatasynced before its slot update.
+ * Power-loss durability of the commit-pointer update remains the same explicit
+ * platform follow-up as directory ordering was in the prior replacement
+ * journal; process-crash visibility is required by the storage contract. */
+static int write_manifest_slot(int fd, uint64_t sequence, uint64_t offset,
+                               uint64_t hash) {
+  char slot[MANIFEST_SLOT_LEN] = {0};
+  memcpy(slot, MANIFEST_MAGIC, 8);
+  put64le(slot + 8, sequence);
+  put64le(slot + 16, offset);
+  put64le(slot + 24, hash);
+  put64le(slot + 32, xxh64(slot, 32));
+  return write_at(fd, slot, sizeof slot,
+                  (sequence & 1u) * MANIFEST_SLOT_LEN);
+}
+static pg_session_status create_manifest(const char *path, uint64_t offset,
+                                         uint64_t hash, int *fd_out,
+                                         pg_session_diagnostic *diag) {
+  uv_fs_t r;
+  int fd = uv_fs_open(NULL, &r, path, O_RDWR | O_CREAT | O_EXCL, 0600, NULL);
+  uv_fs_req_cleanup(&r);
+  if (fd < 0) {
+    if (diag) diag->native_code = fd;
+    return PG_SESSION_IO;
+  }
+  int rc = uv_fs_ftruncate(NULL, &r, fd, MANIFEST_LEN, NULL);
+  uv_fs_req_cleanup(&r);
+  if (!rc) rc = write_manifest_slot(fd, 1, offset, hash);
+  if (!rc) rc = syncdata(fd);
+  if (rc) {
+    closefd(fd);
+    return PG_SESSION_IO;
+  }
+  /* Creation owns the only synchronization of this small fixed file. Later
+   * slot writes reuse the same blocks and only need process-crash visibility
+   * under the journal's established durability contract. */
+  *fd_out = fd;
+  return PG_SESSION_OK;
+}
+static int parse_frame_header(const char head[FRAME_HEAD_LEN], uint64_t *len,
+                              uint64_t *hash) {
+  unsigned long long n = 0, h = 0;
+  char canonical[FRAME_HEAD_LEN + 1];
+  char terminated[FRAME_HEAD_LEN + 1];
+  memcpy(terminated, head, FRAME_HEAD_LEN);
+  terminated[FRAME_HEAD_LEN] = 0;
+  if (sscanf(terminated, "#PGJ3 %llx %llx", &n, &h) != 2 ||
+      frame_header(canonical, n, h) < 0 ||
+      memcmp(head, canonical, FRAME_HEAD_LEN))
+    return -1;
+  *len = n;
+  *hash = h;
+  return 0;
+}
+static pg_session_status journal_replay(int fd, uint64_t committed,
+                                        uint64_t expected_hash,
+                                        pg_storage_receive receive, void *ctx,
+                                        pg_session_diagnostic *diag) {
+  if (!committed || committed > INT64_MAX) return PG_SESSION_CORRUPT;
+  uint64_t pos = 0, last_hash = 0, frame = 0;
+  while (pos < committed) {
+    frame++;
+    if (committed - pos < FRAME_OVERHEAD) {
+      if (diag) diag->line = frame;
+      return PG_SESSION_CORRUPT;
+    }
+    char head[FRAME_HEAD_LEN];
+    int rc = read_exact(fd, head, sizeof head, pos);
+    if (rc == -1) return PG_SESSION_IO;
+    if (rc) {
+      if (diag) diag->line = frame;
+      return PG_SESSION_CORRUPT;
+    }
+    uint64_t len = 0, hash = 0, raw = 0, end = 0;
+    if (parse_frame_header(head, &len, &hash) || len > SIZE_MAX ||
+        frame_layout(pos, len, &raw, &end) || end > committed) {
+      if (diag) diag->line = frame;
+      return PG_SESSION_CORRUPT;
+    }
+    char *payload = malloc((size_t)len);
+    if (!payload) return PG_SESSION_NOMEM;
+    rc = read_exact(fd, payload, (size_t)len, pos + FRAME_HEAD_LEN);
+    if (rc == -1) {
+      free(payload);
+      return PG_SESSION_IO;
+    }
+    char tail[FRAME_TAIL_LEN];
+    if (!rc) rc = read_exact(fd, tail, sizeof tail,
+                             pos + FRAME_HEAD_LEN + len);
+    pg_session_status z = PG_SESSION_CORRUPT;
+    if (rc == -1) z = PG_SESSION_IO;
+    else if (rc && diag) diag->line = frame;
+    if (!rc && !memcmp(tail, FRAME_TAIL, FRAME_TAIL_LEN) &&
+             payload[len - 1] == '\n' &&
+             !memchr(payload, '\n', (size_t)len - 1) &&
+             xxh64(payload, (size_t)len) == hash)
+      z = receive(ctx, (pangu_slice){payload, (size_t)len});
+    free(payload);
+    if (z != PG_SESSION_OK) {
+      if (z == PG_SESSION_CORRUPT && diag && !diag->line) diag->line = frame;
+      return z;
+    }
+    last_hash = hash;
+    pos = end;
+  }
+  if (pos == committed && last_hash == expected_hash) return PG_SESSION_OK;
+  if (diag && !diag->line) diag->line = frame;
+  return PG_SESSION_CORRUPT;
+}
+static char *sibling_path(const char *path, const char *suffix) {
+  size_t a = strlen(path), b = strlen(suffix);
+  if (a > SIZE_MAX - b - 1) return NULL;
+  char *out = malloc(a + b + 1);
+  if (out) {
+    memcpy(out, path, a);
+    memcpy(out + a, suffix, b + 1);
+  }
+  return out;
+}
 static void json_close(void *handle) {
-  json_store *store=handle;
-#ifdef PG_RECYCLE_LOG
-  discard_spares(store);
-  if (store->current_watch>=0) close(store->current_watch);
-#endif
-  free(store->history);
+  json_store *store = handle;
+  if (store->fd >= 0) closefd(store->fd);
+  if (store->manifest_fd >= 0) closefd(store->manifest_fd);
+  free(store->log_path);
   free(store->path);
   free(store);
 }
@@ -356,188 +525,216 @@ static pg_session_status journal_open(void *ctx, const pg_session_options *o,
   if (!o->path.len) return PG_SESSION_INVALID;
   char *path = copy_path(o->path);
   if (!path) return PG_SESSION_NOMEM;
-  json_store *store = calloc(1,sizeof(*store));
-  if (!store) { free(path); return PG_SESSION_NOMEM; }
-  store->path=path;
-#ifdef PG_RECYCLE_LOG
-  store->delayed.watch=store->spare.watch=store->current_watch=-1;
-#endif
-  pg_session_status status = o->create ? create_file(path, initial, diag)
-                                        : PG_SESSION_OK;
-  if (status == PG_SESSION_OK) {
-    status=file_read(path,receive,target,
-                     !o->read_only ? &store->history : NULL,&store->used,diag);
-    store->capacity=store->used;
-    if (status!=PG_SESSION_OK && o->create) unlinkpath(path);
+  char *log_path = sibling_path(path, ".journal");
+  if (!log_path) {
+    free(path);
+    return PG_SESSION_NOMEM;
+  }
+  json_store *store = calloc(1, sizeof(*store));
+  if (!store) {
+    free(log_path);
+    free(path);
+    return PG_SESSION_NOMEM;
+  }
+  store->path = path;
+  store->log_path = log_path;
+  store->fd = -1;
+  store->manifest_fd = -1;
+  pg_session_status status = PG_SESSION_OK;
+  int created = 0;
+  uv_fs_t r;
+  if (o->create) {
+    /* A manifest is the session's existence boundary. An orphan data file can
+     * only come from an interrupted creation or explicit manifest removal. */
+    int existing = uv_fs_open(NULL, &r, path, O_RDONLY, 0, NULL);
+    uv_fs_req_cleanup(&r);
+    if (existing >= 0) {
+      closefd(existing);
+      status = PG_SESSION_IO;
+    } else if (existing != UV_ENOENT) {
+      if (diag) diag->native_code = existing;
+      status = PG_SESSION_IO;
+    } else {
+      unlinkpath(log_path);
+      store->fd = uv_fs_open(NULL, &r, log_path,
+                             O_RDWR | O_CREAT | O_EXCL, 0600, NULL);
+      uv_fs_req_cleanup(&r);
+      if (store->fd < 0) status = PG_SESSION_IO;
+      else created = 1;
+    }
+    uint64_t end = 0, hash = 0;
+    if (status == PG_SESSION_OK &&
+        write_frame(store->fd, initial, 0, &hash, &end))
+      status = PG_SESSION_IO;
+    if (status == PG_SESSION_OK)
+      status = create_manifest(path, end, hash, &store->manifest_fd, diag);
+    if (status == PG_SESSION_OK) {
+      store->offset = end;
+      store->last_hash = hash;
+      store->sequence = 1;
+    }
+  } else {
+    store->manifest_fd = uv_fs_open(NULL, &r, path,
+                                    o->read_only ? O_RDONLY : O_RDWR, 0600, NULL);
+    uv_fs_req_cleanup(&r);
+    if (store->manifest_fd < 0) {
+      if (diag) diag->native_code = store->manifest_fd;
+      status = store->manifest_fd == UV_ENOENT ? PG_SESSION_NOT_FOUND
+                                               : PG_SESSION_IO;
+      store->manifest_fd = -1;
+    } else {
+      status = read_manifest(store->manifest_fd, &store->sequence,
+                             &store->offset, &store->last_hash);
+    }
+    if (status == PG_SESSION_OK) {
+      store->fd = uv_fs_open(NULL, &r, log_path,
+                             o->read_only ? O_RDONLY : O_RDWR, 0600, NULL);
+      uv_fs_req_cleanup(&r);
+      if (store->fd < 0) {
+        if (diag) diag->native_code = store->fd;
+        status = store->fd == UV_ENOENT ? PG_SESSION_NOT_FOUND : PG_SESSION_IO;
+        store->fd = -1;
+      }
+    }
+  }
+  if (status == PG_SESSION_OK)
+    status = journal_replay(store->fd, store->offset, store->last_hash,
+                            receive, target, diag);
+  if (status == PG_SESSION_OK && !o->read_only) {
+    /* Discard only bytes after the committed frame boundary. They are either
+     * a torn tail or a complete transaction whose manifest never adopted. */
+    int rc = uv_fs_ftruncate(NULL, &r, store->fd, (int64_t)store->offset, NULL);
+    uv_fs_req_cleanup(&r);
+    if (rc) status = PG_SESSION_IO;
   }
   if (status == PG_SESSION_OK) *out = store;
-  else json_close(store);
+  else {
+    json_close(store);
+    if (created) {
+      unlinkpath(path);
+      unlinkpath(log_path);
+    }
+  }
   return status;
-}
-static pg_session_status json_write(json_store *store, pangu_slice bytes) {
-  const char *path = store->path;
-  /* Build a replacement log in the same directory. rename is the adoption
-   * boundary: a failed pre-rename write leaves the old log byte-for-byte
-   * intact. fsync of the file protects process-crash reopen; parent-directory
-   * fsync / power-loss guarantees remain an explicit platform follow-up. */
-  static _Thread_local uint64_t temp_counter;
-  size_t plen = strlen(path);
-  if (plen > SIZE_MAX - 64)
-    return PG_SESSION_NOMEM;
-  char *temp = malloc(plen + 64);
-  if (!temp)
-    return PG_SESSION_NOMEM;
-  snprintf(temp, plen + 64, "%s.tmp.%llu.%llu", path,
-           (unsigned long long)uv_hrtime(),
-           (unsigned long long)++temp_counter);
-  uv_fs_t r;
-  int fd=-1;
-  size_t offset=0;
-#ifdef PG_RECYCLE_LOG
-  char *backup=NULL;
-  struct stat next={0};
-  int watch=-1;
-  fd=take_stage(store,bytes);
-  if (fd>=0) {
-    offset=(size_t)store->spare.identity.st_size;
-    backup=temp;
-    temp=store->spare.path;
-    store->spare.path=NULL;
-    watch=store->spare.watch;
-    store->spare.watch=-1;
-  }
-#endif
-  if (fd<0) {
-    fd = uv_fs_open(NULL,&r,temp,O_WRONLY | O_CREAT | O_EXCL,0600,NULL);
-    uv_fs_req_cleanup(&r);
-    if (fd<0) {
-#ifdef PG_RECYCLE_LOG
-      discard_spares(store);
-#endif
-      free(temp);
-      return PG_SESSION_IO;
-    }
-  }
-  int rc=writefrom(fd,bytes.data,bytes.len,offset);
-#ifdef PG_RECYCLE_LOG
-  if (fstat(fd,&next)) rc=-1;
-  if (watch>=0) watch=consume_event(watch,IN_MODIFY);
-  if (watch<0 && !rc)
-    watch=watch_stage(fd);
-#endif
-  if (closefd(fd)<0) rc=-1;
-#ifdef PG_RECYCLE_LOG
-  watch=consume_event(watch,IN_CLOSE_WRITE);
-  if (!rc && !same_file(temp,&next)) rc=-1;
-  if (!rc && same_file(path,&store->published)) {
-    if (!backup) {
-      backup=malloc(plen+64);
-      if (backup) snprintf(backup,plen+64,"%s.tmp.%llu.%llu",path,
-        (unsigned long long)uv_hrtime(),(unsigned long long)++temp_counter);
-    }
-    if (backup && !link(path,backup)) {
-      store->spare.path=backup;
-      store->spare.identity=store->published;
-      store->spare.watch=store->current_watch;
-      store->current_watch=-1;
-      backup=NULL;
-    }
-  }
-  free(backup);
-#endif
-  if (!rc) {
-    rc=uv_fs_rename(NULL,&r,temp,path,NULL);
-    uv_fs_req_cleanup(&r);
-  }
-#ifdef PG_RECYCLE_LOG
-  if (!rc) {
-    if (store->current_watch>=0) close(store->current_watch);
-    store->current_watch=watch;
-    store->published=next;
-  } else {
-    if (watch>=0) close(watch);
-    discard_spares(store);
-  }
-#endif
-#ifdef PG_RECYCLE_LOG
-  if (rc<0 && same_file(temp,&next)) unlinkpath(temp);
-#else
-  if (rc<0) unlinkpath(temp);
-#endif
-  free(temp);
-  return rc < 0 ? PG_SESSION_IO : PG_SESSION_OK;
-}
-
-static pg_session_status extend_log(json_store *s, pangu_slice data) {
-  if (!data.len || !data.data)
-    return PG_SESSION_CORRUPT;
-  if (data.len>SIZE_MAX-s->used) return PG_SESSION_NOMEM;
-  size_t n=s->used+data.len;
-  if (s->capacity<n) {
-    size_t cap=n>SIZE_MAX/2 ? n : n*2;
-    char *p=realloc(s->history,cap);
-    if (!p) return PG_SESSION_NOMEM;
-    s->history=p;
-    s->capacity=cap;
-  }
-  memcpy(s->history+s->used,data.data,data.len);
-  s->used=n;
-  return PG_SESSION_OK;
 }
 
 static pg_session_status journal_append(void *handle, pangu_slice data) {
-  json_store *s=handle;
-  if (!data.len || !data.data || data.data[data.len-1]!='\n')
+  json_store *s = handle;
+  if (!data.len || !data.data || data.data[data.len - 1] != '\n' ||
+      memchr(data.data, '\n', data.len - 1))
     return PG_SESSION_INVALID;
-  size_t before=s->used;
-  pg_session_status z=extend_log(s,data);
-  if (z==PG_SESSION_OK) z=json_write(s,(pangu_slice){s->history,s->used});
-  if (z!=PG_SESSION_OK) s->used=before;
-  return z;
+  if (s->fd < 0) return PG_SESSION_READ_ONLY;
+  uint64_t end = 0, hash = 0, sequence = s->sequence + 1;
+  if (!sequence || write_frame(s->fd, data, s->offset, &hash, &end) ||
+      write_manifest_slot(s->manifest_fd, sequence, end, hash))
+    return PG_SESSION_IO;
+  s->offset = end;
+  s->last_hash = hash;
+  s->sequence = sequence;
+  return PG_SESSION_OK;
 }
 
 #ifdef PANGU_AGENT_SQLITE
-static void sql_close(void *handle) { sqlite3_close(handle); }
-static pg_session_status sql_append(void *handle, pangu_slice bytes) {
-  sqlite3 *db=handle;
-  sqlite3_stmt *q=NULL;
-  int rc=sqlite3_prepare_v2(db,"INSERT INTO pangu_journal(record) VALUES(?)",-1,&q,NULL);
-  if (rc==SQLITE_OK)
-    rc=sqlite3_bind_text64(q,1,bytes.data,bytes.len,SQLITE_STATIC,SQLITE_UTF8);
-  if (rc==SQLITE_OK) rc=sqlite3_step(q);
-  int result=sqlite3_finalize(q);
-  return rc==SQLITE_DONE && result==SQLITE_OK && sqlite3_changes(db)==1
-      ? PG_SESSION_OK : PG_SESSION_IO;
+typedef struct {
+  sqlite3 *db;
+  sqlite3_stmt *insert;
+} sql_store;
+static void sql_dispose(sql_store *store) {
+  if (store->insert) {
+    sqlite3_finalize(store->insert);
+    store->insert=NULL;
+  }
+  if (store->db) {
+    sqlite3_close(store->db);
+    store->db=NULL;
+  }
 }
-static pg_session_status sql_replay(sqlite3 *db, int create, pangu_slice initial,
+static void sql_close(void *handle) {
+  sql_store *store=handle;
+  if (store->insert) {
+    sqlite3_finalize(store->insert);
+    store->insert=NULL;
+  }
+  /* Keep the hot journal append-oriented only while the writable owner is
+   * active. A clean close checkpoints and returns the database to rollback
+   * mode when no reader still pins a WAL frame, preserving dependency-free
+   * read-only opens and single-file copies. If a reader prevents that
+   * conversion, the consistent WAL files remain recoverable instead. */
+  /* A schema query makes externally committed schema frames visible before
+   * the mode change; otherwise SQLite can checkpoint this connection's stale
+   * schema image over a concurrent trigger/schema update. */
+  sqlite3_exec(store->db,"PRAGMA schema_version",NULL,NULL,NULL);
+  sqlite3_exec(store->db,"PRAGMA journal_mode=DELETE",NULL,NULL,NULL);
+  sql_dispose(store);
+  free(store);
+}
+static void sql_release_bindings(sqlite3_stmt *q) {
+  /* reset reports the previous step result, so neither call can be folded
+   * into the status of the next append. Clearing is required because record
+   * bytes are borrowed only for this call while the statement is cached. */
+  (void)sqlite3_reset(q);
+  (void)sqlite3_clear_bindings(q);
+}
+static pg_session_status sql_append(void *handle, pangu_slice bytes) {
+  sql_store *store=handle;
+  sqlite3 *db=store->db;
+  if (!store->insert) {
+    int rc=sqlite3_prepare_v2(db,"INSERT INTO pangu_journal(record) VALUES(?)",-1,&store->insert,NULL);
+    if (rc!=SQLITE_OK) return PG_SESSION_IO;
+  }
+  sqlite3_stmt *q=store->insert;
+  sql_release_bindings(q);
+  int rc=sqlite3_bind_text64(q,1,bytes.data,bytes.len,SQLITE_STATIC,SQLITE_UTF8);
+  if (rc==SQLITE_OK) rc=sqlite3_step(q);
+  int ok=rc==SQLITE_DONE && sqlite3_changes(db)==1;
+  sql_release_bindings(q);
+  return ok ? PG_SESSION_OK : PG_SESSION_IO;
+}
+static pg_session_status sql_replay(sql_store *store, int create, int writable,
+                                    pangu_slice initial,
                                     pg_storage_receive receive, void *target) {
+  sqlite3 *db=store->db;
   if (sqlite3_exec(db,"PRAGMA synchronous=FULL",NULL,NULL,NULL)!=SQLITE_OK)
     return PG_SESSION_IO;
+  /* This table is an append-only large-record journal. WAL avoids rewriting
+   * each dirty B-tree page through a rollback journal on every transaction;
+   * FULL still synchronizes every commit before success. A small page reduces
+   * frame payload amplification for the fixed revision records. Reopening a
+   * clean database starts in rollback mode because close restores single-file
+   * delivery, so writable opens opt back into WAL. A concurrent rollback-mode
+   * reader can temporarily pin the old mode; keeping that correct fallback is
+   * better than rejecting the session, while the uncontended hot path uses WAL. */
+  if (create && sqlite3_exec(db,"PRAGMA page_size=1024",NULL,NULL,NULL)!=SQLITE_OK)
+    return PG_SESSION_IO;
+  if (writable) {
+    int rc=sqlite3_exec(db,"PRAGMA journal_mode=WAL",NULL,NULL,NULL);
+    if (rc!=SQLITE_OK && (create || (rc!=SQLITE_BUSY && rc!=SQLITE_LOCKED)))
+      return PG_SESSION_IO;
+  }
   if (create && (sqlite3_exec(db,"CREATE TABLE pangu_journal(id INTEGER PRIMARY KEY,"
       "record TEXT NOT NULL)",NULL,NULL,NULL)!=SQLITE_OK ||
-      sql_append(db,initial)!=PG_SESSION_OK)) return PG_SESSION_IO;
+      sql_append(store,initial)!=PG_SESSION_OK)) return PG_SESSION_IO;
   sqlite3_stmt *q=NULL;
   if (sqlite3_prepare_v2(db,"SELECT id,record FROM pangu_journal ORDER BY id",
                          -1,&q,NULL)!=SQLITE_OK) return PG_SESSION_CORRUPT;
-  json_store log={0};
   pg_session_status z=PG_SESSION_OK;
   sqlite3_int64 id=0;
   int rc;
   while ((rc=sqlite3_step(q))==SQLITE_ROW) {
     const char *p=sqlite3_column_blob(q,1);
     int n=sqlite3_column_bytes(q,1);
-    if (sqlite3_column_int64(q,0)!=++id || !p || n<2 || p[n-1]!='\n' || memchr(p,'\n',(size_t)n-1)) {
+    if (sqlite3_column_int64(q,0)!=id+1 || !p || n<2 || p[n-1]!='\n' || memchr(p,'\n',(size_t)n-1)) {
       z=PG_SESSION_CORRUPT;
       break;
     }
-    z=extend_log(&log,(pangu_slice){p,(size_t)n});
+    id++;
+    z=receive(target,(pangu_slice){p,(size_t)n});
     if (z!=PG_SESSION_OK) break;
   }
   if (sqlite3_finalize(q)!=SQLITE_OK || (z==PG_SESSION_OK && rc!=SQLITE_DONE))
     z=PG_SESSION_IO;
-  if (z==PG_SESSION_OK)
-    z=log.used ? receive(target,(pangu_slice){log.history,log.used}) : PG_SESSION_CORRUPT;
-  free(log.history);
+  if (z==PG_SESSION_OK && !id)
+    z=PG_SESSION_CORRUPT;
   return z;
 }
 static pg_session_status sql_journal_open(void *ctx, const pg_session_options *o,
@@ -548,6 +745,8 @@ static pg_session_status sql_journal_open(void *ctx, const pg_session_options *o
   char *path = copy_path(o->path);
   if (!path) return PG_SESSION_NOMEM;
   sqlite3 *db = NULL;
+  sql_store *store=calloc(1,sizeof(*store));
+  if (!store) { free(path); return PG_SESSION_NOMEM; }
   pg_session_status status = o->create ? create_file(path, (pangu_slice){0}, diag)
                                         : PG_SESSION_OK;
   if (status == PG_SESSION_OK) {
@@ -555,17 +754,19 @@ static pg_session_status sql_journal_open(void *ctx, const pg_session_options *o
     if (rc == SQLITE_OK)
       rc = sqlite3_open_v2(path, &db, o->read_only ? SQLITE_OPEN_READONLY
                                                      : SQLITE_OPEN_READWRITE, NULL);
+    store->db=db;
     if (rc != SQLITE_OK) {
       if (diag) diag->native_code = rc;
       status = rc == SQLITE_CANTOPEN ? PG_SESSION_NOT_FOUND : PG_SESSION_IO;
     } else {
-      status = sql_replay(db, o->create, initial, receive, target);
+      status = sql_replay(store, o->create, !o->read_only, initial, receive, target);
     }
     if (status != PG_SESSION_OK) {
-      if (db) sqlite3_close(db);
+      sql_dispose(store);
+      free(store);
       if (o->create) unlinkpath(path);
-    } else *out = db;
-  }
+    } else *out = store;
+  } else free(store);
   free(path);
   return status;
 }

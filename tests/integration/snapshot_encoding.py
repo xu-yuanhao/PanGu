@@ -15,7 +15,20 @@ for backend in (["jsonl", "sqlite"] if sys.argv[2].upper() in {"ON", "TRUE", "1"
             raise RuntimeError(f"Unexpected {backend} workload: {rows}")
 
         if backend.startswith("jsonl"):
-            data = (Path(folder) / "session-0").read_bytes()
+            data = (Path(folder) / "session-0.journal").read_bytes()
+            records = []
+            pos = 0
+            while pos < len(data):
+                head = data[pos:pos + 40]
+                if len(head) != 40 or not head.startswith(b"#PGJ3 "):
+                    raise RuntimeError("Invalid JSONL frame header")
+                length = int(head[:-1].split(b" ")[1], 16)
+                payload_bytes = data[pos + 40:pos + 40 + length]
+                if len(payload_bytes) != length or data[pos + 40 + length:pos + 50 + length] != b"#PGCOMMIT\n":
+                    raise RuntimeError("Invalid JSONL frame")
+                records.append(payload_bytes)
+                raw = pos + 50 + length
+                pos = raw + ((512 - raw % 512) % 512)
             payload = int(re.search(r"\bpayload=(\d+)", result.stderr)[1])
-            if payload != len(data.partition(b"\n")[2]):
+            if payload != sum(len(record) for record in records[1:]):
                 raise RuntimeError(f"Incorrect {backend} published byte count")

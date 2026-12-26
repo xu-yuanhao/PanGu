@@ -39,7 +39,7 @@ static unsigned long descriptors(void) {
   return count;
 }
 #endif
-#include <curl/curl.h>
+#include "curl-lazy.h"
 #include <pangu/services/model.h>
 #include <pangu/services/schema.h>
 #include <pangu/services/tools.h>
