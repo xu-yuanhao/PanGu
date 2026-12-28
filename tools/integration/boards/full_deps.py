@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 import subprocess,hashlib,concurrent.futures
 def get(item):
  pkg,url=item
@@ -10,5 +11,8 @@ def get(item):
    subprocess.run(['tar','xf',str(dest)+'.tar','-C',dest,'--strip-components=1'],check=True)
    print(pkg,'ok',flush=True);return
  raise RuntimeError('failed to fetch verified archive: '+pkg)
+if sys.argv[1:] == ['pcre2']:
+ get(('pcre2','https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49'))
+ sys.exit(0)
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
  list(pool.map(get,[('libyaml','https://pyyaml.org/download/libyaml'),('expat','https://github.com/libexpat/libexpat/releases/download/R_2_11_0'),('zstd','https://github.com/facebook/zstd/releases/download/v1.6.0')]))

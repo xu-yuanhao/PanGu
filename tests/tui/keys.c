@@ -275,7 +275,19 @@ static void test_parse_key(void) {
 }
 
 static void test_decode_printable(void) {
-    char out[4];
+    char out[4] = {0};
+    pangu_tui_key key;
+    CHECK(pangu_tui_decode_printable((const uint8_t *)"\x1b[128512u", 9, out) == 4);
+    CHECK(memcmp(out, "\xf0\x9f\x98\x80", 4) == 0);
+    CHECK(pangu_tui_parse_key((const uint8_t *)out, 4, &key) && key.codepoint == 128512);
+    CHECK(pangu_tui_decode_printable((const uint8_t *)"\x1b[55296u", 8, out) == 0);
+    CHECK(pangu_tui_decode_printable((const uint8_t *)"\x1b[27;2;1114112~", 15, out) == 0);
+    CHECK(pangu_tui_decode_printable((const uint8_t *)"\x1b[27;2;4294967361~", 18, out) == 0);
+    CHECK(parse_is("\x1b[97::55296u", NULL));
+    CHECK(parse_is("\xc1\x81", NULL));
+    CHECK(parse_is("\xed\xa0\x80", NULL));
+    CHECK(parse_is("\xf4\x90\x80\x80", NULL));
+    CHECK(parse_is("\xf0\x9f\x98", NULL));
     CHECK(pangu_tui_decode_printable((const uint8_t *)"\x1b[57399u", 8, out) == 1 && out[0] == '0');
     CHECK(pangu_tui_decode_printable((const uint8_t *)"\x1b[57409u", 8, out) == 1 && out[0] == '.');
     CHECK(pangu_tui_decode_printable((const uint8_t *)"\x1b[57410u", 8, out) == 1 && out[0] == '/');

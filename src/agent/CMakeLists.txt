@@ -195,6 +195,18 @@ endif()
 add_executable(pangu_agent_cli "${PANGU_AGENT_ROOT}/examples/agent/cli.c"
   "${PANGU_AGENT_ROOT}/examples/agent/product.c")
 target_link_libraries(pangu_agent_cli PRIVATE PanGu::agent_app)
+# Keep release layout options local to the executable, including the
+# unprofiled first link. Installed SDK consumers retain their linker.
+if(PANGU_CLI_LLD)
+  # ELF LLD -O2 folds suffixes of mergeable read-only strings.
+  target_link_options(pangu_agent_cli PRIVATE -fuse-ld=lld "LINKER:--icf=safe"
+    "$<$<AND:$<PLATFORM_ID:Linux>,$<CONFIG:Release>>:LINKER:-O2>")
+endif()
+if(PANGU_CLI_SYMBOL_ORDER)
+  target_link_options(pangu_agent_cli PRIVATE
+    "LINKER:--symbol-ordering-file=${PANGU_CLI_SYMBOL_ORDER},--no-warn-symbol-ordering")
+  set_property(TARGET pangu_agent_cli APPEND PROPERTY LINK_DEPENDS "${PANGU_CLI_SYMBOL_ORDER}")
+endif()
 if(PANGU_SERVICES_DYNAMIC)
  target_compile_definitions(pangu_agent_app PRIVATE PANGU_APP_DYNAMIC=1)
  target_compile_definitions(pangu_agent_cli PRIVATE PANGU_CLI_DYNAMIC=1)
@@ -280,11 +292,6 @@ if(TARGET PanGu::services_deepseek)
  target_compile_definitions(pangu_agent_cli PRIVATE PANGU_AGENT_REAL=1 _POSIX_C_SOURCE=200809L)
 endif()
 if(TARGET PanGu::services_schema AND TARGET PanGu::services_tools)
- enable_language(CXX)
- pangu_static_cxx_runtime_without_libm()
- # Schema is a C ABI static bridge. Its C++ runtime dependencies are carried
- # by the library interface; do not switch the otherwise C-only product to the
- # C++ driver, which adds speculative libm/libgcc startup dependencies.
  target_link_libraries(pangu_agent_cli PRIVATE PanGu::services_tools PanGu::services_schema)
  target_compile_definitions(pangu_agent_cli PRIVATE PANGU_AGENT_SCHEMA=1)
 endif()
@@ -594,7 +601,6 @@ endif()
 if(BUILD_TESTING AND PANGU_AGENT_SQLITE AND UNIX AND TARGET PanGu::services_mcp AND TARGET PanGu::services_schema AND TARGET PanGu::services_tools)
  add_executable(pangu_agent_mcp_test "${PANGU_AGENT_ROOT}/tests/agent/mcp.c")
  target_link_libraries(pangu_agent_mcp_test PRIVATE PanGu::agent_app PanGu::services_mcp PanGu::services_tools PanGu::services_schema)
- set_property(TARGET pangu_agent_mcp_test PROPERTY LINKER_LANGUAGE CXX)
  if(MSVC)
   target_compile_options(pangu_agent_mcp_test PRIVATE /UNDEBUG)
  else()

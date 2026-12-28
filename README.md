@@ -52,7 +52,7 @@ Core 提供独立循环和可组合的执行能力。Agent 通过插件安装 Co
 
 ## 技术栈与性能
 
-- 业务与公开接口采用 **C17**；C++ 用于实际采用的组件桥接，汇编用于有测量依据的局部优化。公开接口使用 C ABI。
+- Core、Services、Agent 和 TUI 均以 **C17** 构建，公开接口使用 C ABI。完整产品和安装版 SDK 均无需 C++ 编译器。独立 ESP32 Arduino 示例的串口宿主由 Arduino 工具链编译，未参与产品构建。
 - CMake + CTest 管理构建与测试，依赖固定版本及许可证。依赖按实际模块链接，Core 可单独构建和安装。
 - JSON 优先采用 [yyjson](https://github.com/ibireme/yyjson)；HTTP/TLS 采用 [libcurl](https://curl.se/libcurl/)；事件、进程和文件平台能力采用 [libuv](https://docs.libuv.org/)；持久存储采用 [SQLite](https://www.sqlite.org/)。按实际消费者引入。Unicode、Schema、代码执行等能力同样复用成熟实现。
 - 性能按完整依赖计算：分发/安装体积、启动时间、空闲与运行内存、空闲 CPU、流式处理和多会话开销。固定场景分别测 Core、Agent、TUI，与采用的 Pi 快照对照；记录工具、输入、平台、编译选项和实测结果。
@@ -163,7 +163,7 @@ CLI 文件会话使用增量 JSONL。执行 `pangu_agent_cli create chat.jsonl -
 - 支持动态加载的 CLI 可指定 `--driver-plugin PATH`、`--storage-plugin PATH`、`--compaction-plugin PATH`、`--model-plugin PATH`、`--tools-plugin PATH`、`--resources-plugin PATH`、`--classifier-plugin PATH`，也可用 `--no-compaction` 或 `--no-classifier` 关闭对应能力。仅传入明确受信的本地原生库，加载会执行本机代码。每次启动重新选择，路径相对 `--cwd`。指定的库必须提供对应 ABI，加载失败会停止启动。`--plugin` 仍用于会话创建后加载扩展。
 
 - 自定义呈现可用 `--tui-demo --view-plugin PATH` 或 `--tui --view-plugin PATH`，即使没有构建内置 TUI。外部 Code Mode 使用 `--codemode-plugin PATH`，在首次执行时接收 `pg_codemode_config`。启用 `PANGU_AGENT_CODEMODE_ADAPTER` 可在没有 QuickJS 的情况下接入第三方实现。上述原生代码都需显式信任。示例见[安装消费者](tests/integration/agent-consumer)。
-- Linux 下运行 `python3 tools/integration/check_modules.py`，逐组安装到新目录，检查 CLI 和 SDK 的链接与替换行为。可传入 `git stdio http static` 等组合名限定本次验证。网络开关只控制 PanGu 的网络提供者。带 HTTPS 的 libgit2 会传递引入 TLS，要求完全移除时可使用 `offline` 组合，或选用关闭 HTTPS 的 libgit2。关闭 Schema 桥接时，Bedrock STS 所用的系统 libxml2 仍可能经 ICU 引入 C++ 运行库，`schema-no-xml` 组合另验两者都不启用时的依赖。
+- Linux 下运行 `python3 tools/integration/check_modules.py`，逐组安装到新目录，检查 CLI 和 SDK 的链接与替换行为。可传入 `git stdio http static` 等组合名限定本次验证。网络开关只控制 PanGu 的网络提供者。带 HTTPS 的 libgit2 会传递引入 TLS，要求完全移除时可使用 `offline` 组合，或选用关闭 HTTPS 的 libgit2。运行 `schema-full schema schema-no-xml` 可检查启用和关闭校验器、无 XML 时的直接及间接依赖。Bedrock STS 优先使用 Expat 2.4+，回退到未启用 ICU 的 libxml2。
 
 需要持久执行时，在根构建配置中加 `-DPANGU_INSTALL_DURABLE=ON`。安装后链接
 `PanGu::agent_durable`，由宿主通过 `pg_plugin_install` 注册 `pg_agent_durable_plugin()`，
@@ -193,7 +193,7 @@ done
 
 该包发现 Core、Services、SQLite、libuv 和 utf8proc；Agent app 自动选入服务宿主。
 关闭 `PANGU_BUILD_TUI` 后 SDK 与 CLI 的确定性模型保存重开仍可用。
-当前 CLI 组合另链接模型、文件工具及 Schema 桥接，构建桥接需要 C++17；
+当前 CLI 组合另链接模型、文件工具及 C17 Schema 校验器，正则使用 PCRE2-8；
 外部 SDK 示例仅启用 C 语言。系统依赖需由目标环境提供，安装不复制系统动态库。
 
 Linux 上可用 `python3 tools/integration/profile_read.py --help` 查看安装版 PTY 对照参数。
@@ -216,7 +216,7 @@ Release 安装版，`--node` 与 `--pi-cli` 指向固定 Pi 快照的运行时�
 
 Linux 开发组合可通过 `python3 tools/integration/check.py all --build-dir build/product` 配置并验证 Core、服务、Agent、TUI 和跨层场景。`PANGU_BUILD_SERVICES`、`PANGU_BUILD_AGENT` 是独立组合开关；Core 专项关闭它们和 TUI，保持基础依赖闭包。
 
-确定性会话演示：`build/product/src/agent/pangu_agent_cli create build/product/demo.jsonl --demo "hello"`；重开用 `open build/product/demo.jsonl`，终端交互演示用 `open build/product/demo.jsonl --tui-demo`。这些入口明确使用确定性模型，不代表真模型产品验收。跨层 `integration_product` 则通过本地 HTTP 模型协议、实际文件工具和 JSONL/SQLite 完成结果回送、取消复用及保存重开。生产 Schema 能力使用 Valijson 的 C++17 实现与公开 C ABI；依赖版本/许可见 `deps/README.md`。
+确定性会话演示：`build/product/src/agent/pangu_agent_cli create build/product/demo.jsonl --demo "hello"`；重开用 `open build/product/demo.jsonl`，终端交互演示用 `open build/product/demo.jsonl --tui-demo`。这些入口明确使用确定性模型，不代表真模型产品验收。跨层 `integration_product` 则通过本地 HTTP 模型协议、实际文件工具和 JSONL/SQLite 完成结果回送、取消复用及保存重开。生产 Schema 能力使用 [C17 校验器](src/services/schema.c)、yyjson 和 PCRE2，保留公开 C ABI；依赖版本/许可见 `deps/README.md`。
 
 当前 CLI/TUI 真模型工具闭环已有各角色脱敏验证，会话树/压缩与持久队列已有确定性集成场景；CLI/app 的用户及显式受信项目配置、skill/模板和reload已有离线协议与保存重开验证；交互资源管理、MCP 和 Durable 的集成用例见 tests/integration/。确定性整机与真实模型结果分别记录，不能互相代替。
 
@@ -225,6 +225,8 @@ Linux 开发组合可通过 `python3 tools/integration/check.py all --build-dir 
 CLI 用 `--approval ask` 或 `--approval never` 选择同一策略；`ask` 配合 `--tui` 使用呈现插件应答，没有应答者时工具返回审批 unavailable。安装后的实际 MCP 工具询问、禁止执行及保存重开见 [CLI 安装消费者](tests/integration/agent-consumer/cli.cmake)。
 
 CLI 通过 `--mcp-config file` 加载显式 MCP 配置，可同时组合 stdio 与 Streamable HTTP 服务；HTTP 能力按 `PANGU_SERVICES_MCP_HTTP` 构建选项选择。配置格式、认证头和当前支持边界见 [Agent 示例说明](examples/agent/README.md)。安装 SDK 的 HTTP 工具调用、保存及无服务器重开见 [HTTP 应用消费者](tests/integration/agent-consumer/mcp-http.c)。
+
+Linux 上可用 `python3 tools/integration/check_modules.py schema-full schema schema-no-xml` 检查安装版的链接和裁剪。校验器对照见 [Linux 原始测量](docs/measurements/schema-c17-linux.json)。同一份 [校验基准](tests/integration/profile-schema.c) 分别链接前后两版 SDK，生成两个可执行文件，再运行 `python3 tools/integration/profile_schema.py OLD NEW result.json`。每组交替运行 11 对，每次校验 10000 次。整机另测 `profile_product.py`、`profile_read.py` 和 `profile_agent.py`。
 
 ## 重装恢复
 
@@ -240,9 +242,9 @@ Bun 摘录按固定上游文件与 SHA-256 恢复，PR/commit API 元数据重�
 原 API 响应的字节格式和 PR 当前状态不属于固定源码。参考工作区未发现本地修改，
 Bun 五份源码已与固定上游逐字节核对。
 
-构建需要 C17、CMake、pkg-config；默认服务的 Schema 桥接另需 C++17。
+构建需要 C17、CMake、pkg-config；默认服务的 Schema 校验另需启用 Unicode 的 libpcre2-8 10.42+。
 系统开发依赖见 [依赖清单](deps/README.md)（curl、libuv、SQLite、utf8proc、
-libgit2、libyaml；图片与 PCRE2 按组合选择）。回归工具需要 Python 3，
+libgit2、libyaml、Expat；图片和溢出分类按组合选择）。回归工具需要 Python 3，
 Pi 差分另需支持原生 TypeScript 的 Node.js/npm；运行
 `python3 tools/integration/prepare_pi_diff.py`（完整入口另加 `--full-runtime`）
 重建隔离依赖。Android 库编译另需 NDK，其他平台按 `cmake/` 工具链配置。

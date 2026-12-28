@@ -70,7 +70,7 @@ public:
 
     /// Construct a PicoJsonArray referencing an empty array.
     PicoJsonArray()
-      : m_value(emptyArray) { }
+      : m_value(emptyArray()) { }
 
     /**
      * @brief   Construct a PicoJsonArray referencing a specific PicoJson
@@ -115,8 +115,11 @@ public:
 private:
 
     /// Shared picojson::value instance used to represent empty array.
-    static inline const picojson::value emptyArray =
-        picojson::value(picojson::array_type, false);
+    static const picojson::value &emptyArray()
+    {
+        static const picojson::value value(picojson::array_type, false);
+        return value;
+    }
 
     /// Reference to the contained value
     const picojson::value &m_value;
@@ -142,7 +145,7 @@ public:
 
     /// Construct a PicoJsonObject referencing an empty object singleton.
     PicoJsonObject()
-      : m_value(emptyObject) { }
+      : m_value(emptyObject()) { }
 
     /**
      * @brief   Construct a PicoJsonObject referencing a specific PicoJson
@@ -199,8 +202,11 @@ public:
 private:
 
     /// Shared picojson::value instance used to represent empty object.
-    static inline const picojson::value emptyObject =
-        picojson::value(picojson::object_type, false);
+    static const picojson::value &emptyObject()
+    {
+        static const picojson::value value(picojson::object_type, false);
+        return value;
+    }
 
     /// Reference to the contained object
     const picojson::value &m_value;
@@ -260,7 +266,7 @@ public:
 
     /// Construct a wrapper for the empty object singleton
     PicoJsonValue()
-      : m_value(emptyObject) { }
+      : m_value(emptyObject()) { }
 
     /// Construct a wrapper for a specific PicoJson value
     PicoJsonValue(const picojson::value &value)
@@ -450,8 +456,11 @@ public:
 private:
 
     /// Shared PicoJson value instance used to represent an empty object
-    static inline const picojson::value emptyObject =
-        picojson::value(picojson::object_type, false);
+    static const picojson::value &emptyObject()
+    {
+        static const picojson::value value(picojson::object_type, false);
+        return value;
+    }
 
     /// Reference to the contained PicoJson value.
     const picojson::value &m_value;

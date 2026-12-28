@@ -52,7 +52,21 @@ static void fail(int line) {
 static void send_text(const char *s) {
   CHECK(write(fd,s,strlen(s))==(ssize_t)strlen(s));
 }
-static long ticks(void) {
+/* Optional whole-device counters. Keep the scored path free of extra I/O. */
+static const char *block_stat;
+struct disk_io { long long reads, sectors, ms; };
+static struct disk_io startup_io, echo_io;
+static long startup_user, startup_system, startup_major, startup_minor;
+static void block_sample(struct disk_io *out, int sign) {
+  long long n, merged, blocks, ms;
+  FILE *f=fopen(block_stat,"r");
+  CHECK(f && fscanf(f,"%lld %lld %lld %lld",&n,&merged,&blocks,&ms)==4);
+  fclose(f);
+  out->reads+=sign*n;
+  out->sectors+=sign*blocks;
+  out->ms+=sign*ms;
+}
+static long ticks(int initial) {
   char path[64], buf[1024];
   snprintf(path,sizeof path,"/proc/%d/stat",child);
   FILE *f=fopen(path,"r");
@@ -60,11 +74,17 @@ static long ticks(void) {
   char *p=strrchr(buf,')');
   CHECK(p);
   p=strtok(p+1," ");
-  for(int i=3;i<14;i++) { CHECK(p); p=strtok(NULL," "); }
+  for(int i=3;i<14;i++) {
+    CHECK(p);
+    if(initial && i==10) startup_minor=atol(p);
+    if(initial && i==12) startup_major=atol(p);
+    p=strtok(NULL," ");
+  }
   CHECK(p);
   long u=atol(p);
   p=strtok(NULL," ");
   CHECK(p);
+  if(initial) { startup_user=u; startup_system=atol(p); }
   return u+atol(p);
 }
 static void spawn(char **args,int interactive,int profile) {
@@ -206,17 +226,21 @@ static void product(const char *port) {
     args[n++]="--prompt";
     args[n++]=live?(char*)ask:many?"history":"C06 fixed input";
   }
+  if(block_stat) block_sample(&startup_io,-1);
   spawn(args,tui,0);
   if(tui) {
     until("Current leaf:"); ready=now()-start;
+    if(block_stat) block_sample(&startup_io,1);
     idle_rss=resident_kib(); CHECK(idle_rss>0);
-    long cpu=ticks(); usleep(500000);
-    idle_cpu=(ticks()-cpu)*1000./sysconf(_SC_CLK_TCK);
+    long cpu=ticks(1); usleep(500000);
+    idle_cpu=(ticks(0)-cpu)*1000./sysconf(_SC_CLK_TCK);
     for(int i=0;i<(many?64:1);i++) {
+      if(block_stat) block_sample(&echo_io,-1);
       double a=now();
       const char *prompt=live?ask:many?"history":"C06 fixed input";
       send_text(prompt);
       if(!live && !many) { until(prompt); echo=now()-a; }
+      if(block_stat) block_sample(&echo_io,1);
       double b=now();
       send_text("\r");
       if(stream) {until("part-000"); first=now()-b; until("part-063");}
@@ -272,7 +296,13 @@ static void product(const char *port) {
   }
 }
 int main(int argc,char **argv) {
-  if(argc!=3) return 2;
+  if(argc!=3 && argc!=4) return 2;
+  if(argc==4) {
+    if(!strstr(argv[1],"tui")) return 2;
+    if(!strcmp(argv[3],"arm32")) block_stat="/sys/block/mmcblk0/stat";
+    else if(!strcmp(argv[3],"arm64")) block_stat="/sys/block/vda/stat";
+    else return 2;
+  }
   kind=argv[1]; live=strstr(kind,"live")!=NULL; tui=strstr(kind,"tui")!=NULL;
   many=strstr(kind,"long")!=NULL; stream=!strcmp(kind,"stream-tui");
   sqlite=strstr(kind,"sql")!=NULL;
@@ -285,7 +315,15 @@ int main(int argc,char **argv) {
     peak=finish(0);
     elapsed=now()-start;
   } else product(argv[2]);
-  printf("METRIC {\"case\":\"%s\",\"peak_kib\":%ld,\"reopen_kib\":%ld,"
+  if(block_stat) {
+    printf("METRIC {\"startup_io\":{\"reads\":%lld,\"sectors\":%lld,\"read_ms\":%lld,"
+           "\"user_ticks\":%ld,\"sys_ticks\":%ld,\"hz\":%ld,\"majflt\":%ld,\"minflt\":%ld},",
+           startup_io.reads,startup_io.sectors,startup_io.ms,startup_user,startup_system,sysconf(_SC_CLK_TCK),
+           startup_major,startup_minor);
+    printf("\"echo_io\":{\"reads\":%lld,\"sectors\":%lld,\"read_ms\":%lld},",
+           echo_io.reads,echo_io.sectors,echo_io.ms);
+  } else printf("METRIC {");
+  printf("\"case\":\"%s\",\"peak_kib\":%ld,\"reopen_kib\":%ld,"
          "\"idle_rss_kib\":%ld,\"startup_ms\":%.3f,\"idle_cpu_ms\":%.3f,\"echo_ms\":%.3f,"
          "\"first_ms\":%.3f,\"work_ms\":%.3f,\"elapsed_ms\":%.3f,\"output_bytes\":%zu}\n",
          kind,peak,reopen_peak,idle_rss,ready,idle_cpu,echo,first,work,elapsed,total);

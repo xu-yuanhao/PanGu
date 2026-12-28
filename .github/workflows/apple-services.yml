@@ -13,9 +13,9 @@ jobs:
           persist-credentials: false
       - run: |
           test "$(uname -m)" = arm64
-          brew install pkgconf curl libuv utf8proc libyaml libgit2 ripgrep fd libxml2 openssl@3 zstd gdk-pixbuf
-          export PKG_CONFIG_PATH="$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix libxml2)/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig"
-          export CMAKE_PREFIX_PATH="$(brew --prefix curl):$(brew --prefix libxml2):$(brew --prefix openssl@3):$(brew --prefix)"
+          brew install pkgconf curl libuv utf8proc libyaml libgit2 ripgrep fd expat pcre2 openssl@3 zstd gdk-pixbuf
+          export PKG_CONFIG_PATH="$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix expat)/lib/pkgconfig:$(brew --prefix)/lib/pkgconfig"
+          export CMAKE_PREFIX_PATH="$(brew --prefix curl):$(brew --prefix expat):$(brew --prefix openssl@3):$(brew --prefix)"
           cmake -S src/services -B build/apple -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DPANGU_SERVICES_IMAGES=ON
           cmake --build build/apple --target pangu_check_services -j3
           ctest --test-dir build/apple -L services --output-on-failure -j2
@@ -50,6 +50,7 @@ jobs:
           dep uv https://codeload.github.com/libuv/libuv/tar.gz/e9f29cb984231524e3931aa0ae2c5dae1a32884e -DLIBUV_BUILD_SHARED=OFF -DLIBUV_BUILD_TESTS=OFF
           sed 's/-l:libuv.a/-luv/g' "$prefix/lib/pkgconfig/libuv-static.pc" > "$prefix/lib/pkgconfig/libuv.pc"
           dep utf8proc https://codeload.github.com/JuliaStrings/utf8proc/tar.gz/34db3f7954e9298e89f42641ac78e0450f80a70d -DUTF8PROC_ENABLE_TESTING=OFF
+          dep pcre2 https://codeload.github.com/PCRE2Project/pcre2/tar.gz/refs/tags/pcre2-10.46 -DPCRE2_BUILD_TESTS=OFF -DPCRE2_BUILD_PCRE2GREP=OFF -DPCRE2_SUPPORT_UNICODE=ON
           dep curl https://codeload.github.com/curl/curl/tar.gz/400fffa90f30c7a2dc762fa33009d24851bd2016 -DBUILD_CURL_EXE=OFF -DCURL_USE_SECTRANSP=ON -DCURL_USE_OPENSSL=OFF -DCURL_USE_LIBPSL=OFF -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON -DCURL_DISABLE_INSTALL=OFF -DHTTP_ONLY=ON -DCURL_USE_LIBSSH2=OFF -DUSE_NGHTTP2=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF
           cmake -S src/services -B build/apple "${common[@]}" -DCMAKE_FIND_ROOT_PATH="$prefix" -DCMAKE_PREFIX_PATH="$prefix" -DCURL_DIR="$prefix/lib/cmake/CURL" -DPANGU_SERVICES_RESOURCES=OFF -DPANGU_SERVICES_MCP=OFF -DPANGU_SERVICES_MCP_HTTP=OFF -DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON -DCMAKE_DISABLE_FIND_PACKAGE_LibXml2=ON -DCMAKE_DISABLE_FIND_PACKAGE_zstd=ON
           cmake --build build/apple --target pangu_services_embed pangu_services_host_test pangu_services_execution_test pangu_services_deepseek -j3

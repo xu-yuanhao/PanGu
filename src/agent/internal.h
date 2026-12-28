@@ -8,6 +8,12 @@
 
 #include <yyjson.h>
 /* In-tree Core ownership sharing; not part of the installed public ABI. */
+/* Each successful copy or pin owns one immutable reference. Pin only
+ * messages from the shared allocator, on their single owner thread.
+ * Drop after the last use, including on draft rollback. NULL drop is safe. */
+pangu_status pangu_shared_copy(const pangu_message *, const pangu_message **);
+pangu_status pangu_shared_pin(const pangu_message *);
+void pangu_shared_drop(const pangu_message *);
 pangu_status pangu_core_create_shared(pangu_core **);
 pangu_status pangu_core_retain_shared(pangu_core *, const pangu_message *);
 typedef struct {
@@ -18,7 +24,7 @@ typedef struct {
 typedef struct {
   uint64_t parent, first_kept;
   pg_entry_kind kind;
-  pangu_core *value, *input;
+  const pangu_message *value, *input;
   char *label;
   size_t label_len;
   /* Tagged payload is API for MODEL, serialized JSON for ROUTE. */
@@ -97,7 +103,8 @@ void pg_document_watches_adopt(pangu_session *, yyjson_val *, int replay);
 void pg_document_watches_close(pangu_session *);
 pg_session_status pg_approval_decode(yyjson_val *, char **);
 pg_session_status pg_approval_recover(pangu_session *);
-pg_session_status pg_input_copy(const pangu_message *, pangu_core **);
+pg_session_status pg_input_copy(const pangu_message *, const pangu_message **);
+pg_session_status pg_node_set_input(pg_tree_node *, const pangu_message *);
 pg_session_status pg_input_attach(pangu_session *, const pangu_message *);
 pg_session_status pg_raw_queues_restore(yyjson_val *, const pangu_core *, pangu_core **);
 pangu_status pg_run_summary(pangu_session *, pangu_core *, const pangu_message *,

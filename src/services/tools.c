@@ -7,6 +7,7 @@
 #include <pangu/services/images.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../byte-search.h"
 #include <uv.h>
 #include <yyjson.h>
 #define SL(s) ((pangu_slice){s, sizeof(s) - 1})
@@ -401,14 +402,19 @@ static pangu_status edit_file(file_tools *f, pangu_core *owner,
     yyjson_val *e = yyjson_arr_get(edits, i);
     yyjson_val *a = yyjson_obj_get(e, "oldText"), *b = yyjson_obj_get(e, "newText");
     if (!yyjson_is_str(a) || !yyjson_is_str(b) || !yyjson_get_len(a)) { st = PANGU_TOOL_ERROR; goto done; }
-    size_t len = 0, newlen = 0, matches = 0;
+    size_t len = 0, newlen = 0;
     r[i].needle = normalize_lf(yyjson_get_str(a), yyjson_get_len(a), &len);
     char *replacement_text = normalize_lf(yyjson_get_str(b), yyjson_get_len(b), &newlen);
     r[i].replacement = (pangu_slice){replacement_text, newlen};
     if (!r[i].needle || !replacement_text) { st = PANGU_NOMEM; goto done; }
-    for (size_t j = 0; j <= n && len <= n-j; ++j)
-      if (!memcmp(old+j, r[i].needle, len)) { r[i].start = j; ++matches; }
-    if (matches != 1) { st = PANGU_TOOL_ERROR; goto done; }
+    size_t first = pg_find_bytes(old, n, r[i].needle, len);
+    /* A second occurrence can overlap the first one. */
+    if (first == SIZE_MAX ||
+        pg_find_bytes(old + first + 1, n - first - 1, r[i].needle, len) != SIZE_MAX) {
+      st = PANGU_TOOL_ERROR;
+      goto done;
+    }
+    r[i].start = first;
     r[i].len = len;
 
 

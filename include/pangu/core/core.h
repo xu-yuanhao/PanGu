@@ -141,6 +141,16 @@ pangu_status pangu_core_append(pangu_core *core, const pangu_message *message);
  * The pointer array itself is private; fetch individual messages by index. */
 size_t pangu_core_message_count(const pangu_core *core);
 const pangu_message *pangu_core_message_at(const pangu_core *core, size_t index);
+/* Invoke visit once on the caller thread with one leading text system
+ * message replacing every system message in source. Other message blocks are
+ * borrowed in order. The read-only view and its slices expire on return.
+ * Keep source and prompt.data[0..len) alive and immutable through the call.
+ * The index uses the source allocator or malloc for allocator-free event
+ * views. Allocation or argument errors skip visit. No cancellation polling.
+ * The visitor status is propagated. */
+typedef pangu_status (*pangu_message_view_fn)(void *ctx, const pangu_core *view);
+pangu_status pangu_core_with_system_prompt(const pangu_core *source,
+    pangu_slice prompt, pangu_message_view_fn visit, void *ctx);
 /* Reset retains a replayed system prompt/section/tool baseline, clears queues
  * and runtime errors, and preserves subscribers. Allocation failure is atomic. */
 pangu_status pangu_core_reset(pangu_core *core);

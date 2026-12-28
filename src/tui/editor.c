@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../byte-search.h"
 #include <utf8proc.h>
 
 typedef struct snapshot {
@@ -443,9 +444,8 @@ pangu_tui_status pg_editor_search(pangu_tui_editor *e, const char *q,
   if (!e || e->search_query || (!q && n) || n > PTRDIFF_MAX)
     return PANGU_TUI_INVALID;
   for (snapshot *h = e->history; h; h = h->next)
-    for (size_t i = 0; n <= h->length && i <= h->length - n; i++)
-      if (!n || !memcmp(h->text + i, q, n))
-        return replace(e, 0, e->length, h->text, h->length, 1);
+    if (pg_find_bytes(h->text, h->length, q, n) != SIZE_MAX)
+      return replace(e, 0, e->length, h->text, h->length, 1);
   return PANGU_TUI_OK;
 }
 /* Codex bottom_pane/chat_composer/history_search.rs and
@@ -653,6 +653,12 @@ static pg_edit_action search_key(pangu_tui_editor *e, const uint8_t *d,
 pg_edit_action pg_editor_key(pangu_tui_editor *e, const uint8_t *d, size_t n) {
   if (!e || !d || !n)
     return PG_EDIT_NONE;
+  /* Unmodified printable bytes cannot encode a command. Keep one insert
+   * per key for selection, undo and history semantics. */
+  if (!e->search_query && n == 1 && d[0] >= 32 && d[0] < 127) {
+    e->yanked = e->killing = 0;
+    return pg_editor_insert(e, (const char *)d, 1) ? PG_EDIT_ERROR : PG_EDIT_CHANGED;
+  }
   pangu_tui_key k;
   if (!pangu_tui_parse_key(d, n, &k) || k.event_type == PANGU_KEY_RELEASE)
     return PG_EDIT_NONE;

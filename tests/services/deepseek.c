@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <yyjson.h>
+#include <uv.h>
 #define CHECK(x)                                                               \
   do {                                                                         \
     if (!(x)) {                                                                \
@@ -189,6 +190,27 @@ static void direct_options(pg_scope *root) {
   CHECK(seen == 2);
   pg_lease_release(service);
 }
+typedef struct {
+  const pg_model_catalog_service *api;
+  void *ctx;
+  uv_barrier_t *start;
+  const pg_model_entry *entry;
+  const pg_inference_service *tasks;
+  void *task_ctx;
+  const pg_inference_entry *task;
+} catalog_reader;
+
+static void read_builtin(void *arg) {
+  catalog_reader *reader = arg;
+  uv_barrier_wait(reader->start);
+  const pg_model_entry *m = reader->api->find(reader->ctx,SL("openai"),SL("gpt-4o"));
+  CHECK(m && m->max_tokens == 16384 && m->context_window == 128000);
+  CHECK(m->model.metadata_json.len && m->model.metadata_json.data[0] == '{');
+  reader->entry = m;
+  reader->task = reader->tasks->at(reader->task_ctx,0);
+  CHECK(reader->task && reader->task->model.metadata_json.len);
+}
+
 static void builtin_catalog(void) {
   pg_host *host;
   pg_scope *defaults, *custom;
@@ -201,6 +223,39 @@ static void builtin_catalog(void) {
   const pg_model_catalog_service *api = pg_lease_table(lease);
   void *ctx = pg_lease_context(lease);
   size_t count = api->count(ctx);
+  /* Concurrent first access must publish a complete, stable borrowed entry. */
+  uv_barrier_t start;
+  uv_thread_t threads[4];
+  catalog_reader readers[4];
+  pg_lease *tasks;
+  CHECK(pg_service_acquire(root,PG_NAME(PG_INFERENCE_SERVICE),1,&tasks)==PG_OK);
+  const pg_inference_service *inference=pg_lease_table(tasks);
+  void *task_ctx=pg_lease_context(tasks);
+  CHECK(uv_barrier_init(&start,4) == 0);
+  for (size_t i = 0; i < 4; ++i) {
+    readers[i] = (catalog_reader){api,ctx,&start,NULL,inference,task_ctx,NULL};
+    CHECK(uv_thread_create(&threads[i],read_builtin,&readers[i]) == 0);
+  }
+  for (size_t i = 0; i < 4; ++i) {
+    CHECK(uv_thread_join(&threads[i]) == 0);
+    CHECK(readers[i].entry == readers[0].entry);
+    CHECK(readers[i].task == readers[0].task);
+  }
+  uv_barrier_destroy(&start);
+  size_t n=inference->count(task_ctx);
+  CHECK(n && !inference->at(task_ctx,n));
+  for (size_t i=0;i<n;i++) {
+    const pg_inference_entry *e=inference->at(task_ctx,i);
+    CHECK(e && e->model.id.len && e->model.provider.len && e->model.api.len);
+    yyjson_doc *doc=yyjson_read(e->model.metadata_json.data,e->model.metadata_json.len,0);
+    CHECK(doc);
+    yyjson_val *obj=yyjson_doc_get_root(doc);
+    CHECK(yyjson_equals_strn(yyjson_obj_get(obj,"id"),e->model.id.data,e->model.id.len));
+    CHECK(yyjson_equals_strn(yyjson_obj_get(obj,"provider"),e->model.provider.data,e->model.provider.len));
+    CHECK(yyjson_equals_strn(yyjson_obj_get(obj,"api"),e->model.api.data,e->model.api.len));
+    yyjson_doc_free(doc);
+  }
+  pg_lease_release(tasks);
   CHECK(count > 0);
   for (size_t i = 0; i < count; ++i) {
     const pg_model_entry *m = api->at(ctx,i);
@@ -406,6 +461,9 @@ static void protocol_run(const char *json, fixture *f, pangu_tool *tool, const c
     tool->has_constrained_sampling=tool->constrained_sampling=1;
     loop.request_options_json=SL("{\"maxTokens\":12,\"azureDeploymentName\":\"explicit\","
         "\"azureApiVersion\":\"override\",\"sessionId\":\"012345678901234567890123456789012345678901234567890123456789abcde\"}");
+    if (!strcmp(mode,"azure-unicode"))
+      loop.request_options_json=SL("{\"maxTokens\":12,\"azureDeploymentName\":\"explicit\","
+          "\"azureApiVersion\":\"override\",\"sessionId\":\"中aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀尾\"}");
   }
   pangu_content parts[] = {{.kind=PANGU_TEXT,.data=SL("hello")},
       {.kind=PANGU_IMAGE,.mime_type=SL("image/png"),.data=SL("AQID")}};
@@ -486,7 +544,7 @@ static void protocol_run(const char *json, fixture *f, pangu_tool *tool, const c
   f->cancel = !strcmp(mode,"br-cancel") || !strcmp(mode,"pi-cancel") || !strcmp(mode,"anthropic-cancel") || !strcmp(mode,"codex-cancel");
   pangu_status status = pangu_core_run(core,&user,1,&loop);
   const pangu_message *last = pangu_core_message_at(core,pangu_core_message_count(core)-1);
-  if (!strcmp(mode,"br-ok") || !strcmp(mode,"br-retry") || !strcmp(mode,"br-sign")) {
+  if (!strcmp(mode,"br-ok") || !strcmp(mode,"br-retry") || !strcmp(mode,"br-sign") || !strcmp(mode,"br-bulk")) {
     CHECK(status==PANGU_OK && f->executed==1 && f->tool==2 && f->thinking==1);
     CHECK(last && last->stop_reason==PANGU_STOP && last->raw_stop_reason.len==8);
     CHECK(last->usage.input==5 && last->usage.cache_write==3 && last->usage.cache_write_1h==2);
@@ -569,7 +627,7 @@ static void protocol_run(const char *json, fixture *f, pangu_tool *tool, const c
   } else if (!strcmp(mode,"responses-require-disabled") || !strcmp(mode,"responses-grammar-conflict")) {
     CHECK(status!=PANGU_OK && !f->executed);
   } else if (!strcmp(mode,"responses") || (responses && (strstr(mode,"grammar") ||
-             strstr(mode,"prefer") || strstr(mode,"require"))) || !strcmp(mode,"azure") || !strcmp(mode,"azure-compat")) {
+             strstr(mode,"prefer") || strstr(mode,"require"))) || !strcmp(mode,"azure") || !strcmp(mode,"azure-compat") || !strcmp(mode,"azure-unicode")) {
     if (!strcmp(mode,"azure")) CHECK(last && last->model.len==5 && !memcmp(last->model.data,"gpt-5",5));
     CHECK(status == PANGU_OK && f->executed == 2 && f->thinking == 1);
     CHECK(f->tool==(strstr(mode,"grammar") && !strstr(mode,"disabled") ? 4 : 2));

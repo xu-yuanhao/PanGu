@@ -465,11 +465,11 @@ pg_session_status pg_session_append_draft_shared(pangu_session *s,
   pg_tree_node *node = &s->draft_tree.nodes[s->draft_tree.count - 1];
   if (z == PG_SESSION_OK)
     z = map(pangu_core_retain_shared(
-        s->draft, pangu_core_message_at(node->value, 0)));
+        s->draft, node->value));
   if (z != PG_SESSION_OK) {
     node = &s->draft_tree.nodes[--s->draft_tree.count];
-    pangu_core_destroy(node->input);
-    pangu_core_destroy(node->value);
+    pangu_shared_drop(node->input);
+    pangu_shared_drop(node->value);
     s->draft_tree.leaf = previous;
   }
   return z;
@@ -837,7 +837,7 @@ static pangu_status resolve_route(void *ctx, const pangu_request_update *prior) 
     q.messages = s->committed;
     q.reason = PG_ROUTE_DIRECT;
   } else if (routing->failed_id) {
-    q.failed = pangu_core_message_at(s->tree.nodes[routing->failed_id - 1].value, 0);
+    q.failed = s->tree.nodes[routing->failed_id - 1].value;
     q.reason = PG_ROUTE_RETRY;
     routing->failed_id = 0;
   } else {

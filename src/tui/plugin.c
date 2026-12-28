@@ -898,7 +898,7 @@ static pangu_tui_status run(void *ctx) {
   presentation *p = ctx;
   while (!pangu_tui_chat_quitting(p->chat)) {
     poll(p);
-    uv_sleep(10);
+    pg_tui_chat_wait(p->chat, 1);
   }
   return pangu_tui_terminal_result(p->terminal);
 }

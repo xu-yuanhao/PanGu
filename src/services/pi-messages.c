@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <uv.h>
 #include <string.h>
+#include "../byte-search.h"
 
 int pg_pi_payload(yyjson_mut_doc *d,pangu_core *owner,const pangu_core *request) {
   const pangu_model_config *model=pangu_core_active_model(owner);
@@ -121,9 +122,7 @@ pangu_status pg_pi_chunk(stream_state *s,yyjson_val *event) {
 /* Only expose structured error fields, never the raw body or request URL. */
 static int safe_error(pangu_slice text,pangu_slice key) {
   if (!text.len || text.len>8192 || memchr(text.data,0,text.len)) return 0;
-  for (size_t i=0; i+key.len<=text.len; ++i)
-    if (!memcmp(text.data+i,key.data,key.len)) return 0;
-  return 1;
+  return pg_find_bytes(text.data,text.len,key.data,key.len)==SIZE_MAX;
 }
 void pg_pi_http_error(stream_state *s,pangu_slice key,const pangu_assistant_event *event) {
   yyjson_doc *doc=yyjson_read(s->error_body.data,s->error_body.len,0);

@@ -1,0 +1,929 @@
+{
+  "release": {
+    "platform": "x86_64 Ubuntu 24.04.5 LTS 6.18.58.1-microsoft-standard-WSL2 7837 MiB",
+    "builds": "PanGu default Release, NullClaw ReleaseSmall, ZeroClaw cargo --locked --release defaults",
+    "workload": "One warmup, nine rotations per case, clean HOME per process. CLI help and one loopback chat completion, no tool calls. Not a TUI, hardware cold boot or model inference benchmark.",
+    "prompt": "Reply with the benchmark response only.",
+    "model": "deepseek-chat",
+    "timing": "Monotonic fork to server POST header read and process exit.",
+    "memory": "Linux wait4 ru_maxrss KiB, not simultaneous sum of descendants.",
+    "size": "Stripped executable, plus ldd files and observed PanGu lazy runtime providers, plus separately probed external curl and its additional libraries. Excludes CA, SDK and other external tools.",
+    "dependency_note": "NullClaw uses the distribution curl executable when its workload invokes curl; PanGu uses its pinned private curl provider. Lazy curl and lazy SQLite remain in the PanGu full runtime size gate even though absent at startup.",
+    "beats_both": {
+      "binary_bytes": true,
+      "elf_bytes": false,
+      "elf_plus_curl_bytes": true,
+      "help_median.elapsed_ms": true,
+      "help_median.peak_kib": true,
+      "turn_median.request_ms": true,
+      "turn_median.elapsed_ms": true,
+      "turn_median.peak_kib": true
+    },
+    "all_metrics_pass": false,
+    "samples": {
+      "pangu": {
+        "startup_elf_bytes": 6448928,
+        "commit": null,
+        "sha256": "f8883446591c501689fb084b4267c0ec0b6579fdf032ac3eca43a636be5f5789",
+        "binary_bytes": 4086984,
+        "elf_bytes": 18214488,
+        "libraries": {
+          "ld-linux-x86-64.so.2": 236616,
+          "libc.so.6": 2125328,
+          "libm.so.6": 952616,
+          "libsqlite3.so.0.8.6": 1468440,
+          "libgssapi_krb5.so.2.2": 338696,
+          "libcom_err.so.2.1": 18504,
+          "libcrypto.so.3": 5309400,
+          "libcurl.so.4.8.0": 1561392,
+          "libk5crypto.so.3.1": 178648,
+          "libkeyutils.so.1.10": 22600,
+          "libssl.so.3": 696512,
+          "libnghttp2.so.14.26.0": 170352,
+          "libresolv.so.2": 64008,
+          "libkrb5.so.3.3": 823488,
+          "libz.so.1.3": 113000,
+          "libkrb5support.so.0.1": 47904
+        },
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 1.872788,
+            "peak_kib": 2404
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.455533,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.306862,
+            "peak_kib": 2056
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.967738,
+            "peak_kib": 2596
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.856124,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.639374,
+            "peak_kib": 2528
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.786511,
+            "peak_kib": 2536
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 3.909156,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.87355,
+            "peak_kib": 2516
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 29.549643,
+            "peak_kib": 9468,
+            "request_ms": 24.162261
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 30.791047,
+            "peak_kib": 9528,
+            "request_ms": 24.664388
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 37.987994,
+            "peak_kib": 9852,
+            "request_ms": 28.708962
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 37.91385,
+            "peak_kib": 9752,
+            "request_ms": 27.458654
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 43.26613,
+            "peak_kib": 10824,
+            "request_ms": 27.888699
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 32.691592,
+            "peak_kib": 10840,
+            "request_ms": 26.45444
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 31.979635,
+            "peak_kib": 10000,
+            "request_ms": 26.617913
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 30.898605,
+            "peak_kib": 10796,
+            "request_ms": 25.359834
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 31.898818,
+            "peak_kib": 10768,
+            "request_ms": 25.75382
+          }
+        ],
+        "exec_curl": false,
+        "elf_plus_curl_bytes": 18214488,
+        "help_median": {
+          "exit": 0,
+          "elapsed_ms": 1.872788,
+          "peak_kib": 2516
+        },
+        "turn_median": {
+          "exit": 0,
+          "elapsed_ms": 31.979635,
+          "peak_kib": 10000,
+          "request_ms": 26.45444
+        }
+      },
+      "nullclaw": {
+        "startup_elf_bytes": 7867216,
+        "commit": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+        "sha256": "a0fed27028028d5c7a24a9ca8969e56a318fda5d63e7a6a9b45071e672533783",
+        "binary_bytes": 5505272,
+        "elf_bytes": 7867216,
+        "libraries": {
+          "ld-linux-x86-64.so.2": 236616,
+          "libc.so.6": 2125328
+        },
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 1.253934,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.690247,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 3.789367,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.906632,
+            "peak_kib": 4344
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.281843,
+            "peak_kib": 4344
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.239777,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.33166,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.755726,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.263487,
+            "peak_kib": 4348
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 72.749149,
+            "peak_kib": 12152,
+            "request_ms": 55.81703
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 75.585086,
+            "peak_kib": 12064,
+            "request_ms": 59.595185
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 69.625909,
+            "peak_kib": 12068,
+            "request_ms": 53.597371
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 69.418305,
+            "peak_kib": 12000,
+            "request_ms": 52.040639
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 81.655521,
+            "peak_kib": 11948,
+            "request_ms": 64.196766
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 66.289516,
+            "peak_kib": 11900,
+            "request_ms": 48.226036
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 78.894133,
+            "peak_kib": 12060,
+            "request_ms": 62.128216
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 75.106985,
+            "peak_kib": 12184,
+            "request_ms": 59.365876
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 66.462116,
+            "peak_kib": 12164,
+            "request_ms": 51.977133
+          }
+        ],
+        "exec_curl": true,
+        "elf_plus_curl_bytes": 25846752,
+        "external_curl": {
+          "path": "/usr/bin/curl",
+          "version": "curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 zstd/1.5.5 libidn2/2.3.7 libpsl/0.21.2 (+libidn2/2.3.7) libssh/0.10.6/openssl/zlib nghttp2/1.59.0 librtmp/2.3 OpenLDAP/2.6.10",
+          "bytes": {
+            "curl": 297288,
+            "ld-linux-x86-64.so.2": 236616,
+            "libbrotlicommon.so.1.1.0": 141640,
+            "libbrotlidec.so.1.1.0": 51512,
+            "libc.so.6": 2125328,
+            "libcom_err.so.2.1": 18504,
+            "libcrypto.so.3": 5309400,
+            "libcurl.so.4.8.0": 786336,
+            "libffi.so.8.1.4": 47672,
+            "libgmp.so.10.5.0": 534896,
+            "libgnutls.so.30.37.1": 2065824,
+            "libgssapi_krb5.so.2.2": 338696,
+            "libhogweed.so.6.8": 288920,
+            "libidn2.so.0.4.0": 133192,
+            "libk5crypto.so.3.1": 178648,
+            "libkeyutils.so.1.10": 22600,
+            "libkrb5.so.3.3": 823488,
+            "libkrb5support.so.0.1": 47904,
+            "liblber.so.2.0.200": 59888,
+            "libldap.so.2.0.200": 372400,
+            "libnettle.so.8.8": 342280,
+            "libnghttp2.so.14.26.0": 170352,
+            "libp11-kit.so.0.3.1": 1714008,
+            "libpsl.so.5.3.4": 75768,
+            "libresolv.so.2": 64008,
+            "librtmp.so.1": 121848,
+            "libsasl2.so.2.0.25": 101200,
+            "libssh.so.4.9.6": 462360,
+            "libssl.so.3": 696512,
+            "libtasn1.so.6.6.3": 88216,
+            "libunistring.so.5.0.0": 1755312,
+            "libz.so.1.3": 113000,
+            "libzstd.so.1.5.5": 755864
+          }
+        },
+        "help_median": {
+          "exit": 0,
+          "elapsed_ms": 2.239777,
+          "peak_kib": 4348
+        },
+        "turn_median": {
+          "exit": 0,
+          "elapsed_ms": 72.749149,
+          "peak_kib": 12064,
+          "request_ms": 55.81703
+        }
+      },
+      "zeroclaw": {
+        "startup_elf_bytes": 59154144,
+        "commit": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb",
+        "sha256": "fed4afac7d04401d39738da5546613067c212d69de8c298415978e0587d41be8",
+        "binary_bytes": 55656560,
+        "elf_bytes": 59154144,
+        "libraries": {
+          "ld-linux-x86-64.so.2": 236616,
+          "libc.so.6": 2125328,
+          "libgcc_s.so.1": 183024,
+          "libm.so.6": 952616
+        },
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 13.029131,
+            "peak_kib": 19736
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 15.732655,
+            "peak_kib": 19712
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 16.711997,
+            "peak_kib": 19888
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 39.984781,
+            "peak_kib": 19956
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.924774,
+            "peak_kib": 19840
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.564055,
+            "peak_kib": 19480
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 30.992212,
+            "peak_kib": 19456
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 15.640429,
+            "peak_kib": 19724
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 23.987669,
+            "peak_kib": 19376
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 187.077997,
+            "peak_kib": 39280,
+            "request_ms": 147.624366
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 171.301566,
+            "peak_kib": 38760,
+            "request_ms": 129.840563
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 175.819014,
+            "peak_kib": 38920,
+            "request_ms": 129.15703
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 179.934946,
+            "peak_kib": 39112,
+            "request_ms": 120.757318
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 158.205571,
+            "peak_kib": 39400,
+            "request_ms": 121.243182
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 175.993563,
+            "peak_kib": 39108,
+            "request_ms": 124.787668
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 152.991475,
+            "peak_kib": 38896,
+            "request_ms": 113.847125
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 149.746796,
+            "peak_kib": 38888,
+            "request_ms": 110.301702
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 144.746306,
+            "peak_kib": 38976,
+            "request_ms": 109.609244
+          }
+        ],
+        "exec_curl": false,
+        "elf_plus_curl_bytes": 59154144,
+        "help_median": {
+          "exit": 0,
+          "elapsed_ms": 23.987669,
+          "peak_kib": 19724
+        },
+        "turn_median": {
+          "exit": 0,
+          "elapsed_ms": 171.301566,
+          "peak_kib": 38976,
+          "request_ms": 121.243182
+        }
+      }
+    }
+  },
+  "repeat": {
+    "platform": "x86_64 Ubuntu 24.04.5 LTS 6.18.58.1-microsoft-standard-WSL2 7837 MiB",
+    "builds": "PanGu default Release, NullClaw ReleaseSmall, ZeroClaw cargo --locked --release defaults",
+    "workload": "One warmup, nine rotations per case, clean HOME per process. CLI help and one loopback chat completion, no tool calls. Not a TUI, hardware cold boot or model inference benchmark.",
+    "prompt": "Reply with the benchmark response only.",
+    "model": "deepseek-chat",
+    "timing": "Monotonic fork to server POST header read and process exit.",
+    "memory": "Linux wait4 ru_maxrss KiB, not simultaneous sum of descendants.",
+    "size": "Stripped executable, plus ldd files and observed PanGu lazy runtime providers, plus separately probed external curl and its additional libraries. Excludes CA, SDK and other external tools.",
+    "dependency_note": "NullClaw uses the distribution curl executable when its workload invokes curl; PanGu uses its pinned private curl provider. Lazy curl and lazy SQLite remain in the PanGu full runtime size gate even though absent at startup.",
+    "beats_both": {
+      "binary_bytes": true,
+      "elf_bytes": false,
+      "elf_plus_curl_bytes": true,
+      "help_median.elapsed_ms": false,
+      "help_median.peak_kib": true,
+      "turn_median.request_ms": true,
+      "turn_median.elapsed_ms": true,
+      "turn_median.peak_kib": true
+    },
+    "all_metrics_pass": false,
+    "samples": {
+      "pangu": {
+        "startup_elf_bytes": 6448928,
+        "commit": null,
+        "sha256": "f8883446591c501689fb084b4267c0ec0b6579fdf032ac3eca43a636be5f5789",
+        "binary_bytes": 4086984,
+        "elf_bytes": 18214488,
+        "libraries": {
+          "ld-linux-x86-64.so.2": 236616,
+          "libc.so.6": 2125328,
+          "libm.so.6": 952616,
+          "libsqlite3.so.0.8.6": 1468440,
+          "libz.so.1.3": 113000,
+          "libnghttp2.so.14.26.0": 170352,
+          "libk5crypto.so.3.1": 178648,
+          "libkeyutils.so.1.10": 22600,
+          "libgssapi_krb5.so.2.2": 338696,
+          "libcrypto.so.3": 5309400,
+          "libkrb5.so.3.3": 823488,
+          "libresolv.so.2": 64008,
+          "libkrb5support.so.0.1": 47904,
+          "libcurl.so.4.8.0": 1561392,
+          "libssl.so.3": 696512,
+          "libcom_err.so.2.1": 18504
+        },
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 1.471928,
+            "peak_kib": 2068
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.742654,
+            "peak_kib": 2404
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.174248,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.599945,
+            "peak_kib": 2068
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.565079,
+            "peak_kib": 2152
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.935652,
+            "peak_kib": 2536
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.934585,
+            "peak_kib": 2212
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.858596,
+            "peak_kib": 2596
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.944815,
+            "peak_kib": 2520
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 25.776823,
+            "peak_kib": 10732,
+            "request_ms": 21.259964
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.931186,
+            "peak_kib": 10868,
+            "request_ms": 21.176069
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.127451,
+            "peak_kib": 11092,
+            "request_ms": 22.833764
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.963014,
+            "peak_kib": 10824,
+            "request_ms": 20.561677
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.347059,
+            "peak_kib": 10668,
+            "request_ms": 19.137292
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.570082,
+            "peak_kib": 11064,
+            "request_ms": 19.982858
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.490422,
+            "peak_kib": 9760,
+            "request_ms": 23.808852
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.261373,
+            "peak_kib": 9612,
+            "request_ms": 23.201998
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.643265,
+            "peak_kib": 10992,
+            "request_ms": 21.899752
+          }
+        ],
+        "exec_curl": false,
+        "elf_plus_curl_bytes": 18214488,
+        "help_median": {
+          "exit": 0,
+          "elapsed_ms": 1.174248,
+          "peak_kib": 2404
+        },
+        "turn_median": {
+          "exit": 0,
+          "elapsed_ms": 25.963014,
+          "peak_kib": 10824,
+          "request_ms": 21.259964
+        }
+      },
+      "nullclaw": {
+        "startup_elf_bytes": 7867216,
+        "commit": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+        "sha256": "a0fed27028028d5c7a24a9ca8969e56a318fda5d63e7a6a9b45071e672533783",
+        "binary_bytes": 5505272,
+        "elf_bytes": 7867216,
+        "libraries": {
+          "ld-linux-x86-64.so.2": 236616,
+          "libc.so.6": 2125328
+        },
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 1.144136,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.530287,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.420956,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.225593,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.28608,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.974813,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.943266,
+            "peak_kib": 4348
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.074876,
+            "peak_kib": 4344
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.941679,
+            "peak_kib": 4348
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 56.136656,
+            "peak_kib": 12084,
+            "request_ms": 41.933297
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 50.892794,
+            "peak_kib": 12016,
+            "request_ms": 38.517503
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 77.324585,
+            "peak_kib": 11964,
+            "request_ms": 62.392544
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 57.146515,
+            "peak_kib": 12112,
+            "request_ms": 45.695921
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 48.368077,
+            "peak_kib": 12008,
+            "request_ms": 36.999916
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 50.094968,
+            "peak_kib": 12016,
+            "request_ms": 39.858351
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 53.722436,
+            "peak_kib": 11936,
+            "request_ms": 41.633239
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 53.386973,
+            "peak_kib": 12140,
+            "request_ms": 40.76939
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 50.414271,
+            "peak_kib": 12044,
+            "request_ms": 37.901527
+          }
+        ],
+        "exec_curl": true,
+        "elf_plus_curl_bytes": 25846752,
+        "external_curl": {
+          "path": "/usr/bin/curl",
+          "version": "curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 zstd/1.5.5 libidn2/2.3.7 libpsl/0.21.2 (+libidn2/2.3.7) libssh/0.10.6/openssl/zlib nghttp2/1.59.0 librtmp/2.3 OpenLDAP/2.6.10",
+          "bytes": {
+            "curl": 297288,
+            "ld-linux-x86-64.so.2": 236616,
+            "libbrotlicommon.so.1.1.0": 141640,
+            "libbrotlidec.so.1.1.0": 51512,
+            "libc.so.6": 2125328,
+            "libcom_err.so.2.1": 18504,
+            "libcrypto.so.3": 5309400,
+            "libcurl.so.4.8.0": 786336,
+            "libffi.so.8.1.4": 47672,
+            "libgmp.so.10.5.0": 534896,
+            "libgnutls.so.30.37.1": 2065824,
+            "libgssapi_krb5.so.2.2": 338696,
+            "libhogweed.so.6.8": 288920,
+            "libidn2.so.0.4.0": 133192,
+            "libk5crypto.so.3.1": 178648,
+            "libkeyutils.so.1.10": 22600,
+            "libkrb5.so.3.3": 823488,
+            "libkrb5support.so.0.1": 47904,
+            "liblber.so.2.0.200": 59888,
+            "libldap.so.2.0.200": 372400,
+            "libnettle.so.8.8": 342280,
+            "libnghttp2.so.14.26.0": 170352,
+            "libp11-kit.so.0.3.1": 1714008,
+            "libpsl.so.5.3.4": 75768,
+            "libresolv.so.2": 64008,
+            "librtmp.so.1": 121848,
+            "libsasl2.so.2.0.25": 101200,
+            "libssh.so.4.9.6": 462360,
+            "libssl.so.3": 696512,
+            "libtasn1.so.6.6.3": 88216,
+            "libunistring.so.5.0.0": 1755312,
+            "libz.so.1.3": 113000,
+            "libzstd.so.1.5.5": 755864
+          }
+        },
+        "help_median": {
+          "exit": 0,
+          "elapsed_ms": 1.144136,
+          "peak_kib": 4348
+        },
+        "turn_median": {
+          "exit": 0,
+          "elapsed_ms": 53.386973,
+          "peak_kib": 12016,
+          "request_ms": 40.76939
+        }
+      },
+      "zeroclaw": {
+        "startup_elf_bytes": 59154144,
+        "commit": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb",
+        "sha256": "fed4afac7d04401d39738da5546613067c212d69de8c298415978e0587d41be8",
+        "binary_bytes": 55656560,
+        "elf_bytes": 59154144,
+        "libraries": {
+          "ld-linux-x86-64.so.2": 236616,
+          "libc.so.6": 2125328,
+          "libgcc_s.so.1": 183024,
+          "libm.so.6": 952616
+        },
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 11.776241,
+            "peak_kib": 19860
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 12.338452,
+            "peak_kib": 19672
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 11.34102,
+            "peak_kib": 20108
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 9.145712,
+            "peak_kib": 19536
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 9.453253,
+            "peak_kib": 19376
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 8.382098,
+            "peak_kib": 20108
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 9.995516,
+            "peak_kib": 19132
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 12.601024,
+            "peak_kib": 19736
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 12.0691,
+            "peak_kib": 19632
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 108.863496,
+            "peak_kib": 38844,
+            "request_ms": 75.583401
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 120.965544,
+            "peak_kib": 39120,
+            "request_ms": 86.415731
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 125.300859,
+            "peak_kib": 39564,
+            "request_ms": 91.101454
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 109.552099,
+            "peak_kib": 38868,
+            "request_ms": 81.507331
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 112.194672,
+            "peak_kib": 38912,
+            "request_ms": 80.959927
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 112.620272,
+            "peak_kib": 38848,
+            "request_ms": 83.193861
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 117.591298,
+            "peak_kib": 39244,
+            "request_ms": 84.837776
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 125.357769,
+            "peak_kib": 38820,
+            "request_ms": 92.469168
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 108.408904,
+            "peak_kib": 38936,
+            "request_ms": 78.853401
+          }
+        ],
+        "exec_curl": false,
+        "elf_plus_curl_bytes": 59154144,
+        "help_median": {
+          "exit": 0,
+          "elapsed_ms": 11.34102,
+          "peak_kib": 19672
+        },
+        "turn_median": {
+          "exit": 0,
+          "elapsed_ms": 112.620272,
+          "peak_kib": 38912,
+          "request_ms": 83.193861
+        }
+      }
+    }
+  },
+  "validation": {
+    "linux_full": "118/118",
+    "direct_zlib": "services_deepseek and tui_keys passed",
+    "fallback": "CURL_NO_CURL_CMAKE=ON CMAKE_DISABLE_FIND_PACKAGE_ZLIB=ON, no external CRC symbol in bedrock-stream object, services_deepseek and tui_keys passed. curl itself still uses zlib.",
+    "lazy": "LD_DEBUG=bindings confirmed crc32_z from libz.so.1 via libcurl.so.4",
+    "arm32_arm64": "Buildroot compile only, keys.c bedrock-stream.c curl-lazy.c"
+  }
+}

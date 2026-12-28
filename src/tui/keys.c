@@ -2,6 +2,7 @@
  * d5b3de22. See third-party/Pi-LICENSE for upstream attribution. */
 #include <pangu/tui/keys.h>
 #include <string.h>
+#include <utf8proc.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -69,10 +70,13 @@ static unsigned normalize_functional(unsigned cp) {
     }
 }
 
+/* File scope gives the size-optimized board linker a stable name for
+ * this input table, independent of the compiler's local suffixes. */
+static const char pg_tui_symbol_keys[] = "`-=[]\\;',./!@#$%^&*()_+|~{}:<>?";
+
 static int is_symbol_key(unsigned cp) {
-    static const char symbols[] = "`-=[]\\;',./!@#$%^&*()_+|~{}:<>?";
     if (cp < 32 || cp > 126) return 0;
-    return strchr(symbols, (char)cp) != NULL;
+    return strchr(pg_tui_symbol_keys, (char)cp) != NULL;
 }
 
 static unsigned normalize_shifted_letter(unsigned cp, unsigned modifier) {
@@ -88,6 +92,10 @@ typedef struct {
     unsigned modifier; /* bitmask, 0 = none */
     pangu_key_event_type event_type;
 } kitty_sequence;
+
+static int valid_scalar(unsigned cp) {
+    return cp <= 0x10ffffu && utf8proc_codepoint_valid((utf8proc_int32_t)cp);
+}
 
 /* Parse CSI-u: <cp>[:<shifted>[:<base>]][;<mod>[:<event>]]u. Colons separate
  * key groups (codepoint, shifted, base); the first semicolon starts the
@@ -119,7 +127,9 @@ static int parse_csi_u(const uint8_t *d, size_t n, kitty_sequence *out) {
             return 0;
         }
     }
-    if (expect_digit || values[0] == 0) return 0;
+    if (expect_digit || !values[0] || !valid_scalar(values[0]) ||
+        (values[1] && !valid_scalar(values[1])) ||
+        (values[2] && !valid_scalar(values[2]))) return 0;
     out->codepoint = values[0];
     out->shifted_key = have[1] ? values[1] : 0;
     out->base_layout_key = have[2] ? values[2] : 0;
@@ -214,8 +224,12 @@ static int parse_modify_other_keys(const uint8_t *d, size_t n, kitty_sequence *o
     while (i < n && d[i] >= '0' && d[i] <= '9') { mod = mod * 10 + (unsigned)(d[i] - '0'); ++i; }
     if (i >= n || d[i] != ';') return 0;
     ++i;
-    while (i < n && d[i] >= '0' && d[i] <= '9') { cp = cp * 10 + (unsigned)(d[i] - '0'); ++i; }
-    if (i != n - 1 || d[i] != '~') return 0;
+    while (i < n && d[i] >= '0' && d[i] <= '9') {
+        cp = cp * 10 + (unsigned)(d[i] - '0');
+        if (cp > 0x10ffffu) return 0;
+        ++i;
+    }
+    if (i != n - 1 || d[i] != '~' || !valid_scalar(cp)) return 0;
     if (!mod) return 0;
     memset(out, 0, sizeof *out);
     out->codepoint = cp;
@@ -402,39 +416,7 @@ static int parse_key_id(const char *key_id, key_id_parts *out) {
 /* ------------------------------------------------------------------ */
 
 static size_t encode_utf8(char *out, unsigned cp) {
-    if (cp < 0x80) { out[0] = (char)cp; return 1; }
-    if (cp < 0x800) {
-        out[0] = (char)(0xC0 | (cp >> 6));
-        out[1] = (char)(0x80 | (cp & 0x3F));
-        return 2;
-    }
-    if (cp < 0x10000) {
-        out[0] = (char)(0xE0 | (cp >> 12));
-        out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
-        out[2] = (char)(0x80 | (cp & 0x3F));
-        return 3;
-    }
-    out[0] = (char)(0xF0 | (cp >> 18));
-    out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
-    out[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
-    out[3] = (char)(0x80 | (cp & 0x3F));
-    return 4;
-}
-
-static size_t decode_utf8(const uint8_t *d, size_t n, unsigned *cp) {
-    if (n == 0) return 0;
-    uint8_t c = d[0];
-    if (c < 0x80) { *cp = c; return 1; }
-    if (c < 0xC0) return 0;
-    size_t len = c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
-    unsigned value = c & (len == 2 ? 0x1Fu : len == 3 ? 0x0Fu : 0x07u);
-    if (n < len) return 0;
-    for (size_t i = 1; i < len; ++i) {
-        if ((d[i] & 0xC0) != 0x80) return 0;
-        value = (value << 6) | (d[i] & 0x3Fu);
-    }
-    *cp = value;
-    return len;
+    return (size_t)utf8proc_encode_char((utf8proc_int32_t)cp, (uint8_t *)out);
 }
 
 /* ------------------------------------------------------------------ */
@@ -874,12 +856,12 @@ int pangu_tui_parse_key(const uint8_t *data, size_t data_len, pangu_tui_key *out
         return 1;
     }
 
-    /* Multi-byte printable UTF-8 (one grapheme per event). */
-    if (data[0] != 0x1b) {
-        unsigned cp = 0;
-        size_t used = decode_utf8(data, data_len, &cp);
-        if (used == data_len && cp >= 32) {
-            out->codepoint = cp;
+    /* A key carries one Unicode scalar. */
+    if (data[0] != 0x1b && data_len <= 4) {
+        utf8proc_int32_t cp;
+        utf8proc_ssize_t used = utf8proc_iterate(data, (utf8proc_ssize_t)data_len, &cp);
+        if (used > 0 && (size_t)used == data_len && cp >= 32) {
+            out->codepoint = (unsigned)cp;
             return 1;
         }
     }

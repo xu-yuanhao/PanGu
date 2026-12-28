@@ -1,0 +1,6522 @@
+{
+  "base": "d481140 plus previous uncommitted static Zstd/unwind, catalog and GNU-hash OpenSSL work. See p1-arm-catalog-local.json for prior results.",
+  "scope": "WSL2 Linux Release. QEMU TCG Buildroot musl Cortex-A53 and ARMv7, 1 vCPU 256 MiB no swap. Three independent cold boots per series except smaps. Guest wait4 parent (maximum of four in parallel), elapsed guest milliseconds. Overlapping host builds and other guest trials and WSL clock jumps. Absolute times not controlled for contention. No acceptance change.",
+  "images": {
+    "final": {
+      "cli_sha256": "d021a13737200c1ee4239e28cb0115ce910b06ae14a02380cfa5ae1c7f87f71b",
+      "disk_sha256": "eef618405bc6e926b9f79bb473b90a7233b1ae8c57be5ce0eeda91c08c696216",
+      "kernel_sha256": "61dc0f180bfb91495c23a0af3c68cd78747e3c54936d7c6c8a0ef93e66a5df27",
+      "libraries": {
+        "/lib/libc.so": {
+          "bytes": 723216,
+          "sha256": "a3933062fdf150b286bb1a63e88df297e395bd43ac2ed57a73053ba5a2362c29"
+        },
+        "/usr/lib/libcurl.so.4.8.0": {
+          "bytes": 740528,
+          "sha256": "45da9cb60844e20f6af15051628ae45b4cc60fdcc828da4fdb2b2511b52435e2"
+        },
+        "/usr/lib/libcrypto.so.3": {
+          "bytes": 4668976,
+          "sha256": "ea9b907d25858c32494e57c4e905100b60ebee76b3d0d6e8eb058e9e3c87abe0"
+        },
+        "/usr/lib/libsqlite3.so.3.50.4": {
+          "bytes": 1052912,
+          "sha256": "c425aebece0562095956a57ddf6c23c8bedb65ebe6df244ceb842c410b09676b"
+        },
+        "/usr/lib/libgit2.so.1.9.1": {
+          "bytes": 1391280,
+          "sha256": "8ee00f2d97941de4fbac776c701934303c568788757774190d0782dcad362f07"
+        },
+        "/usr/lib/libssl.so.3": {
+          "bytes": 866560,
+          "sha256": "5ca5b6dfab2066850daed10fb63b4443a40ef49444a4b2d28d6121b24bcfa9fa"
+        }
+      },
+      "runtime_with_ca_bytes": 13006807,
+      "stripped_cli_bytes": 3395904,
+      "sdk_with_shared_bytes": 18884128
+    },
+    "group": {
+      "cli_sha256": "48f366967dbfca3d3052777f17be68a12fca358d96ccafcba7cdf508ac1f82bd",
+      "disk_sha256": "bef3bdfa6fa4d474abd28a0f686d7212c0bfce7fef50958a6245f39661848b79",
+      "kernel_sha256": "61dc0f180bfb91495c23a0af3c68cd78747e3c54936d7c6c8a0ef93e66a5df27",
+      "libraries": {
+        "/lib/libc.so": {
+          "bytes": 723216,
+          "sha256": "a3933062fdf150b286bb1a63e88df297e395bd43ac2ed57a73053ba5a2362c29"
+        },
+        "/usr/lib/libcurl.so.4.8.0": {
+          "bytes": 740528,
+          "sha256": "45da9cb60844e20f6af15051628ae45b4cc60fdcc828da4fdb2b2511b52435e2"
+        },
+        "/usr/lib/libcrypto.so.3": {
+          "bytes": 4619744,
+          "sha256": "60e8626ce979920d224e260987551348c3f2b60ecaf06dacc06a8aeec12b99d2"
+        },
+        "/usr/lib/libsqlite3.so.3.50.4": {
+          "bytes": 1052912,
+          "sha256": "c425aebece0562095956a57ddf6c23c8bedb65ebe6df244ceb842c410b09676b"
+        },
+        "/usr/lib/libgit2.so.1.9.1": {
+          "bytes": 1391280,
+          "sha256": "8ee00f2d97941de4fbac776c701934303c568788757774190d0782dcad362f07"
+        },
+        "/usr/lib/libssl.so.3": {
+          "bytes": 856896,
+          "sha256": "4213bbf7e2863f0702327a47de5f460ee12a16ef3ebf9eb461b25f6207c0961c"
+        }
+      },
+      "runtime_with_ca_bytes": 12785183,
+      "stripped_cli_bytes": 3233176,
+      "sdk_with_shared_bytes": 18225552
+    },
+    "candidate": {
+      "cli_sha256": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be",
+      "disk_sha256": "e442a78f5c45d2954df7f273e10478ff3437eb7a32f8535a610ac8724d385f84",
+      "kernel_sha256": "61dc0f180bfb91495c23a0af3c68cd78747e3c54936d7c6c8a0ef93e66a5df27",
+      "libraries": {
+        "/lib/libc.so": {
+          "bytes": 723216,
+          "sha256": "a3933062fdf150b286bb1a63e88df297e395bd43ac2ed57a73053ba5a2362c29"
+        },
+        "/usr/lib/libcurl.so.4.8.0": {
+          "bytes": 740528,
+          "sha256": "45da9cb60844e20f6af15051628ae45b4cc60fdcc828da4fdb2b2511b52435e2"
+        },
+        "/usr/lib/libcrypto.so.3": {
+          "bytes": 4619744,
+          "sha256": "60e8626ce979920d224e260987551348c3f2b60ecaf06dacc06a8aeec12b99d2"
+        },
+        "/usr/lib/libsqlite3.so.3.50.4": {
+          "bytes": 1052912,
+          "sha256": "c425aebece0562095956a57ddf6c23c8bedb65ebe6df244ceb842c410b09676b"
+        },
+        "/usr/lib/libgit2.so.1.9.1": {
+          "bytes": 1391280,
+          "sha256": "8ee00f2d97941de4fbac776c701934303c568788757774190d0782dcad362f07"
+        },
+        "/usr/lib/libssl.so.3": {
+          "bytes": 856896,
+          "sha256": "4213bbf7e2863f0702327a47de5f460ee12a16ef3ebf9eb461b25f6207c0961c"
+        }
+      },
+      "runtime_with_ca_bytes": 12785735,
+      "stripped_cli_bytes": 3233728,
+      "sdk_with_shared_bytes": 18228517
+    },
+    "view32": {
+      "cli_sha256": "53d515672c7c6b51b954d48f8432d35a5134aca4e09619e3f87c42659d38c1c5",
+      "disk_sha256": "f32f7e1da5ddcaa8b55e8103dd42b1f94fe5d69a798e6261e5d70879be8a8d1d",
+      "kernel_sha256": "76b940de359d332c5bd18c22bc5dc6d4693001af1cf07784c867a640a8834cc7",
+      "libraries": {
+        "/lib/libc.so": {
+          "bytes": 689744,
+          "sha256": "06056666da5155495bd518eb09cfbc4158733d0f7621deb02c6217fa0b60521e"
+        },
+        "/usr/lib/libcurl.so.4.8.0": {
+          "bytes": 666000,
+          "sha256": "39f2c4f5b9810cd577db8fe5105dc70521fd030a01c493a1835de1145901f1cd"
+        },
+        "/usr/lib/libcrypto.so.3": {
+          "bytes": 3524552,
+          "sha256": "af496899fdc9a49c6dc2711d6e33de08baac82c0ede31943159abb48578d54e5"
+        },
+        "/usr/lib/libsqlite3.so.3.50.4": {
+          "bytes": 943368,
+          "sha256": "82bc21fb6b3ac84a57521182880840bc00e15f0fa0568965b4e59f45e984a22a"
+        },
+        "/usr/lib/libgit2.so.1.9.1": {
+          "bytes": 1226808,
+          "sha256": "aee16435f111abafff8da8832ec7f6043512d3d41937ebbe947463452d91066c"
+        },
+        "/usr/lib/libssl.so.3": {
+          "bytes": 803228,
+          "sha256": "f4effe3590e49187e973d69413595ecd29f655c64c809d09140f3042536eb68b"
+        },
+        "/lib/libatomic.so.1.2.0": {
+          "bytes": 17604,
+          "sha256": "c6f73525f8eeac711bc3a96fefab9dca4c0d1bb9b8c9de9f0d611d73e4246d4e"
+        }
+      },
+      "runtime_with_ca_bytes": 11281687,
+      "stripped_cli_bytes": 3242952,
+      "sdk_with_shared_bytes": 16003189
+    },
+    "installed": {
+      "cli_sha256": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be",
+      "disk_sha256": "7ff204ed8bc0a549ef19ccadc6f03732479f06bb58863aed679a911eca7632d2",
+      "kernel_sha256": "61dc0f180bfb91495c23a0af3c68cd78747e3c54936d7c6c8a0ef93e66a5df27",
+      "libraries": {
+        "/lib/libc.so": {
+          "bytes": 723216,
+          "sha256": "a3933062fdf150b286bb1a63e88df297e395bd43ac2ed57a73053ba5a2362c29"
+        },
+        "/usr/lib/libcurl.so.4.8.0": {
+          "bytes": 740528,
+          "sha256": "45da9cb60844e20f6af15051628ae45b4cc60fdcc828da4fdb2b2511b52435e2"
+        },
+        "/usr/lib/libcrypto.so.3": {
+          "bytes": 4619744,
+          "sha256": "60e8626ce979920d224e260987551348c3f2b60ecaf06dacc06a8aeec12b99d2"
+        },
+        "/usr/lib/libsqlite3.so.3.50.4": {
+          "bytes": 1052912,
+          "sha256": "c425aebece0562095956a57ddf6c23c8bedb65ebe6df244ceb842c410b09676b"
+        },
+        "/usr/lib/libgit2.so.1.9.1": {
+          "bytes": 1391280,
+          "sha256": "8ee00f2d97941de4fbac776c701934303c568788757774190d0782dcad362f07"
+        },
+        "/usr/lib/libssl.so.3": {
+          "bytes": 856896,
+          "sha256": "4213bbf7e2863f0702327a47de5f460ee12a16ef3ebf9eb461b25f6207c0961c"
+        }
+      },
+      "runtime_with_ca_bytes": 12785735,
+      "stripped_cli_bytes": 3233728,
+      "sdk_with_shared_bytes": 18228517
+    }
+  },
+  "series": {
+    "group": {
+      "image": "group",
+      "medians": {
+        "pangu-read": {
+          "elapsed_ms": 541.648,
+          "peak_kib": 4412
+        },
+        "pangu-parallel": {
+          "elapsed_ms": 1563.489,
+          "peak_kib": 4468
+        },
+        "pangu-history": {
+          "elapsed_ms": 6929.324,
+          "peak_kib": 4864
+        }
+      },
+      "raw": [
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "mode": "boot",
+          "seconds": 6.379340378999586,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "48f366967dbfca3d3052777f17be68a12fca358d96ccafcba7cdf508ac1f82bd"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 1018.138272,
+          "peak_kib": 4412,
+          "processes": [
+            [
+              6472098544,
+              7490236816,
+              4412
+            ]
+          ],
+          "host_wall_s": 1.4690841850006109,
+          "qemu_cpu_s": 1.5199999999999996,
+          "guest_usage": [
+            {
+              "user_us": 479098,
+              "system_us": 319399,
+              "minor_faults": 354,
+              "major_faults": 32
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 1563.488768,
+          "peak_kib": 4468,
+          "processes": [
+            [
+              8495043200,
+              9951996848,
+              4372
+            ],
+            [
+              8498023984,
+              9974277312,
+              4256
+            ],
+            [
+              8458789104,
+              9755206672,
+              4260
+            ],
+            [
+              8562427728,
+              10022277872,
+              4468
+            ]
+          ],
+          "host_wall_s": 2.63107299100011,
+          "qemu_cpu_s": 2.74,
+          "guest_usage": [
+            {
+              "user_us": 229466,
+              "system_us": 107331,
+              "minor_faults": 358,
+              "major_faults": 0
+            },
+            {
+              "user_us": 240391,
+              "system_us": 90146,
+              "minor_faults": 359,
+              "major_faults": 0
+            },
+            {
+              "user_us": 206634,
+              "system_us": 93570,
+              "minor_faults": 364,
+              "major_faults": 0
+            },
+            {
+              "user_us": 226096,
+              "system_us": 90438,
+              "minor_faults": 364,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 4563.770384,
+          "peak_kib": 4864,
+          "processes": [
+            [
+              10690525200,
+              15254295584,
+              4864
+            ]
+          ],
+          "host_wall_s": 4.769557595999686,
+          "qemu_cpu_s": 4.42,
+          "guest_usage": [
+            {
+              "user_us": 1071583,
+              "system_us": 1741809,
+              "minor_faults": 8150,
+              "major_faults": 1
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "mode": "boot",
+          "seconds": 6.909417514999404,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "48f366967dbfca3d3052777f17be68a12fca358d96ccafcba7cdf508ac1f82bd"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 541.647696,
+          "peak_kib": 4432,
+          "processes": [
+            [
+              6661331120,
+              7202978816,
+              4432
+            ]
+          ],
+          "host_wall_s": 0.7134106120001888,
+          "qemu_cpu_s": 0.71,
+          "guest_usage": [
+            {
+              "user_us": 212376,
+              "system_us": 204653,
+              "minor_faults": 354,
+              "major_faults": 32
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 1796.013008,
+          "peak_kib": 4340,
+          "processes": [
+            [
+              7717709568,
+              9361689088,
+              4232
+            ],
+            [
+              7713765440,
+              9509778448,
+              4248
+            ],
+            [
+              7750288128,
+              9408864128,
+              4292
+            ],
+            [
+              7778553280,
+              9417835088,
+              4340
+            ]
+          ],
+          "host_wall_s": 2.4029540990004534,
+          "qemu_cpu_s": 2.4899999999999993,
+          "guest_usage": [
+            {
+              "user_us": 280945,
+              "system_us": 94913,
+              "minor_faults": 358,
+              "major_faults": 0
+            },
+            {
+              "user_us": 271767,
+              "system_us": 135883,
+              "minor_faults": 357,
+              "major_faults": 0
+            },
+            {
+              "user_us": 251492,
+              "system_us": 120279,
+              "minor_faults": 359,
+              "major_faults": 0
+            },
+            {
+              "user_us": 266944,
+              "system_us": 108325,
+              "minor_faults": 359,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 6935.666656,
+          "peak_kib": 4944,
+          "processes": [
+            [
+              9913615520,
+              16849282176,
+              4944
+            ]
+          ],
+          "host_wall_s": 7.068675163999615,
+          "qemu_cpu_s": 6.609999999999998,
+          "guest_usage": [
+            {
+              "user_us": 1346411,
+              "system_us": 3008023,
+              "minor_faults": 8152,
+              "major_faults": 1
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "mode": "boot",
+          "seconds": 3.5797526550004477,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "48f366967dbfca3d3052777f17be68a12fca358d96ccafcba7cdf508ac1f82bd"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 460.108512,
+          "peak_kib": 4320,
+          "processes": [
+            [
+              3563539072,
+              4023647584,
+              4320
+            ]
+          ],
+          "host_wall_s": 0.6178681330002291,
+          "qemu_cpu_s": 0.6099999999999999,
+          "guest_usage": [
+            {
+              "user_us": 203908,
+              "system_us": 149010,
+              "minor_faults": 352,
+              "major_faults": 32
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 1378.349232,
+          "peak_kib": 4512,
+          "processes": [
+            [
+              4425336960,
+              5747467888,
+              4264
+            ],
+            [
+              4409025456,
+              5769198608,
+              4440
+            ],
+            [
+              4434249968,
+              5679625168,
+              4512
+            ],
+            [
+              4436389856,
+              5787374688,
+              4272
+            ]
+          ],
+          "host_wall_s": 1.9435798920003435,
+          "qemu_cpu_s": 2.0200000000000005,
+          "guest_usage": [
+            {
+              "user_us": 227947,
+              "system_us": 72364,
+              "minor_faults": 361,
+              "major_faults": 0
+            },
+            {
+              "user_us": 232427,
+              "system_us": 69001,
+              "minor_faults": 360,
+              "major_faults": 0
+            },
+            {
+              "user_us": 193808,
+              "system_us": 94926,
+              "minor_faults": 361,
+              "major_faults": 0
+            },
+            {
+              "user_us": 221861,
+              "system_us": 76378,
+              "minor_faults": 358,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 6929.323744,
+          "peak_kib": 4792,
+          "processes": [
+            [
+              6503777344,
+              13433101088,
+              4792
+            ]
+          ],
+          "host_wall_s": 7.20351643200047,
+          "qemu_cpu_s": 6.46,
+          "guest_usage": [
+            {
+              "user_us": 1474252,
+              "system_us": 2672326,
+              "minor_faults": 8152,
+              "major_faults": 1
+            }
+          ]
+        }
+      ]
+    },
+    "group-compare": {
+      "image": "group",
+      "medians": {
+        "pangu-read": {
+          "elapsed_ms": 339.116,
+          "peak_kib": 4348
+        },
+        "nullclaw-read": {
+          "elapsed_ms": 1344.709,
+          "peak_kib": 4712
+        },
+        "zeroclaw-read": {
+          "elapsed_ms": 4262.4,
+          "peak_kib": 25800
+        },
+        "pangu-parallel": {
+          "elapsed_ms": 1413.62,
+          "peak_kib": 4400
+        },
+        "nullclaw-parallel": {
+          "elapsed_ms": 4234.989,
+          "peak_kib": 4776
+        },
+        "zeroclaw-parallel": {
+          "elapsed_ms": 11836.226,
+          "peak_kib": 25992
+        }
+      },
+      "raw": [
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "mode": "boot",
+          "seconds": 4.531999328999518,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "48f366967dbfca3d3052777f17be68a12fca358d96ccafcba7cdf508ac1f82bd",
+            "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 469.400368,
+          "peak_kib": 4300,
+          "processes": [
+            [
+              3705229168,
+              4174629536,
+              4300
+            ]
+          ],
+          "host_wall_s": 0.6231158820000928,
+          "qemu_cpu_s": 0.5899999999999999,
+          "guest_usage": [
+            {
+              "user_us": 189378,
+              "system_us": 161761,
+              "minor_faults": 355,
+              "major_faults": 32
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "nullclaw",
+          "mode": "read",
+          "elapsed_ms": 1344.709088,
+          "peak_kib": 4712,
+          "processes": [
+            [
+              4343276688,
+              5687985776,
+              4712
+            ]
+          ],
+          "host_wall_s": 1.4735432369998307,
+          "qemu_cpu_s": 1.46,
+          "guest_usage": [
+            {
+              "user_us": 1006746,
+              "system_us": 216502,
+              "minor_faults": 1365,
+              "major_faults": 36
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "zeroclaw",
+          "mode": "read",
+          "elapsed_ms": 6329.667856,
+          "peak_kib": 25820,
+          "processes": [
+            [
+              5849539600,
+              12179207456,
+              25820
+            ]
+          ],
+          "host_wall_s": 6.479314950999651,
+          "qemu_cpu_s": 6.6899999999999995,
+          "guest_usage": [
+            {
+              "user_us": 4351009,
+              "system_us": 1415712,
+              "minor_faults": 7495,
+              "major_faults": 219
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 3035.98744,
+          "peak_kib": 4484,
+          "processes": [
+            [
+              12603769536,
+              15634979920,
+              4320
+            ],
+            [
+              12598992480,
+              15581123520,
+              4384
+            ],
+            [
+              12677333024,
+              15577872608,
+              4320
+            ],
+            [
+              12605351616,
+              15511130096,
+              4484
+            ]
+          ],
+          "host_wall_s": 3.6150481500008027,
+          "qemu_cpu_s": 3.790000000000001,
+          "guest_usage": [
+            {
+              "user_us": 472327,
+              "system_us": 206887,
+              "minor_faults": 359,
+              "major_faults": 0
+            },
+            {
+              "user_us": 494931,
+              "system_us": 163708,
+              "minor_faults": 359,
+              "major_faults": 0
+            },
+            {
+              "user_us": 468912,
+              "system_us": 193519,
+              "minor_faults": 356,
+              "major_faults": 0
+            },
+            {
+              "user_us": 457586,
+              "system_us": 208365,
+              "minor_faults": 361,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "nullclaw",
+          "mode": "parallel",
+          "elapsed_ms": 4251.102,
+          "peak_kib": 4776,
+          "processes": [
+            [
+              16274960352,
+              20418447216,
+              4776
+            ],
+            [
+              16293433248,
+              20396914608,
+              4776
+            ],
+            [
+              16273698912,
+              20359914912,
+              4776
+            ],
+            [
+              16342448400,
+              20524800912,
+              4776
+            ]
+          ],
+          "host_wall_s": 4.720047658000112,
+          "qemu_cpu_s": 4.800000000000001,
+          "guest_usage": [
+            {
+              "user_us": 829642,
+              "system_us": 156750,
+              "minor_faults": 1370,
+              "major_faults": 0
+            },
+            {
+              "user_us": 804428,
+              "system_us": 170228,
+              "minor_faults": 1373,
+              "major_faults": 0
+            },
+            {
+              "user_us": 821789,
+              "system_us": 149504,
+              "minor_faults": 1374,
+              "major_faults": 0
+            },
+            {
+              "user_us": 859074,
+              "system_us": 153556,
+              "minor_faults": 1363,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "zeroclaw",
+          "mode": "parallel",
+          "elapsed_ms": 11836.225824,
+          "peak_kib": 25984,
+          "processes": [
+            [
+              21224703584,
+              32790385840,
+              25984
+            ],
+            [
+              21193458752,
+              33029684576,
+              25964
+            ],
+            [
+              21235098560,
+              33002405376,
+              25980
+            ],
+            [
+              21223491408,
+              32927680384,
+              25968
+            ]
+          ],
+          "host_wall_s": 12.300006990999464,
+          "qemu_cpu_s": 12.609999999999996,
+          "guest_usage": [
+            {
+              "user_us": 1957860,
+              "system_us": 785442,
+              "minor_faults": 7588,
+              "major_faults": 0
+            },
+            {
+              "user_us": 1910600,
+              "system_us": 874732,
+              "minor_faults": 7670,
+              "major_faults": 0
+            },
+            {
+              "user_us": 1929350,
+              "system_us": 835034,
+              "minor_faults": 7669,
+              "major_faults": 0
+            },
+            {
+              "user_us": 1934926,
+              "system_us": 818915,
+              "minor_faults": 7675,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "mode": "boot",
+          "seconds": 3.753929517999495,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "48f366967dbfca3d3052777f17be68a12fca358d96ccafcba7cdf508ac1f82bd",
+            "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "nullclaw",
+          "mode": "read",
+          "elapsed_ms": 1729.661968,
+          "peak_kib": 4712,
+          "processes": [
+            [
+              3731365536,
+              5461027504,
+              4712
+            ]
+          ],
+          "host_wall_s": 1.8794499539999379,
+          "qemu_cpu_s": 1.8899999999999997,
+          "guest_usage": [
+            {
+              "user_us": 1157147,
+              "system_us": 421488,
+              "minor_faults": 1366,
+              "major_faults": 54
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "zeroclaw",
+          "mode": "read",
+          "elapsed_ms": 4179.51704,
+          "peak_kib": 25796,
+          "processes": [
+            [
+              5630365232,
+              9809882272,
+              25796
+            ]
+          ],
+          "host_wall_s": 4.317255169999953,
+          "qemu_cpu_s": 4.32,
+          "guest_usage": [
+            {
+              "user_us": 2825173,
+              "system_us": 958751,
+              "minor_faults": 7583,
+              "major_faults": 219
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 325.86792,
+          "peak_kib": 4348,
+          "processes": [
+            [
+              9969772256,
+              10295640176,
+              4348
+            ]
+          ],
+          "host_wall_s": 0.4676200069998231,
+          "qemu_cpu_s": 0.45000000000000107,
+          "guest_usage": [
+            {
+              "user_us": 201922,
+              "system_us": 46597,
+              "minor_faults": 355,
+              "major_faults": 14
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "nullclaw",
+          "mode": "parallel",
+          "elapsed_ms": 4234.988608,
+          "peak_kib": 4776,
+          "processes": [
+            [
+              10663050064,
+              14874996864,
+              4776
+            ],
+            [
+              10675810032,
+              14688988880,
+              4776
+            ],
+            [
+              10640008256,
+              14722133312,
+              4776
+            ],
+            [
+              10642543168,
+              14695364320,
+              4776
+            ]
+          ],
+          "host_wall_s": 4.661055344000488,
+          "qemu_cpu_s": 4.719999999999999,
+          "guest_usage": [
+            {
+              "user_us": 812997,
+              "system_us": 193421,
+              "minor_faults": 1370,
+              "major_faults": 0
+            },
+            {
+              "user_us": 789655,
+              "system_us": 169524,
+              "minor_faults": 1368,
+              "major_faults": 0
+            },
+            {
+              "user_us": 797189,
+              "system_us": 171979,
+              "minor_faults": 1369,
+              "major_faults": 0
+            },
+            {
+              "user_us": 749852,
+              "system_us": 217401,
+              "minor_faults": 1360,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "zeroclaw",
+          "mode": "parallel",
+          "elapsed_ms": 12965.071664,
+          "peak_kib": 26004,
+          "processes": [
+            [
+              15399844784,
+              28353454800,
+              25984
+            ],
+            [
+              15395812384,
+              28358502832,
+              25988
+            ],
+            [
+              15406340288,
+              28350291360,
+              25980
+            ],
+            [
+              15401686784,
+              28360884048,
+              26004
+            ]
+          ],
+          "host_wall_s": 13.480934165999315,
+          "qemu_cpu_s": 13.840000000000002,
+          "guest_usage": [
+            {
+              "user_us": 1993502,
+              "system_us": 1071651,
+              "minor_faults": 7669,
+              "major_faults": 0
+            },
+            {
+              "user_us": 1958788,
+              "system_us": 1082288,
+              "minor_faults": 7671,
+              "major_faults": 0
+            },
+            {
+              "user_us": 2023235,
+              "system_us": 1036572,
+              "minor_faults": 7665,
+              "major_faults": 0
+            },
+            {
+              "user_us": 1988869,
+              "system_us": 1063280,
+              "minor_faults": 7598,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 1381.317536,
+          "peak_kib": 4340,
+          "processes": [
+            [
+              29055819104,
+              30288647488,
+              4340
+            ],
+            [
+              29130733600,
+              30378932480,
+              4340
+            ],
+            [
+              29039908976,
+              30287463696,
+              4244
+            ],
+            [
+              29061966912,
+              30421226512,
+              4264
+            ]
+          ],
+          "host_wall_s": 1.8927777349999815,
+          "qemu_cpu_s": 1.9600000000000009,
+          "guest_usage": [
+            {
+              "user_us": 183112,
+              "system_us": 98880,
+              "minor_faults": 365,
+              "major_faults": 0
+            },
+            {
+              "user_us": 220665,
+              "system_us": 72286,
+              "minor_faults": 358,
+              "major_faults": 0
+            },
+            {
+              "user_us": 226263,
+              "system_us": 45252,
+              "minor_faults": 360,
+              "major_faults": 0
+            },
+            {
+              "user_us": 230929,
+              "system_us": 81942,
+              "minor_faults": 360,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "mode": "boot",
+          "seconds": 3.3554492339999342,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "48f366967dbfca3d3052777f17be68a12fca358d96ccafcba7cdf508ac1f82bd",
+            "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "zeroclaw",
+          "mode": "read",
+          "elapsed_ms": 4262.400256,
+          "peak_kib": 25800,
+          "processes": [
+            [
+              3313131888,
+              7575532144,
+              25800
+            ]
+          ],
+          "host_wall_s": 4.415825851000591,
+          "qemu_cpu_s": 4.449999999999999,
+          "guest_usage": [
+            {
+              "user_us": 2799895,
+              "system_us": 1038733,
+              "minor_faults": 7583,
+              "major_faults": 219
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 339.11576,
+          "peak_kib": 4432,
+          "processes": [
+            [
+              7750549472,
+              8089665232,
+              4432
+            ]
+          ],
+          "host_wall_s": 0.47753863699927024,
+          "qemu_cpu_s": 0.45999999999999996,
+          "guest_usage": [
+            {
+              "user_us": 169448,
+              "system_us": 76655,
+              "minor_faults": 355,
+              "major_faults": 32
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "nullclaw",
+          "mode": "read",
+          "elapsed_ms": 1254.795424,
+          "peak_kib": 4712,
+          "processes": [
+            [
+              8263865024,
+              9518660448,
+              4712
+            ]
+          ],
+          "host_wall_s": 1.390845693999836,
+          "qemu_cpu_s": 1.3900000000000006,
+          "guest_usage": [
+            {
+              "user_us": 966721,
+              "system_us": 182193,
+              "minor_faults": 1366,
+              "major_faults": 36
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "zeroclaw",
+          "mode": "parallel",
+          "elapsed_ms": 11770.392128,
+          "peak_kib": 25992,
+          "processes": [
+            [
+              9897596256,
+              21633255536,
+              25984
+            ],
+            [
+              9862863408,
+              21623073024,
+              25992
+            ],
+            [
+              9895414032,
+              21630850608,
+              25988
+            ],
+            [
+              9865161184,
+              21581228528,
+              25976
+            ]
+          ],
+          "host_wall_s": 12.28859141599969,
+          "qemu_cpu_s": 12.58,
+          "guest_usage": [
+            {
+              "user_us": 1830290,
+              "system_us": 936073,
+              "minor_faults": 7670,
+              "major_faults": 0
+            },
+            {
+              "user_us": 1930261,
+              "system_us": 837588,
+              "minor_faults": 7674,
+              "major_faults": 0
+            },
+            {
+              "user_us": 1854672,
+              "system_us": 908016,
+              "minor_faults": 7673,
+              "major_faults": 0
+            },
+            {
+              "user_us": 1856086,
+              "system_us": 922278,
+              "minor_faults": 7672,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 1413.62,
+          "peak_kib": 4400,
+          "processes": [
+            [
+              22419136256,
+              23831741872,
+              4396
+            ],
+            [
+              22429533744,
+              23796734960,
+              4300
+            ],
+            [
+              22473080048,
+              23832756256,
+              4400
+            ],
+            [
+              22441518096,
+              23672654496,
+              4320
+            ]
+          ],
+          "host_wall_s": 2.042121670000597,
+          "qemu_cpu_s": 2.0799999999999983,
+          "guest_usage": [
+            {
+              "user_us": 244308,
+              "system_us": 60137,
+              "minor_faults": 361,
+              "major_faults": 0
+            },
+            {
+              "user_us": 210052,
+              "system_us": 91154,
+              "minor_faults": 363,
+              "major_faults": 0
+            },
+            {
+              "user_us": 205894,
+              "system_us": 104889,
+              "minor_faults": 358,
+              "major_faults": 0
+            },
+            {
+              "user_us": 190744,
+              "system_us": 103002,
+              "minor_faults": 361,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "nullclaw",
+          "mode": "parallel",
+          "elapsed_ms": 3567.467264,
+          "peak_kib": 4776,
+          "processes": [
+            [
+              24571372400,
+              28115812144,
+              4776
+            ],
+            [
+              24607480912,
+              28079302416,
+              4776
+            ],
+            [
+              24613666080,
+              28095658736,
+              4776
+            ],
+            [
+              24659106400,
+              28138839664,
+              4776
+            ]
+          ],
+          "host_wall_s": 4.130802194999887,
+          "qemu_cpu_s": 4.16,
+          "guest_usage": [
+            {
+              "user_us": 696038,
+              "system_us": 146550,
+              "minor_faults": 1371,
+              "major_faults": 0
+            },
+            {
+              "user_us": 669497,
+              "system_us": 142442,
+              "minor_faults": 1364,
+              "major_faults": 0
+            },
+            {
+              "user_us": 649169,
+              "system_us": 176898,
+              "minor_faults": 1364,
+              "major_faults": 0
+            },
+            {
+              "user_us": 683770,
+              "system_us": 153878,
+              "minor_faults": 1372,
+              "major_faults": 0
+            }
+          ]
+        }
+      ]
+    },
+    "group-history": {
+      "image": "group",
+      "medians": {
+        "pangu-history": {
+          "elapsed_ms": 6116.722,
+          "peak_kib": 4956
+        },
+        "nullclaw-history": {
+          "elapsed_ms": 233553.571,
+          "peak_kib": 5064
+        },
+        "zeroclaw-history": {
+          "elapsed_ms": 28079.493,
+          "peak_kib": 26876
+        }
+      },
+      "raw": [
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "mode": "boot",
+          "seconds": 6.7341883409999355,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "48f366967dbfca3d3052777f17be68a12fca358d96ccafcba7cdf508ac1f82bd",
+            "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 4600.858336,
+          "peak_kib": 4956,
+          "processes": [
+            [
+              6673750416,
+              11274608752,
+              4956
+            ]
+          ],
+          "host_wall_s": 4.767908644999807,
+          "qemu_cpu_s": 4.339999999999999,
+          "guest_usage": [
+            {
+              "user_us": 1066731,
+              "system_us": 1725594,
+              "minor_faults": 8148,
+              "major_faults": 31
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "nullclaw",
+          "mode": "history",
+          "elapsed_ms": 227493.206048,
+          "peak_kib": 5064,
+          "processes": [
+            [
+              11442099792,
+              238935305840,
+              5064
+            ]
+          ],
+          "host_wall_s": 227.62190823499986,
+          "qemu_cpu_s": 57.870000000000005,
+          "guest_usage": [
+            {
+              "user_us": 30542142,
+              "system_us": 4612984,
+              "minor_faults": 33745,
+              "major_faults": 36
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "zeroclaw",
+          "mode": "history",
+          "elapsed_ms": 21458.041024,
+          "peak_kib": 26864,
+          "processes": [
+            [
+              239115388432,
+              260573429456,
+              26864
+            ]
+          ],
+          "host_wall_s": 21.59126653400017,
+          "qemu_cpu_s": 22.0,
+          "guest_usage": [
+            {
+              "user_us": 13366427,
+              "system_us": 6057748,
+              "minor_faults": 53444,
+              "major_faults": 220
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "mode": "boot",
+          "seconds": 3.2570740250002927,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "48f366967dbfca3d3052777f17be68a12fca358d96ccafcba7cdf508ac1f82bd",
+            "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "nullclaw",
+          "mode": "history",
+          "elapsed_ms": 251934.697024,
+          "peak_kib": 5068,
+          "processes": [
+            [
+              3188696288,
+              255123393312,
+              5068
+            ]
+          ],
+          "host_wall_s": 252.14417308799966,
+          "qemu_cpu_s": 85.66000000000001,
+          "guest_usage": [
+            {
+              "user_us": 50808369,
+              "system_us": 8237362,
+              "minor_faults": 33565,
+              "major_faults": 54
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "zeroclaw",
+          "mode": "history",
+          "elapsed_ms": 55272.58672,
+          "peak_kib": 26876,
+          "processes": [
+            [
+              255449900928,
+              310722487648,
+              26876
+            ]
+          ],
+          "host_wall_s": 55.581420206000075,
+          "qemu_cpu_s": 54.11999999999999,
+          "guest_usage": [
+            {
+              "user_us": 32150209,
+              "system_us": 16841500,
+              "minor_faults": 51554,
+              "major_faults": 220
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 12662.171632,
+          "peak_kib": 5028,
+          "processes": [
+            [
+              311133743088,
+              323795914720,
+              5028
+            ]
+          ],
+          "host_wall_s": 12.956051527999989,
+          "qemu_cpu_s": 10.310000000000002,
+          "guest_usage": [
+            {
+              "user_us": 2379303,
+              "system_us": 4648852,
+              "minor_faults": 8154,
+              "major_faults": 13
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "mode": "boot",
+          "seconds": 5.378236591999666,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "48f366967dbfca3d3052777f17be68a12fca358d96ccafcba7cdf508ac1f82bd",
+            "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "zeroclaw",
+          "mode": "history",
+          "elapsed_ms": 28079.493088,
+          "peak_kib": 26900,
+          "processes": [
+            [
+              4682820240,
+              32762313328,
+              26900
+            ]
+          ],
+          "host_wall_s": 28.231963830000495,
+          "qemu_cpu_s": 28.8,
+          "guest_usage": [
+            {
+              "user_us": 17026168,
+              "system_us": 8151598,
+              "minor_faults": 53209,
+              "major_faults": 220
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 6116.721664,
+          "peak_kib": 4932,
+          "processes": [
+            [
+              32980719616,
+              39097441280,
+              4932
+            ]
+          ],
+          "host_wall_s": 6.284940928999276,
+          "qemu_cpu_s": 5.060000000000002,
+          "guest_usage": [
+            {
+              "user_us": 1286749,
+              "system_us": 1926077,
+              "minor_faults": 8149,
+              "major_faults": 31
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "nullclaw",
+          "mode": "history",
+          "elapsed_ms": 233553.570592,
+          "peak_kib": 5064,
+          "processes": [
+            [
+              39241079808,
+              272794650400,
+              5064
+            ]
+          ],
+          "host_wall_s": 233.6956701379995,
+          "qemu_cpu_s": 65.69,
+          "guest_usage": [
+            {
+              "user_us": 35729948,
+              "system_us": 5570106,
+              "minor_faults": 33753,
+              "major_faults": 36
+            }
+          ]
+        }
+      ]
+    },
+    "candidate": {
+      "image": "candidate",
+      "medians": {
+        "pangu-read": {
+          "elapsed_ms": 938.402,
+          "peak_kib": 4260
+        },
+        "pangu-parallel": {
+          "elapsed_ms": 1893.399,
+          "peak_kib": 4384
+        },
+        "pangu-history": {
+          "elapsed_ms": 7375.156,
+          "peak_kib": 4700
+        }
+      },
+      "raw": [
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "mode": "boot",
+          "seconds": 5.2958817480002836,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 400.039088,
+          "peak_kib": 4260,
+          "processes": [
+            [
+              5193156416,
+              5593195504,
+              4260
+            ]
+          ],
+          "host_wall_s": 0.5495431909994295,
+          "qemu_cpu_s": 0.54,
+          "guest_usage": [
+            {
+              "user_us": 203459,
+              "system_us": 103806,
+              "minor_faults": 351,
+              "major_faults": 31
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 1605.258528,
+          "peak_kib": 4380,
+          "processes": [
+            [
+              5963461824,
+              7568720352,
+              4380
+            ],
+            [
+              5989383616,
+              7361543104,
+              4372
+            ],
+            [
+              6022134432,
+              7514388880,
+              4380
+            ],
+            [
+              5998837792,
+              7413638048,
+              4364
+            ]
+          ],
+          "host_wall_s": 2.124180035999416,
+          "qemu_cpu_s": 2.21,
+          "guest_usage": [
+            {
+              "user_us": 235575,
+              "system_us": 117787,
+              "minor_faults": 355,
+              "major_faults": 0
+            },
+            {
+              "user_us": 235837,
+              "system_us": 73699,
+              "minor_faults": 355,
+              "major_faults": 0
+            },
+            {
+              "user_us": 227508,
+              "system_us": 108159,
+              "minor_faults": 355,
+              "major_faults": 0
+            },
+            {
+              "user_us": 233407,
+              "system_us": 80233,
+              "minor_faults": 356,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 7375.156032,
+          "peak_kib": 4544,
+          "processes": [
+            [
+              8075477376,
+              15450633408,
+              4544
+            ]
+          ],
+          "host_wall_s": 7.587541079999937,
+          "qemu_cpu_s": 6.970000000000001,
+          "guest_usage": [
+            {
+              "user_us": 1557679,
+              "system_us": 2710515,
+              "minor_faults": 5866,
+              "major_faults": 1
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "mode": "boot",
+          "seconds": 7.890618323000126,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 1093.33784,
+          "peak_kib": 4380,
+          "processes": [
+            [
+              8030787952,
+              9124125792,
+              4380
+            ]
+          ],
+          "host_wall_s": 1.4729272200002015,
+          "qemu_cpu_s": 1.3499999999999996,
+          "guest_usage": [
+            {
+              "user_us": 539526,
+              "system_us": 261061,
+              "minor_faults": 348,
+              "major_faults": 31
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 3186.571584,
+          "peak_kib": 4396,
+          "processes": [
+            [
+              10100809712,
+              13214379920,
+              4368
+            ],
+            [
+              10202091664,
+              13167970704,
+              4396
+            ],
+            [
+              10194771360,
+              13287381296,
+              4260
+            ],
+            [
+              10111184576,
+              13148532528,
+              4324
+            ]
+          ],
+          "host_wall_s": 4.27435707099994,
+          "qemu_cpu_s": 4.459999999999999,
+          "guest_usage": [
+            {
+              "user_us": 497924,
+              "system_us": 200655,
+              "minor_faults": 355,
+              "major_faults": 0
+            },
+            {
+              "user_us": 450302,
+              "system_us": 221398,
+              "minor_faults": 356,
+              "major_faults": 0
+            },
+            {
+              "user_us": 485134,
+              "system_us": 203079,
+              "minor_faults": 355,
+              "major_faults": 0
+            },
+            {
+              "user_us": 428661,
+              "system_us": 237294,
+              "minor_faults": 354,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 11557.654688,
+          "peak_kib": 4784,
+          "processes": [
+            [
+              14063339840,
+              25620994528,
+              4784
+            ]
+          ],
+          "host_wall_s": 11.770727582999825,
+          "qemu_cpu_s": 9.899999999999999,
+          "guest_usage": [
+            {
+              "user_us": 2115867,
+              "system_us": 3887471,
+              "minor_faults": 5864,
+              "major_faults": 1
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "mode": "boot",
+          "seconds": 8.374373045000539,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 938.401584,
+          "peak_kib": 4236,
+          "processes": [
+            [
+              8795400064,
+              9733801648,
+              4236
+            ]
+          ],
+          "host_wall_s": 1.437978850000036,
+          "qemu_cpu_s": 1.4299999999999997,
+          "guest_usage": [
+            {
+              "user_us": 412185,
+              "system_us": 266939,
+              "minor_faults": 345,
+              "major_faults": 31
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 1893.399088,
+          "peak_kib": 4384,
+          "processes": [
+            [
+              10301934672,
+              12068628096,
+              4384
+            ],
+            [
+              10239228112,
+              12073414944,
+              4344
+            ],
+            [
+              10180015856,
+              11732673888,
+              4384
+            ],
+            [
+              10233439440,
+              12055979616,
+              4380
+            ]
+          ],
+          "host_wall_s": 2.466340066000157,
+          "qemu_cpu_s": 2.5200000000000014,
+          "guest_usage": [
+            {
+              "user_us": 271412,
+              "system_us": 110138,
+              "minor_faults": 354,
+              "major_faults": 0
+            },
+            {
+              "user_us": 301916,
+              "system_us": 94348,
+              "minor_faults": 353,
+              "major_faults": 0
+            },
+            {
+              "user_us": 268784,
+              "system_us": 118265,
+              "minor_faults": 353,
+              "major_faults": 0
+            },
+            {
+              "user_us": 268332,
+              "system_us": 124718,
+              "minor_faults": 352,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 6931.606752,
+          "peak_kib": 4700,
+          "processes": [
+            [
+              12546200912,
+              19477807664,
+              4700
+            ]
+          ],
+          "host_wall_s": 7.073417841999799,
+          "qemu_cpu_s": 5.240000000000002,
+          "guest_usage": [
+            {
+              "user_us": 1114915,
+              "system_us": 2066672,
+              "minor_faults": 5869,
+              "major_faults": 1
+            }
+          ]
+        }
+      ]
+    },
+    "candidate-compare": {
+      "image": "candidate",
+      "medians": {
+        "pangu-read": {
+          "elapsed_ms": 953.376,
+          "peak_kib": 4312
+        },
+        "nullclaw-read": {
+          "elapsed_ms": 2430.505,
+          "peak_kib": 4712
+        },
+        "zeroclaw-read": {
+          "elapsed_ms": 7504.986,
+          "peak_kib": 25812
+        },
+        "pangu-parallel": {
+          "elapsed_ms": 3369.181,
+          "peak_kib": 4448
+        },
+        "nullclaw-parallel": {
+          "elapsed_ms": 9151.316,
+          "peak_kib": 4776
+        },
+        "zeroclaw-parallel": {
+          "elapsed_ms": 20831.806,
+          "peak_kib": 25984
+        }
+      },
+      "raw": [
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "mode": "boot",
+          "seconds": 8.60130633800054,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be",
+            "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 1193.598784,
+          "peak_kib": 4312,
+          "processes": [
+            [
+              8719310784,
+              9912909568,
+              4312
+            ]
+          ],
+          "host_wall_s": 1.658851823999612,
+          "qemu_cpu_s": 1.6300000000000008,
+          "guest_usage": [
+            {
+              "user_us": 427578,
+              "system_us": 447191,
+              "minor_faults": 350,
+              "major_faults": 31
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "nullclaw",
+          "mode": "read",
+          "elapsed_ms": 2430.50504,
+          "peak_kib": 4712,
+          "processes": [
+            [
+              10247117232,
+              12677622272,
+              4712
+            ]
+          ],
+          "host_wall_s": 2.745322144999591,
+          "qemu_cpu_s": 2.8099999999999987,
+          "guest_usage": [
+            {
+              "user_us": 1758858,
+              "system_us": 475257,
+              "minor_faults": 1372,
+              "major_faults": 36
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "zeroclaw",
+          "mode": "read",
+          "elapsed_ms": 12055.02928,
+          "peak_kib": 25812,
+          "processes": [
+            [
+              13077207360,
+              25132236640,
+              25812
+            ]
+          ],
+          "host_wall_s": 12.444256786000551,
+          "qemu_cpu_s": 12.870000000000001,
+          "guest_usage": [
+            {
+              "user_us": 7705530,
+              "system_us": 3059549,
+              "minor_faults": 7581,
+              "major_faults": 219
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 4283.379904,
+          "peak_kib": 4448,
+          "processes": [
+            [
+              26545755616,
+              30290197200,
+              4212
+            ],
+            [
+              26489913520,
+              30513500096,
+              4448
+            ],
+            [
+              26678135920,
+              30773293424,
+              4260
+            ],
+            [
+              26519949776,
+              30409048400,
+              4404
+            ]
+          ],
+          "host_wall_s": 6.112056319999283,
+          "qemu_cpu_s": 6.540000000000003,
+          "guest_usage": [
+            {
+              "user_us": 579185,
+              "system_us": 243257,
+              "minor_faults": 354,
+              "major_faults": 0
+            },
+            {
+              "user_us": 585370,
+              "system_us": 264360,
+              "minor_faults": 357,
+              "major_faults": 0
+            },
+            {
+              "user_us": 722543,
+              "system_us": 226755,
+              "minor_faults": 354,
+              "major_faults": 0
+            },
+            {
+              "user_us": 598461,
+              "system_us": 301136,
+              "minor_faults": 354,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "nullclaw",
+          "mode": "parallel",
+          "elapsed_ms": 9151.315552,
+          "peak_kib": 4776,
+          "processes": [
+            [
+              32279238032,
+              41087265136,
+              4776
+            ],
+            [
+              32262053776,
+              40853876240,
+              4776
+            ],
+            [
+              32250323488,
+              41401639040,
+              4776
+            ],
+            [
+              32287820656,
+              40533994000,
+              4776
+            ]
+          ],
+          "host_wall_s": 9.862321699999484,
+          "qemu_cpu_s": 10.329999999999998,
+          "guest_usage": [
+            {
+              "user_us": 1627060,
+              "system_us": 465890,
+              "minor_faults": 1369,
+              "major_faults": 0
+            },
+            {
+              "user_us": 1605788,
+              "system_us": 434395,
+              "minor_faults": 1370,
+              "major_faults": 0
+            },
+            {
+              "user_us": 1684587,
+              "system_us": 483901,
+              "minor_faults": 1374,
+              "major_faults": 0
+            },
+            {
+              "user_us": 1586534,
+              "system_us": 369249,
+              "minor_faults": 1367,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "zeroclaw",
+          "mode": "parallel",
+          "elapsed_ms": 20831.806176,
+          "peak_kib": 25984,
+          "processes": [
+            [
+              42974918096,
+              63562341360,
+              25984
+            ],
+            [
+              42735782144,
+              63496694480,
+              25964
+            ],
+            [
+              43158165200,
+              63567588320,
+              25976
+            ],
+            [
+              43016490336,
+              63419931696,
+              25976
+            ]
+          ],
+          "host_wall_s": 21.92175054800009,
+          "qemu_cpu_s": 22.609999999999992,
+          "guest_usage": [
+            {
+              "user_us": 2975825,
+              "system_us": 1748916,
+              "minor_faults": 7669,
+              "major_faults": 0
+            },
+            {
+              "user_us": 2988620,
+              "system_us": 1746547,
+              "minor_faults": 7670,
+              "major_faults": 0
+            },
+            {
+              "user_us": 2889263,
+              "system_us": 1764172,
+              "minor_faults": 7672,
+              "major_faults": 0
+            },
+            {
+              "user_us": 2949497,
+              "system_us": 1778092,
+              "minor_faults": 7668,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "mode": "boot",
+          "seconds": 4.4970523279998815,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be",
+            "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "nullclaw",
+          "mode": "read",
+          "elapsed_ms": 1398.554992,
+          "peak_kib": 4712,
+          "processes": [
+            [
+              4411727328,
+              5810282320,
+              4712
+            ]
+          ],
+          "host_wall_s": 1.5350828430000547,
+          "qemu_cpu_s": 1.5,
+          "guest_usage": [
+            {
+              "user_us": 1030813,
+              "system_us": 195862,
+              "minor_faults": 1366,
+              "major_faults": 54
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "zeroclaw",
+          "mode": "read",
+          "elapsed_ms": 5642.455312,
+          "peak_kib": 25796,
+          "processes": [
+            [
+              5999795536,
+              11642250848,
+              25796
+            ]
+          ],
+          "host_wall_s": 5.854129674999967,
+          "qemu_cpu_s": 5.86,
+          "guest_usage": [
+            {
+              "user_us": 3713815,
+              "system_us": 1324970,
+              "minor_faults": 7584,
+              "major_faults": 219
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 491.375408,
+          "peak_kib": 4316,
+          "processes": [
+            [
+              11895337824,
+              12386713232,
+              4316
+            ]
+          ],
+          "host_wall_s": 0.6779226369999378,
+          "qemu_cpu_s": 0.6199999999999992,
+          "guest_usage": [
+            {
+              "user_us": 249297,
+              "system_us": 98084,
+              "minor_faults": 351,
+              "major_faults": 13
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "nullclaw",
+          "mode": "parallel",
+          "elapsed_ms": 5115.047136,
+          "peak_kib": 4776,
+          "processes": [
+            [
+              12960042752,
+              17982514880,
+              4776
+            ],
+            [
+              12978260512,
+              17990093680,
+              4776
+            ],
+            [
+              13022875760,
+              18022982224,
+              4776
+            ],
+            [
+              12945929424,
+              18060976560,
+              4776
+            ]
+          ],
+          "host_wall_s": 5.867199321000044,
+          "qemu_cpu_s": 5.959999999999999,
+          "guest_usage": [
+            {
+              "user_us": 890360,
+              "system_us": 284843,
+              "minor_faults": 1364,
+              "major_faults": 0
+            },
+            {
+              "user_us": 906086,
+              "system_us": 268701,
+              "minor_faults": 1369,
+              "major_faults": 0
+            },
+            {
+              "user_us": 929853,
+              "system_us": 250075,
+              "minor_faults": 1367,
+              "major_faults": 0
+            },
+            {
+              "user_us": 967468,
+              "system_us": 274618,
+              "minor_faults": 1366,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "zeroclaw",
+          "mode": "parallel",
+          "elapsed_ms": 18624.763392,
+          "peak_kib": 25988,
+          "processes": [
+            [
+              18832571728,
+              36742616592,
+              25956
+            ],
+            [
+              18830889920,
+              37438550096,
+              25988
+            ],
+            [
+              18813786704,
+              37305164560,
+              25988
+            ],
+            [
+              18861253696,
+              37413650432,
+              25984
+            ]
+          ],
+          "host_wall_s": 19.13543357099934,
+          "qemu_cpu_s": 19.810000000000002,
+          "guest_usage": [
+            {
+              "user_us": 2777616,
+              "system_us": 1451163,
+              "minor_faults": 7666,
+              "major_faults": 0
+            },
+            {
+              "user_us": 2805187,
+              "system_us": 1540177,
+              "minor_faults": 7674,
+              "major_faults": 0
+            },
+            {
+              "user_us": 2697119,
+              "system_us": 1613788,
+              "minor_faults": 7671,
+              "major_faults": 0
+            },
+            {
+              "user_us": 2881279,
+              "system_us": 1465185,
+              "minor_faults": 7672,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 1964.636672,
+          "peak_kib": 4404,
+          "processes": [
+            [
+              38186252496,
+              40072072400,
+              4236
+            ],
+            [
+              38153628192,
+              39986136128,
+              4404
+            ],
+            [
+              38193867648,
+              40118264864,
+              4340
+            ],
+            [
+              38181907440,
+              39925583184,
+              4260
+            ]
+          ],
+          "host_wall_s": 2.872972049999589,
+          "qemu_cpu_s": 2.9200000000000017,
+          "guest_usage": [
+            {
+              "user_us": 244510,
+              "system_us": 175741,
+              "minor_faults": 354,
+              "major_faults": 0
+            },
+            {
+              "user_us": 252633,
+              "system_us": 165908,
+              "minor_faults": 355,
+              "major_faults": 0
+            },
+            {
+              "user_us": 291755,
+              "system_us": 109882,
+              "minor_faults": 355,
+              "major_faults": 0
+            },
+            {
+              "user_us": 253999,
+              "system_us": 103908,
+              "minor_faults": 354,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "mode": "boot",
+          "seconds": 7.319966074000149,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be",
+            "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "zeroclaw",
+          "mode": "read",
+          "elapsed_ms": 7504.986144,
+          "peak_kib": 25812,
+          "processes": [
+            [
+              6930420160,
+              14435406304,
+              25812
+            ]
+          ],
+          "host_wall_s": 7.780083044000094,
+          "qemu_cpu_s": 7.859999999999999,
+          "guest_usage": [
+            {
+              "user_us": 4970559,
+              "system_us": 1873247,
+              "minor_faults": 7585,
+              "major_faults": 219
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 953.375504,
+          "peak_kib": 4312,
+          "processes": [
+            [
+              14806606464,
+              15759981968,
+              4312
+            ]
+          ],
+          "host_wall_s": 1.2714181150004151,
+          "qemu_cpu_s": 1.2299999999999986,
+          "guest_usage": [
+            {
+              "user_us": 394431,
+              "system_us": 291714,
+              "minor_faults": 348,
+              "major_faults": 31
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "nullclaw",
+          "mode": "read",
+          "elapsed_ms": 2615.878992,
+          "peak_kib": 4712,
+          "processes": [
+            [
+              16170172112,
+              18786051104,
+              4712
+            ]
+          ],
+          "host_wall_s": 2.899788038999759,
+          "qemu_cpu_s": 2.8900000000000006,
+          "guest_usage": [
+            {
+              "user_us": 1940351,
+              "system_us": 455435,
+              "minor_faults": 1365,
+              "major_faults": 36
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "zeroclaw",
+          "mode": "parallel",
+          "elapsed_ms": 37447.808832,
+          "peak_kib": 25928,
+          "processes": [
+            [
+              19455820896,
+              56821062304,
+              25912
+            ],
+            [
+              19435766128,
+              56883574960,
+              25928
+            ],
+            [
+              19451998864,
+              55825547616,
+              25896
+            ],
+            [
+              19516847632,
+              56651306240,
+              25924
+            ]
+          ],
+          "host_wall_s": 38.55478832599965,
+          "qemu_cpu_s": 39.22,
+          "guest_usage": [
+            {
+              "user_us": 5207187,
+              "system_us": 3459938,
+              "minor_faults": 7603,
+              "major_faults": 0
+            },
+            {
+              "user_us": 5127530,
+              "system_us": 3592296,
+              "minor_faults": 7682,
+              "major_faults": 0
+            },
+            {
+              "user_us": 4980850,
+              "system_us": 3431507,
+              "minor_faults": 7610,
+              "major_faults": 0
+            },
+            {
+              "user_us": 5122071,
+              "system_us": 3373819,
+              "minor_faults": 7592,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 3369.180672,
+          "peak_kib": 4468,
+          "processes": [
+            [
+              59106782256,
+              62329282080,
+              4228
+            ],
+            [
+              59043962544,
+              62335580464,
+              4444
+            ],
+            [
+              59047815360,
+              62413143216,
+              4468
+            ],
+            [
+              59052884720,
+              62261873440,
+              4352
+            ]
+          ],
+          "host_wall_s": 5.129407742000694,
+          "qemu_cpu_s": 4.630000000000003,
+          "guest_usage": [
+            {
+              "user_us": 493659,
+              "system_us": 231157,
+              "minor_faults": 352,
+              "major_faults": 0
+            },
+            {
+              "user_us": 495867,
+              "system_us": 267005,
+              "minor_faults": 355,
+              "major_faults": 0
+            },
+            {
+              "user_us": 509128,
+              "system_us": 246731,
+              "minor_faults": 355,
+              "major_faults": 0
+            },
+            {
+              "user_us": 508708,
+              "system_us": 228170,
+              "minor_faults": 354,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "nullclaw",
+          "mode": "parallel",
+          "elapsed_ms": 13970.036896,
+          "peak_kib": 4776,
+          "processes": [
+            [
+              64657412256,
+              78528792608,
+              4776
+            ],
+            [
+              64697541568,
+              78434532528,
+              4776
+            ],
+            [
+              64914050816,
+              78462010080,
+              4776
+            ],
+            [
+              64713276784,
+              78627449152,
+              4776
+            ]
+          ],
+          "host_wall_s": 15.716983860000255,
+          "qemu_cpu_s": 15.219999999999999,
+          "guest_usage": [
+            {
+              "user_us": 2434534,
+              "system_us": 861489,
+              "minor_faults": 1366,
+              "major_faults": 0
+            },
+            {
+              "user_us": 2277508,
+              "system_us": 987370,
+              "minor_faults": 1364,
+              "major_faults": 0
+            },
+            {
+              "user_us": 2443011,
+              "system_us": 798871,
+              "minor_faults": 1361,
+              "major_faults": 0
+            },
+            {
+              "user_us": 2469595,
+              "system_us": 829382,
+              "minor_faults": 1358,
+              "major_faults": 0
+            }
+          ]
+        }
+      ]
+    },
+    "candidate-history": {
+      "image": "candidate",
+      "medians": {
+        "pangu-history": {
+          "elapsed_ms": 6414.67,
+          "peak_kib": 4784
+        },
+        "zeroclaw-history": {
+          "elapsed_ms": 33271.321,
+          "peak_kib": 26848
+        }
+      },
+      "raw": [
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "mode": "boot",
+          "seconds": 8.308658807000029,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 10954.37512,
+          "peak_kib": 4752,
+          "processes": [
+            [
+              7945486848,
+              18899861968,
+              4752
+            ]
+          ],
+          "host_wall_s": 11.247831846999361,
+          "qemu_cpu_s": 9.069999999999999,
+          "guest_usage": [
+            {
+              "user_us": 2063230,
+              "system_us": 3464817,
+              "minor_faults": 5861,
+              "major_faults": 31
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "zeroclaw",
+          "mode": "history",
+          "elapsed_ms": 33271.321008,
+          "peak_kib": 26916,
+          "processes": [
+            [
+              19073543696,
+              52344864704,
+              26916
+            ]
+          ],
+          "host_wall_s": 33.41195322200019,
+          "qemu_cpu_s": 33.7,
+          "guest_usage": [
+            {
+              "user_us": 20442569,
+              "system_us": 9128418,
+              "minor_faults": 52713,
+              "major_faults": 220
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "mode": "boot",
+          "seconds": 3.4133831350000037,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "zeroclaw",
+          "mode": "history",
+          "elapsed_ms": 26319.78848,
+          "peak_kib": 26820,
+          "processes": [
+            [
+              3342492176,
+              29662280656,
+              26820
+            ]
+          ],
+          "host_wall_s": 26.44747861199994,
+          "qemu_cpu_s": 26.650000000000002,
+          "guest_usage": [
+            {
+              "user_us": 16384621,
+              "system_us": 7171384,
+              "minor_faults": 53565,
+              "major_faults": 220
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 6385.66256,
+          "peak_kib": 4784,
+          "processes": [
+            [
+              29834228160,
+              36219890720,
+              4784
+            ]
+          ],
+          "host_wall_s": 6.5974665490002735,
+          "qemu_cpu_s": 5.07,
+          "guest_usage": [
+            {
+              "user_us": 1123958,
+              "system_us": 1995124,
+              "minor_faults": 5869,
+              "major_faults": 31
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "mode": "boot",
+          "seconds": 7.656256835000022,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 6414.66984,
+          "peak_kib": 4852,
+          "processes": [
+            [
+              7394632096,
+              13809301936,
+              4852
+            ]
+          ],
+          "host_wall_s": 6.625847266999699,
+          "qemu_cpu_s": 5.38,
+          "guest_usage": [
+            {
+              "user_us": 1230190,
+              "system_us": 2215896,
+              "minor_faults": 5867,
+              "major_faults": 31
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "zeroclaw",
+          "mode": "history",
+          "elapsed_ms": 53688.108448,
+          "peak_kib": 26848,
+          "processes": [
+            [
+              14047114208,
+              67735222656,
+              26848
+            ]
+          ],
+          "host_wall_s": 53.97719308100022,
+          "qemu_cpu_s": 52.790000000000006,
+          "guest_usage": [
+            {
+              "user_us": 31422801,
+              "system_us": 16342619,
+              "minor_faults": 52743,
+              "major_faults": 220
+            }
+          ]
+        }
+      ]
+    },
+    "candidate-rss": {
+      "image": "candidate",
+      "medians": {},
+      "raw": [
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "mode": "boot",
+          "seconds": 5.780121063000479,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "1ea0d818102e2163d8071b933a504a904dda785808a1b5feb038495c95b7bed6",
+            "pangu": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "read-rss-attribution",
+          "rss_at_sampled_peak": {
+            "total_kib": 4412,
+            "anon_kib": 204,
+            "file_kib": 4208,
+            "shmem_kib": 0,
+            "tree_rss_kib": 4256,
+            "tree_pss_kib": 3716,
+            "groups": {
+              "anon": 164,
+              "heap": 4,
+              "stack": 36,
+              "executable": 1544,
+              "libc": 624,
+              "curl": 680,
+              "crypto": 1180,
+              "ssl": 176,
+              "zstd": 0,
+              "sqlite": 0,
+              "git2": 0,
+              "other_file": 4,
+              "shmem": 0
+            }
+          },
+          "elapsed_ms": 2308.090112,
+          "peak_kib": 4360,
+          "processes": [
+            [
+              6030192224,
+              8338282336,
+              4360
+            ]
+          ],
+          "host_wall_s": 2.8113414549998197,
+          "qemu_cpu_s": 3.01,
+          "guest_usage": [
+            {
+              "user_us": 531475,
+              "system_us": 476764,
+              "minor_faults": 349,
+              "major_faults": 31
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "history-rss-attribution",
+          "rss_at_sampled_peak": {
+            "total_kib": 4664,
+            "anon_kib": 548,
+            "file_kib": 4116,
+            "shmem_kib": 0,
+            "tree_rss_kib": 4736,
+            "tree_pss_kib": 4193,
+            "groups": {
+              "anon": 508,
+              "heap": 8,
+              "stack": 32,
+              "executable": 1464,
+              "libc": 624,
+              "curl": 648,
+              "crypto": 1184,
+              "ssl": 192,
+              "zstd": 0,
+              "sqlite": 0,
+              "git2": 0,
+              "other_file": 4,
+              "shmem": 0
+            }
+          },
+          "elapsed_ms": 5942.689664,
+          "peak_kib": 4628,
+          "processes": [
+            [
+              8954245168,
+              14896934832,
+              4628
+            ]
+          ],
+          "host_wall_s": 6.237934452000445,
+          "qemu_cpu_s": 5.41,
+          "guest_usage": [
+            {
+              "user_us": 986284,
+              "system_us": 1471536,
+              "minor_faults": 5866,
+              "major_faults": 1
+            }
+          ]
+        }
+      ]
+    },
+    "view32": {
+      "image": "view32",
+      "medians": {
+        "pangu-read": {
+          "elapsed_ms": 9493.085,
+          "peak_kib": 4316
+        },
+        "pangu-parallel": {
+          "elapsed_ms": 1877.228,
+          "peak_kib": 4628
+        },
+        "pangu-history": {
+          "elapsed_ms": 7851.076,
+          "peak_kib": 4536
+        }
+      },
+      "raw": [
+        {
+          "arch": "arm32",
+          "trial": 1,
+          "mode": "boot",
+          "seconds": 8.435653215999992,
+          "usable_kib": 253840,
+          "sha256": {
+            "observer": "da730c2bfa39ffbc0e34d58a09af24834cc33d9c33a05285b277ccfafbcfd3ee",
+            "pangu": "53d515672c7c6b51b954d48f8432d35a5134aca4e09619e3f87c42659d38c1c5"
+          }
+        },
+        {
+          "arch": "arm32",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 9493.085,
+          "peak_kib": 4392,
+          "processes": [
+            [
+              8447803000,
+              17940888000,
+              4392
+            ]
+          ],
+          "host_wall_s": 9.7601079570004,
+          "qemu_cpu_s": 9.879999999999999,
+          "guest_usage": [
+            {
+              "user_us": 657860,
+              "system_us": 8237156,
+              "minor_faults": 269,
+              "major_faults": 36
+            }
+          ]
+        },
+        {
+          "arch": "arm32",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 1926.043,
+          "peak_kib": 4628,
+          "processes": [
+            [
+              18450299000,
+              20224160000,
+              4564
+            ],
+            [
+              18386330000,
+              20047571000,
+              4628
+            ],
+            [
+              18531836000,
+              20312373000,
+              4516
+            ],
+            [
+              18518990000,
+              20260789000,
+              4464
+            ]
+          ],
+          "host_wall_s": 2.477489617000174,
+          "qemu_cpu_s": 2.4800000000000004,
+          "guest_usage": [
+            {
+              "user_us": 308989,
+              "system_us": 112359,
+              "minor_faults": 280,
+              "major_faults": 0
+            },
+            {
+              "user_us": 292377,
+              "system_us": 100243,
+              "minor_faults": 278,
+              "major_faults": 0
+            },
+            {
+              "user_us": 266673,
+              "system_us": 151115,
+              "minor_faults": 277,
+              "major_faults": 0
+            },
+            {
+              "user_us": 302075,
+              "system_us": 100691,
+              "minor_faults": 278,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm32",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 5738.223,
+          "peak_kib": 4536,
+          "processes": [
+            [
+              20848439000,
+              26586662000,
+              4536
+            ]
+          ],
+          "host_wall_s": 5.936719491000076,
+          "qemu_cpu_s": 5.790000000000003,
+          "guest_usage": [
+            {
+              "user_us": 1394926,
+              "system_us": 3403620,
+              "minor_faults": 5790,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm32",
+          "trial": 2,
+          "mode": "boot",
+          "seconds": 6.908460448999904,
+          "usable_kib": 253840,
+          "sha256": {
+            "observer": "da730c2bfa39ffbc0e34d58a09af24834cc33d9c33a05285b277ccfafbcfd3ee",
+            "pangu": "53d515672c7c6b51b954d48f8432d35a5134aca4e09619e3f87c42659d38c1c5"
+          }
+        },
+        {
+          "arch": "arm32",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 6176.686,
+          "peak_kib": 4172,
+          "processes": [
+            [
+              7257196000,
+              13433882000,
+              4172
+            ]
+          ],
+          "host_wall_s": 6.679307790999701,
+          "qemu_cpu_s": 6.88,
+          "guest_usage": [
+            {
+              "user_us": 593614,
+              "system_us": 5159883,
+              "minor_faults": 269,
+              "major_faults": 36
+            }
+          ]
+        },
+        {
+          "arch": "arm32",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 1759.689,
+          "peak_kib": 4632,
+          "processes": [
+            [
+              13828784000,
+              15410335000,
+              4632
+            ],
+            [
+              13871387000,
+              15328201000,
+              4408
+            ],
+            [
+              13893196000,
+              15588473000,
+              4460
+            ],
+            [
+              13847251000,
+              15462361000,
+              4416
+            ]
+          ],
+          "host_wall_s": 2.318576579999899,
+          "qemu_cpu_s": 2.3200000000000003,
+          "guest_usage": [
+            {
+              "user_us": 251692,
+              "system_us": 117456,
+              "minor_faults": 279,
+              "major_faults": 0
+            },
+            {
+              "user_us": 249288,
+              "system_us": 99715,
+              "minor_faults": 278,
+              "major_faults": 0
+            },
+            {
+              "user_us": 256413,
+              "system_us": 136753,
+              "minor_faults": 278,
+              "major_faults": 0
+            },
+            {
+              "user_us": 244010,
+              "system_us": 131390,
+              "minor_faults": 278,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm32",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 10579.517,
+          "peak_kib": 4528,
+          "processes": [
+            [
+              16130779000,
+              26710296000,
+              4528
+            ]
+          ],
+          "host_wall_s": 10.904728587000136,
+          "qemu_cpu_s": 10.79,
+          "guest_usage": [
+            {
+              "user_us": 2370095,
+              "system_us": 6672731,
+              "minor_faults": 5789,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm32",
+          "trial": 3,
+          "mode": "boot",
+          "seconds": 18.573223334999966,
+          "usable_kib": 253840,
+          "sha256": {
+            "observer": "da730c2bfa39ffbc0e34d58a09af24834cc33d9c33a05285b277ccfafbcfd3ee",
+            "pangu": "53d515672c7c6b51b954d48f8432d35a5134aca4e09619e3f87c42659d38c1c5"
+          }
+        },
+        {
+          "arch": "arm32",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "read",
+          "elapsed_ms": 13997.001,
+          "peak_kib": 4316,
+          "processes": [
+            [
+              18782698000,
+              32779699000,
+              4316
+            ]
+          ],
+          "host_wall_s": 14.528846240000348,
+          "qemu_cpu_s": 14.71,
+          "guest_usage": [
+            {
+              "user_us": 2532322,
+              "system_us": 10591066,
+              "minor_faults": 272,
+              "major_faults": 36
+            }
+          ]
+        },
+        {
+          "arch": "arm32",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "parallel",
+          "elapsed_ms": 1877.228,
+          "peak_kib": 4432,
+          "processes": [
+            [
+              33248612000,
+              34968825000,
+              4432
+            ],
+            [
+              33296349000,
+              34939455000,
+              4392
+            ],
+            [
+              33323439000,
+              35125840000,
+              4360
+            ],
+            [
+              33318562000,
+              34894798000,
+              4408
+            ]
+          ],
+          "host_wall_s": 2.4051359729992328,
+          "qemu_cpu_s": 2.4200000000000017,
+          "guest_usage": [
+            {
+              "user_us": 280205,
+              "system_us": 129325,
+              "minor_faults": 278,
+              "major_faults": 0
+            },
+            {
+              "user_us": 228185,
+              "system_us": 161937,
+              "minor_faults": 277,
+              "major_faults": 0
+            },
+            {
+              "user_us": 312003,
+              "system_us": 113455,
+              "minor_faults": 279,
+              "major_faults": 0
+            },
+            {
+              "user_us": 280793,
+              "system_us": 93597,
+              "minor_faults": 278,
+              "major_faults": 0
+            }
+          ]
+        },
+        {
+          "arch": "arm32",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 7851.076,
+          "peak_kib": 4676,
+          "processes": [
+            [
+              35591304000,
+              43442380000,
+              4676
+            ]
+          ],
+          "host_wall_s": 8.052411511999708,
+          "qemu_cpu_s": 7.990000000000002,
+          "guest_usage": [
+            {
+              "user_us": 2015789,
+              "system_us": 4667768,
+              "minor_faults": 5788,
+              "major_faults": 0
+            }
+          ]
+        }
+      ]
+    },
+    "installed-history": {
+      "image": "installed",
+      "medians": {
+        "pangu-history": {
+          "elapsed_ms": 3479.186,
+          "peak_kib": 4604
+        },
+        "nullclaw-history": {
+          "elapsed_ms": 217194.788,
+          "peak_kib": 5064
+        },
+        "zeroclaw-history": {
+          "elapsed_ms": 16570.686,
+          "peak_kib": 26776
+        }
+      },
+      "raw": [
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "mode": "boot",
+          "seconds": 3.05611999499979,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be",
+            "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 3445.674016,
+          "peak_kib": 4604,
+          "processes": [
+            [
+              2962097856,
+              6407771872,
+              4604
+            ]
+          ],
+          "host_wall_s": 3.5514661540000816,
+          "qemu_cpu_s": 2.92,
+          "guest_usage": [
+            {
+              "user_us": 705872,
+              "system_us": 1089060,
+              "minor_faults": 5865,
+              "major_faults": 31
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "nullclaw",
+          "mode": "history",
+          "elapsed_ms": 217978.795136,
+          "peak_kib": 5064,
+          "processes": [
+            [
+              6531392112,
+              224510187248,
+              5064
+            ]
+          ],
+          "host_wall_s": 218.0807856779993,
+          "qemu_cpu_s": 46.709999999999994,
+          "guest_usage": [
+            {
+              "user_us": 22884931,
+              "system_us": 3091546,
+              "minor_faults": 33737,
+              "major_faults": 36
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "name": "zeroclaw",
+          "mode": "history",
+          "elapsed_ms": 16409.58512,
+          "peak_kib": 26740,
+          "processes": [
+            [
+              224632989744,
+              241042574864,
+              26740
+            ]
+          ],
+          "host_wall_s": 16.512165871000434,
+          "qemu_cpu_s": 16.610000000000007,
+          "guest_usage": [
+            {
+              "user_us": 10509324,
+              "system_us": 4388253,
+              "minor_faults": 54869,
+              "major_faults": 220
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "mode": "boot",
+          "seconds": 2.8321357359991453,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be",
+            "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "nullclaw",
+          "mode": "history",
+          "elapsed_ms": 217194.788144,
+          "peak_kib": 5068,
+          "processes": [
+            [
+              2786129104,
+              219980917248,
+              5068
+            ]
+          ],
+          "host_wall_s": 217.3028525719992,
+          "qemu_cpu_s": 49.1,
+          "guest_usage": [
+            {
+              "user_us": 22133125,
+              "system_us": 3132561,
+              "minor_faults": 33771,
+              "major_faults": 54
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "zeroclaw",
+          "mode": "history",
+          "elapsed_ms": 18139.335792,
+          "peak_kib": 27004,
+          "processes": [
+            [
+              220121261472,
+              238260597264,
+              27004
+            ]
+          ],
+          "host_wall_s": 18.248251464000532,
+          "qemu_cpu_s": 18.029999999999994,
+          "guest_usage": [
+            {
+              "user_us": 11437210,
+              "system_us": 4723729,
+              "minor_faults": 51711,
+              "major_faults": 220
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 3648.210352,
+          "peak_kib": 4572,
+          "processes": [
+            [
+              238385683472,
+              242033893824,
+              4572
+            ]
+          ],
+          "host_wall_s": 3.751945164999597,
+          "qemu_cpu_s": 3.2099999999999937,
+          "guest_usage": [
+            {
+              "user_us": 808549,
+              "system_us": 1183243,
+              "minor_faults": 5866,
+              "major_faults": 13
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "mode": "boot",
+          "seconds": 3.015900645000329,
+          "usable_kib": 249732,
+          "sha256": {
+            "observer": "326592edf6fee09a57ff82f35f4ef1756cc97b334c07800e6418c26b02d46727",
+            "pangu": "37f6274c6faa777a8bdd88f7a4dfda0bf773904ae0e050ff72096e2e4b03b5be",
+            "nullclaw": "d14aa488dcca05e4da5548826045afb2660f263de7eaa0f16ea9de446c91eeac",
+            "zeroclaw": "f895a830c9410e8041352a9798b093a4cd353993c902287e6b1e75d88f08beed"
+          }
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "zeroclaw",
+          "mode": "history",
+          "elapsed_ms": 16570.686208,
+          "peak_kib": 26776,
+          "processes": [
+            [
+              3009854720,
+              19580540928,
+              26776
+            ]
+          ],
+          "host_wall_s": 16.689178792000348,
+          "qemu_cpu_s": 16.77,
+          "guest_usage": [
+            {
+              "user_us": 10944046,
+              "system_us": 4150259,
+              "minor_faults": 53783,
+              "major_faults": 220
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "pangu",
+          "mode": "history",
+          "elapsed_ms": 3479.185664,
+          "peak_kib": 4832,
+          "processes": [
+            [
+              19715781264,
+              23194966928,
+              4832
+            ]
+          ],
+          "host_wall_s": 3.588109154000449,
+          "qemu_cpu_s": 3.0100000000000016,
+          "guest_usage": [
+            {
+              "user_us": 790264,
+              "system_us": 1090160,
+              "minor_faults": 5864,
+              "major_faults": 31
+            }
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "name": "nullclaw",
+          "mode": "history",
+          "elapsed_ms": 216449.6984,
+          "peak_kib": 5064,
+          "processes": [
+            [
+              23307200512,
+              239756898912,
+              5064
+            ]
+          ],
+          "host_wall_s": 216.54187011999966,
+          "qemu_cpu_s": 48.08,
+          "guest_usage": [
+            {
+              "user_us": 21731134,
+              "system_us": 2857808,
+              "minor_faults": 33686,
+              "major_faults": 36
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "startup": {
+    "final": {
+      "raw": [
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "boot",
+          "machine": "aarch64",
+          "seconds": 4.222,
+          "physical_kib": 262144,
+          "usable_kib": 249732,
+          "swap_kib": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "loader",
+          "files": [
+            "/lib/ld-musl-aarch64.so.1"
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "tui",
+          "peak_kib": 5680,
+          "reopen_kib": 2984,
+          "idle_rss_kib": 5208,
+          "startup_ms": 300.86,
+          "idle_cpu_ms": 40.0,
+          "echo_ms": 56.95,
+          "first_ms": 0.0,
+          "work_ms": 788.743,
+          "elapsed_ms": 1791.915,
+          "output_bytes": 8882
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "warm-tui",
+          "peak_kib": 5596,
+          "reopen_kib": 3032,
+          "idle_rss_kib": 4976,
+          "startup_ms": 266.686,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 22.017,
+          "first_ms": 0.0,
+          "work_ms": 370.678,
+          "elapsed_ms": 1287.096,
+          "output_bytes": 8968
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "startup-cli",
+          "peak_kib": 2928,
+          "reopen_kib": 0,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 131.21,
+          "output_bytes": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "cli",
+          "peak_kib": 5524,
+          "reopen_kib": 2872,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 482.55,
+          "output_bytes": 118
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "stream-tui",
+          "peak_kib": 5816,
+          "reopen_kib": 2836,
+          "idle_rss_kib": 5016,
+          "startup_ms": 161.116,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 43.301,
+          "first_ms": 306.836,
+          "work_ms": 1614.743,
+          "elapsed_ms": 2466.074,
+          "output_bytes": 43205
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "boot",
+          "machine": "aarch64",
+          "seconds": 6.77,
+          "physical_kib": 262144,
+          "usable_kib": 249732,
+          "swap_kib": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "loader",
+          "files": [
+            "/lib/ld-musl-aarch64.so.1"
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "tui",
+          "peak_kib": 5620,
+          "reopen_kib": 2924,
+          "idle_rss_kib": 5228,
+          "startup_ms": 365.396,
+          "idle_cpu_ms": 50.0,
+          "echo_ms": 187.176,
+          "first_ms": 0.0,
+          "work_ms": 860.682,
+          "elapsed_ms": 2100.196,
+          "output_bytes": 8972
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "warm-tui",
+          "peak_kib": 5660,
+          "reopen_kib": 3000,
+          "idle_rss_kib": 5092,
+          "startup_ms": 324.788,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 51.433,
+          "first_ms": 0.0,
+          "work_ms": 419.189,
+          "elapsed_ms": 1441.294,
+          "output_bytes": 8969
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "startup-cli",
+          "peak_kib": 2764,
+          "reopen_kib": 0,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 152.697,
+          "output_bytes": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "cli",
+          "peak_kib": 5508,
+          "reopen_kib": 2940,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 530.799,
+          "output_bytes": 118
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "stream-tui",
+          "peak_kib": 5628,
+          "reopen_kib": 2836,
+          "idle_rss_kib": 5012,
+          "startup_ms": 191.101,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 38.331,
+          "first_ms": 412.161,
+          "work_ms": 1719.889,
+          "elapsed_ms": 2592.654,
+          "output_bytes": 43200
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "boot",
+          "machine": "aarch64",
+          "seconds": 7.792,
+          "physical_kib": 262144,
+          "usable_kib": 249732,
+          "swap_kib": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "loader",
+          "files": [
+            "/lib/ld-musl-aarch64.so.1"
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "tui",
+          "peak_kib": 5796,
+          "reopen_kib": 2880,
+          "idle_rss_kib": 5028,
+          "startup_ms": 1318.213,
+          "idle_cpu_ms": 40.0,
+          "echo_ms": 99.216,
+          "first_ms": 0.0,
+          "work_ms": 1015.452,
+          "elapsed_ms": 3157.533,
+          "output_bytes": 8909
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "warm-tui",
+          "peak_kib": 5756,
+          "reopen_kib": 2872,
+          "idle_rss_kib": 5176,
+          "startup_ms": 285.002,
+          "idle_cpu_ms": 40.0,
+          "echo_ms": 60.575,
+          "first_ms": 0.0,
+          "work_ms": 489.503,
+          "elapsed_ms": 1475.974,
+          "output_bytes": 8979
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "startup-cli",
+          "peak_kib": 2788,
+          "reopen_kib": 0,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 323.835,
+          "output_bytes": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "cli",
+          "peak_kib": 5548,
+          "reopen_kib": 2824,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 831.955,
+          "output_bytes": 118
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "stream-tui",
+          "peak_kib": 5652,
+          "reopen_kib": 2964,
+          "idle_rss_kib": 5028,
+          "startup_ms": 214.738,
+          "idle_cpu_ms": 40.0,
+          "echo_ms": 53.763,
+          "first_ms": 500.641,
+          "work_ms": 2052.475,
+          "elapsed_ms": 3043.345,
+          "output_bytes": 43045
+        }
+      ],
+      "medians": {
+        "tui": {
+          "peak_kib": 5680,
+          "startup_ms": 365.396,
+          "elapsed_ms": 2100.196,
+          "reopen_kib": 2924,
+          "idle_cpu_ms": 40.0
+        },
+        "warm-tui": {
+          "peak_kib": 5660,
+          "startup_ms": 285.002,
+          "elapsed_ms": 1441.294,
+          "reopen_kib": 3000,
+          "idle_cpu_ms": 30.0
+        },
+        "startup-cli": {
+          "peak_kib": 2788,
+          "startup_ms": 0.0,
+          "elapsed_ms": 152.697,
+          "reopen_kib": 0,
+          "idle_cpu_ms": 0.0
+        },
+        "cli": {
+          "peak_kib": 5524,
+          "startup_ms": 0.0,
+          "elapsed_ms": 530.799,
+          "reopen_kib": 2872,
+          "idle_cpu_ms": 0.0
+        },
+        "stream-tui": {
+          "peak_kib": 5652,
+          "startup_ms": 191.101,
+          "elapsed_ms": 2592.654,
+          "reopen_kib": 2836,
+          "idle_cpu_ms": 30.0
+        }
+      }
+    },
+    "candidate": {
+      "raw": [
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "boot",
+          "machine": "aarch64",
+          "seconds": 4.368,
+          "physical_kib": 262144,
+          "usable_kib": 249732,
+          "swap_kib": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "loader",
+          "files": [
+            "/lib/ld-musl-aarch64.so.1"
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "tui",
+          "peak_kib": 4936,
+          "reopen_kib": 2096,
+          "idle_rss_kib": 4344,
+          "startup_ms": 264.099,
+          "idle_cpu_ms": 20.0,
+          "echo_ms": 41.467,
+          "first_ms": 0.0,
+          "work_ms": 694.118,
+          "elapsed_ms": 1710.646,
+          "output_bytes": 8788
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "warm-tui",
+          "peak_kib": 4996,
+          "reopen_kib": 1972,
+          "idle_rss_kib": 4444,
+          "startup_ms": 233.936,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 30.322,
+          "first_ms": 0.0,
+          "work_ms": 353.969,
+          "elapsed_ms": 1249.452,
+          "output_bytes": 8967
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "startup-cli",
+          "peak_kib": 2136,
+          "reopen_kib": 0,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 161.653,
+          "output_bytes": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "cli",
+          "peak_kib": 4392,
+          "reopen_kib": 1964,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 468.023,
+          "output_bytes": 118
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "stream-tui",
+          "peak_kib": 4912,
+          "reopen_kib": 2152,
+          "idle_rss_kib": 4108,
+          "startup_ms": 170.973,
+          "idle_cpu_ms": 20.0,
+          "echo_ms": 44.004,
+          "first_ms": 558.542,
+          "work_ms": 1895.003,
+          "elapsed_ms": 2800.324,
+          "output_bytes": 43191
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "boot",
+          "machine": "aarch64",
+          "seconds": 7.916,
+          "physical_kib": 262144,
+          "usable_kib": 249732,
+          "swap_kib": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "loader",
+          "files": [
+            "/lib/ld-musl-aarch64.so.1"
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "tui",
+          "peak_kib": 4864,
+          "reopen_kib": 2156,
+          "idle_rss_kib": 4092,
+          "startup_ms": 261.748,
+          "idle_cpu_ms": 40.0,
+          "echo_ms": 53.781,
+          "first_ms": 0.0,
+          "work_ms": 552.413,
+          "elapsed_ms": 1512.767,
+          "output_bytes": 8698
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "warm-tui",
+          "peak_kib": 4844,
+          "reopen_kib": 2012,
+          "idle_rss_kib": 4220,
+          "startup_ms": 228.506,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 64.17,
+          "first_ms": 0.0,
+          "work_ms": 578.275,
+          "elapsed_ms": 1524.568,
+          "output_bytes": 8743
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "startup-cli",
+          "peak_kib": 2024,
+          "reopen_kib": 0,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 195.743,
+          "output_bytes": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "cli",
+          "peak_kib": 4160,
+          "reopen_kib": 2100,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 601.59,
+          "output_bytes": 118
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "stream-tui",
+          "peak_kib": 4980,
+          "reopen_kib": 2260,
+          "idle_rss_kib": 4232,
+          "startup_ms": 195.201,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 40.409,
+          "first_ms": 322.289,
+          "work_ms": 1662.265,
+          "elapsed_ms": 2559.584,
+          "output_bytes": 43194
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "boot",
+          "machine": "aarch64",
+          "seconds": 12.869,
+          "physical_kib": 262144,
+          "usable_kib": 249732,
+          "swap_kib": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "loader",
+          "files": [
+            "/lib/ld-musl-aarch64.so.1"
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "tui",
+          "peak_kib": 4892,
+          "reopen_kib": 2348,
+          "idle_rss_kib": 4128,
+          "startup_ms": 526.327,
+          "idle_cpu_ms": 50.0,
+          "echo_ms": 184.682,
+          "first_ms": 0.0,
+          "work_ms": 1071.143,
+          "elapsed_ms": 2682.395,
+          "output_bytes": 8984
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "warm-tui",
+          "peak_kib": 4892,
+          "reopen_kib": 2288,
+          "idle_rss_kib": 4292,
+          "startup_ms": 546.338,
+          "idle_cpu_ms": 40.0,
+          "echo_ms": 175.854,
+          "first_ms": 0.0,
+          "work_ms": 1245.493,
+          "elapsed_ms": 2735.912,
+          "output_bytes": 8982
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "startup-cli",
+          "peak_kib": 1888,
+          "reopen_kib": 0,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 480.488,
+          "output_bytes": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "cli",
+          "peak_kib": 4456,
+          "reopen_kib": 1972,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 1286.15,
+          "output_bytes": 118
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "stream-tui",
+          "peak_kib": 5092,
+          "reopen_kib": 1968,
+          "idle_rss_kib": 4288,
+          "startup_ms": 298.229,
+          "idle_cpu_ms": 40.0,
+          "echo_ms": 162.281,
+          "first_ms": 1113.629,
+          "work_ms": 2869.557,
+          "elapsed_ms": 4055.2,
+          "output_bytes": 43146
+        }
+      ],
+      "medians": {
+        "tui": {
+          "peak_kib": 4892,
+          "startup_ms": 264.099,
+          "elapsed_ms": 1710.646,
+          "reopen_kib": 2156,
+          "idle_cpu_ms": 40.0
+        },
+        "warm-tui": {
+          "peak_kib": 4892,
+          "startup_ms": 233.936,
+          "elapsed_ms": 1524.568,
+          "reopen_kib": 2012,
+          "idle_cpu_ms": 30.0
+        },
+        "startup-cli": {
+          "peak_kib": 2024,
+          "startup_ms": 0.0,
+          "elapsed_ms": 195.743,
+          "reopen_kib": 0,
+          "idle_cpu_ms": 0.0
+        },
+        "cli": {
+          "peak_kib": 4392,
+          "startup_ms": 0.0,
+          "elapsed_ms": 601.59,
+          "reopen_kib": 1972,
+          "idle_cpu_ms": 0.0
+        },
+        "stream-tui": {
+          "peak_kib": 4980,
+          "startup_ms": 195.201,
+          "elapsed_ms": 2800.324,
+          "reopen_kib": 2152,
+          "idle_cpu_ms": 30.0
+        }
+      }
+    }
+  },
+  "linux": {
+    "paired": {
+      "scope": "Alternating runs. Timing and wait4 peak use one warmup and three runs. Separate CLI /proc/io and published-length deltas between requests 1 and 64. Includes socket and stdout writes. Not a power-loss or flash endurance test.",
+      "sha256": {
+        "before": "e5edb64b009ab5fd1f90e2f38a85ebdabcf785cb88b2c33d0395e2ef51c1e4b2",
+        "after": "9bcbee971ed9189a0c3c8eefa32dd73e519298e0d309a1fcb2c47189c7497242"
+      },
+      "samples": {
+        "before": [
+          {
+            "elapsed_ms": 2039.27779,
+            "peak_kib": 11372,
+            "syscw": 378,
+            "wchar": 244125,
+            "storage_bytes": 614400,
+            "published_bytes": 161280
+          },
+          {
+            "elapsed_ms": 1704.351685,
+            "peak_kib": 11464,
+            "syscw": 378,
+            "wchar": 244125,
+            "storage_bytes": 614400,
+            "published_bytes": 161280
+          },
+          {
+            "elapsed_ms": 1392.655122,
+            "peak_kib": 11396,
+            "syscw": 378,
+            "wchar": 244125,
+            "storage_bytes": 614400,
+            "published_bytes": 161280
+          }
+        ],
+        "after": [
+          {
+            "elapsed_ms": 1209.909175,
+            "peak_kib": 11212,
+            "syscw": 378,
+            "wchar": 233037,
+            "storage_bytes": 614400,
+            "published_bytes": 161280
+          },
+          {
+            "elapsed_ms": 1388.265305,
+            "peak_kib": 11188,
+            "syscw": 378,
+            "wchar": 233037,
+            "storage_bytes": 614400,
+            "published_bytes": 161280
+          },
+          {
+            "elapsed_ms": 1528.803612,
+            "peak_kib": 10996,
+            "syscw": 378,
+            "wchar": 233037,
+            "storage_bytes": 614400,
+            "published_bytes": 161280
+          }
+        ]
+      },
+      "median": {
+        "before": {
+          "elapsed_ms": 1704.351685,
+          "peak_kib": 11396,
+          "syscw": 378,
+          "wchar": 244125,
+          "storage_bytes": 614400,
+          "published_bytes": 161280
+        },
+        "after": {
+          "elapsed_ms": 1388.265305,
+          "peak_kib": 11188,
+          "syscw": 378,
+          "wchar": 233037,
+          "storage_bytes": 614400,
+          "published_bytes": 161280
+        }
+      }
+    },
+    "reopen": {
+      "turns": 64,
+      "bytes": {
+        "before": 66304,
+        "after": 66304
+      },
+      "samples": {
+        "before": [
+          {
+            "elapsed_ms": 3.471453,
+            "peak_kib": 4128
+          },
+          {
+            "elapsed_ms": 4.206388,
+            "peak_kib": 4128
+          },
+          {
+            "elapsed_ms": 4.026897,
+            "peak_kib": 3872
+          }
+        ],
+        "after": [
+          {
+            "elapsed_ms": 3.145905,
+            "peak_kib": 3988
+          },
+          {
+            "elapsed_ms": 3.983334,
+            "peak_kib": 4028
+          },
+          {
+            "elapsed_ms": 4.976422,
+            "peak_kib": 3968
+          }
+        ]
+      },
+      "medians": {
+        "before": {
+          "elapsed_ms": 4.026897,
+          "peak_kib": 4128
+        },
+        "after": {
+          "elapsed_ms": 3.983334,
+          "peak_kib": 3988
+        }
+      },
+      "passed": false,
+      "sha256": {
+        "pangu": "e5edb64b009ab5fd1f90e2f38a85ebdabcf785cb88b2c33d0395e2ef51c1e4b2",
+        "pangu_agent_cli": "9bcbee971ed9189a0c3c8eefa32dd73e519298e0d309a1fcb2c47189c7497242"
+      }
+    },
+    "nine": {
+      "platform": "x86_64 Ubuntu 24.04.5 LTS 6.18.58.1-microsoft-standard-WSL2 7837 MiB",
+      "builds": "PanGu default Release, NullClaw ReleaseSmall, ZeroClaw cargo --locked --release defaults",
+      "workload": "One warmup, nine rotations per case, clean HOME per process. CLI help and one loopback chat completion, no tool calls. Not a TUI, hardware cold boot or model inference benchmark.",
+      "prompt": "Reply with the benchmark response only.",
+      "model": "deepseek-chat",
+      "timing": "Monotonic fork to server POST header read and process exit.",
+      "memory": "Linux wait4 ru_maxrss KiB, not simultaneous sum of descendants.",
+      "size": "Stripped executable, plus ldd files and observed PanGu lazy runtime providers, plus separately probed external curl and its additional libraries. Excludes CA, SDK and other external tools.",
+      "dependency_note": "NullClaw uses the distribution curl executable when its workload invokes curl; PanGu uses its pinned private curl provider. Lazy curl and lazy SQLite remain in the PanGu full runtime size gate even though absent at startup.",
+      "beats_both": {
+        "binary_bytes": true,
+        "elf_bytes": false,
+        "elf_plus_curl_bytes": true,
+        "help_median.elapsed_ms": true,
+        "help_median.peak_kib": true,
+        "turn_median.request_ms": true,
+        "turn_median.elapsed_ms": true,
+        "turn_median.peak_kib": true
+      },
+      "all_metrics_pass": false,
+      "samples": {
+        "pangu": {
+          "startup_elf_bytes": 6521736,
+          "commit": null,
+          "sha256": "015a35495f0337ae21d07ae48cc75b5c814f503dbac4e8a638f1536d542255e6",
+          "binary_bytes": 4159792,
+          "elf_bytes": 20467416,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328,
+            "libm.so.6": 952616,
+            "libsqlite3.so.0.8.6": 1468440,
+            "libunistring.so.5.0.0": 1755312,
+            "libbrotlidec.so.1.1.0": 51512,
+            "libcrypto.so.3": 5309400,
+            "libkrb5support.so.0.1": 47904,
+            "libzstd.so.1.5.5": 755864,
+            "libkrb5.so.3.3": 823488,
+            "libnghttp2.so.14.26.0": 170352,
+            "libkeyutils.so.1.10": 22600,
+            "libk5crypto.so.3.1": 178648,
+            "libz.so.1.3": 113000,
+            "libssl.so.3": 696512,
+            "libbrotlicommon.so.1.1.0": 141640,
+            "libcom_err.so.2.1": 18504,
+            "libresolv.so.2": 64008,
+            "libgssapi_krb5.so.2.2": 338696,
+            "libidn2.so.0.4.0": 133192,
+            "libpsl.so.5.3.4": 75768,
+            "libcurl.so.4.8.0": 828224
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 1.134469,
+              "peak_kib": 4120
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.883746,
+              "peak_kib": 4120
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.770586,
+              "peak_kib": 5144
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.133593,
+              "peak_kib": 3680
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 2.348507,
+              "peak_kib": 3632
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.332676,
+              "peak_kib": 4896
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.62462,
+              "peak_kib": 4252
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.700291,
+              "peak_kib": 3688
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.489456,
+              "peak_kib": 3676
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 29.025103,
+              "peak_kib": 11996,
+              "request_ms": 24.3627
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 24.964456,
+              "peak_kib": 11756,
+              "request_ms": 20.222748
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 24.5767,
+              "peak_kib": 11660,
+              "request_ms": 19.84278
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 23.396237,
+              "peak_kib": 11708,
+              "request_ms": 19.076587
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 23.591432,
+              "peak_kib": 11816,
+              "request_ms": 19.136782
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 24.836764,
+              "peak_kib": 11572,
+              "request_ms": 19.916879
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 22.9018,
+              "peak_kib": 11688,
+              "request_ms": 18.274942
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 24.126821,
+              "peak_kib": 11732,
+              "request_ms": 19.349218
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 27.472043,
+              "peak_kib": 12144,
+              "request_ms": 22.619917
+            }
+          ],
+          "exec_curl": false,
+          "elf_plus_curl_bytes": 20467416,
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 1.62462,
+            "peak_kib": 4120
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 24.5767,
+            "peak_kib": 11732,
+            "request_ms": 19.84278
+          }
+        },
+        "nullclaw": {
+          "startup_elf_bytes": 7867216,
+          "commit": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+          "sha256": "a0fed27028028d5c7a24a9ca8969e56a318fda5d63e7a6a9b45071e672533783",
+          "binary_bytes": 5505272,
+          "elf_bytes": 7867216,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 3.864844,
+              "peak_kib": 4344
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.252451,
+              "peak_kib": 4344
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.861201,
+              "peak_kib": 4344
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.606724,
+              "peak_kib": 4344
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 2.375857,
+              "peak_kib": 4344
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.16109,
+              "peak_kib": 4344
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.825757,
+              "peak_kib": 4344
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 4.093149,
+              "peak_kib": 4344
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.328487,
+              "peak_kib": 4344
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 49.869105,
+              "peak_kib": 11864,
+              "request_ms": 38.722655
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 58.868568,
+              "peak_kib": 11768,
+              "request_ms": 47.752915
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 48.864192,
+              "peak_kib": 11980,
+              "request_ms": 37.852538
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 53.102645,
+              "peak_kib": 11864,
+              "request_ms": 43.08005
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 50.507423,
+              "peak_kib": 12020,
+              "request_ms": 40.403666
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 49.037359,
+              "peak_kib": 12064,
+              "request_ms": 36.374922
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 53.208835,
+              "peak_kib": 12084,
+              "request_ms": 43.193167
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 59.46018,
+              "peak_kib": 12140,
+              "request_ms": 47.744483
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 65.185857,
+              "peak_kib": 12048,
+              "request_ms": 47.140488
+            }
+          ],
+          "exec_curl": true,
+          "elf_plus_curl_bytes": 25846752,
+          "external_curl": {
+            "path": "/usr/bin/curl",
+            "version": "curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 zstd/1.5.5 libidn2/2.3.7 libpsl/0.21.2 (+libidn2/2.3.7) libssh/0.10.6/openssl/zlib nghttp2/1.59.0 librtmp/2.3 OpenLDAP/2.6.10",
+            "bytes": {
+              "curl": 297288,
+              "ld-linux-x86-64.so.2": 236616,
+              "libbrotlicommon.so.1.1.0": 141640,
+              "libbrotlidec.so.1.1.0": 51512,
+              "libc.so.6": 2125328,
+              "libcom_err.so.2.1": 18504,
+              "libcrypto.so.3": 5309400,
+              "libcurl.so.4.8.0": 786336,
+              "libffi.so.8.1.4": 47672,
+              "libgmp.so.10.5.0": 534896,
+              "libgnutls.so.30.37.1": 2065824,
+              "libgssapi_krb5.so.2.2": 338696,
+              "libhogweed.so.6.8": 288920,
+              "libidn2.so.0.4.0": 133192,
+              "libk5crypto.so.3.1": 178648,
+              "libkeyutils.so.1.10": 22600,
+              "libkrb5.so.3.3": 823488,
+              "libkrb5support.so.0.1": 47904,
+              "liblber.so.2.0.200": 59888,
+              "libldap.so.2.0.200": 372400,
+              "libnettle.so.8.8": 342280,
+              "libnghttp2.so.14.26.0": 170352,
+              "libp11-kit.so.0.3.1": 1714008,
+              "libpsl.so.5.3.4": 75768,
+              "libresolv.so.2": 64008,
+              "librtmp.so.1": 121848,
+              "libsasl2.so.2.0.25": 101200,
+              "libssh.so.4.9.6": 462360,
+              "libssl.so.3": 696512,
+              "libtasn1.so.6.6.3": 88216,
+              "libunistring.so.5.0.0": 1755312,
+              "libz.so.1.3": 113000,
+              "libzstd.so.1.5.5": 755864
+            }
+          },
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 1.825757,
+            "peak_kib": 4344
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 53.102645,
+            "peak_kib": 12020,
+            "request_ms": 43.08005
+          }
+        },
+        "zeroclaw": {
+          "startup_elf_bytes": 59154144,
+          "commit": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb",
+          "sha256": "fed4afac7d04401d39738da5546613067c212d69de8c298415978e0587d41be8",
+          "binary_bytes": 55656560,
+          "elf_bytes": 59154144,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328,
+            "libgcc_s.so.1": 183024,
+            "libm.so.6": 952616
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 17.332971,
+              "peak_kib": 19824
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 13.031431,
+              "peak_kib": 19804
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 15.910442,
+              "peak_kib": 19444
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 12.776036,
+              "peak_kib": 19876
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 9.46544,
+              "peak_kib": 19920
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 16.295137,
+              "peak_kib": 19684
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 12.703179,
+              "peak_kib": 19544
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 10.338467,
+              "peak_kib": 19560
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 15.318796,
+              "peak_kib": 19616
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 111.299056,
+              "peak_kib": 38940,
+              "request_ms": 82.093597
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 115.219604,
+              "peak_kib": 39216,
+              "request_ms": 86.392626
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 109.672775,
+              "peak_kib": 39112,
+              "request_ms": 83.824006
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 111.61622,
+              "peak_kib": 38696,
+              "request_ms": 85.97158
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 113.072405,
+              "peak_kib": 39040,
+              "request_ms": 83.824691
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 103.78551,
+              "peak_kib": 39012,
+              "request_ms": 76.519608
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 122.557465,
+              "peak_kib": 39264,
+              "request_ms": 89.287791
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 112.682478,
+              "peak_kib": 39064,
+              "request_ms": 83.231691
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 107.762501,
+              "peak_kib": 38868,
+              "request_ms": 78.239694
+            }
+          ],
+          "exec_curl": false,
+          "elf_plus_curl_bytes": 59154144,
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 13.031431,
+            "peak_kib": 19684
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 111.61622,
+            "peak_kib": 39040,
+            "request_ms": 83.824006
+          }
+        }
+      }
+    },
+    "timing_note": "First closure-only probe to a closed port timed out at 30 s. Rerun uses a separate checked success turn for LD_DEBUG. The 9 timed runs and closure rules are unchanged. WSL reports 7837 MiB, not the historical 7827 MiB target.",
+    "clock_diagnostic": {
+      "method": "WSL, independent read-only process sampling during first measured NullClaw history round. Changes in /proc/PID/io syscw or >0.1 s in realtime minus monotonic offset relative to previous emitted sample, 100 ms polling, 1800 intervals. No changes to either benchmark or clocks.",
+      "context": "NullClaw 5f1cade src/agent/cli.zig collectCliDebouncedInput uses src/inbound_debounce.zig nowMs, calling src/compat.zig milliTimestamp based on CLOCK_REALTIME. 43 increases in sampled syscw all coincide with >15 s forward offset windows. This is correlation and does not measure individual request latency.",
+      "raw": [
+        {
+          "monotonic_s": 0.0,
+          "offset_change_s": 0.0,
+          "writes": 1172
+        },
+        {
+          "monotonic_s": 2.413,
+          "offset_change_s": 17.424,
+          "writes": 1172
+        },
+        {
+          "monotonic_s": 2.514,
+          "offset_change_s": 17.424,
+          "writes": 1263
+        },
+        {
+          "monotonic_s": 3.217,
+          "offset_change_s": -0.006,
+          "writes": 1263
+        },
+        {
+          "monotonic_s": 7.441,
+          "offset_change_s": 17.424,
+          "writes": 1263
+        },
+        {
+          "monotonic_s": 7.542,
+          "offset_change_s": 17.424,
+          "writes": 1354
+        },
+        {
+          "monotonic_s": 8.246,
+          "offset_change_s": 0.002,
+          "writes": 1354
+        },
+        {
+          "monotonic_s": 12.47,
+          "offset_change_s": 17.424,
+          "writes": 1354
+        },
+        {
+          "monotonic_s": 12.57,
+          "offset_change_s": 17.424,
+          "writes": 1445
+        },
+        {
+          "monotonic_s": 13.174,
+          "offset_change_s": -0.01,
+          "writes": 1445
+        },
+        {
+          "monotonic_s": 17.496,
+          "offset_change_s": 17.424,
+          "writes": 1542
+        },
+        {
+          "monotonic_s": 18.199,
+          "offset_change_s": -0.007,
+          "writes": 1542
+        },
+        {
+          "monotonic_s": 22.524,
+          "offset_change_s": 17.424,
+          "writes": 1633
+        },
+        {
+          "monotonic_s": 23.227,
+          "offset_change_s": -0.019,
+          "writes": 1633
+        },
+        {
+          "monotonic_s": 27.453,
+          "offset_change_s": 17.424,
+          "writes": 1633
+        },
+        {
+          "monotonic_s": 27.554,
+          "offset_change_s": 17.424,
+          "writes": 1724
+        },
+        {
+          "monotonic_s": 28.258,
+          "offset_change_s": -0.03,
+          "writes": 1724
+        },
+        {
+          "monotonic_s": 32.48,
+          "offset_change_s": 17.424,
+          "writes": 1724
+        },
+        {
+          "monotonic_s": 32.581,
+          "offset_change_s": 17.424,
+          "writes": 1815
+        },
+        {
+          "monotonic_s": 33.285,
+          "offset_change_s": -0.007,
+          "writes": 1815
+        },
+        {
+          "monotonic_s": 37.507,
+          "offset_change_s": 17.424,
+          "writes": 1906
+        },
+        {
+          "monotonic_s": 38.613,
+          "offset_change_s": 0.143,
+          "writes": 1906
+        },
+        {
+          "monotonic_s": 42.535,
+          "offset_change_s": 17.424,
+          "writes": 1975
+        },
+        {
+          "monotonic_s": 42.635,
+          "offset_change_s": 17.424,
+          "writes": 1997
+        },
+        {
+          "monotonic_s": 43.54,
+          "offset_change_s": -0.104,
+          "writes": 1997
+        },
+        {
+          "monotonic_s": 47.562,
+          "offset_change_s": 17.424,
+          "writes": 2015
+        },
+        {
+          "monotonic_s": 47.663,
+          "offset_change_s": 17.424,
+          "writes": 2094
+        },
+        {
+          "monotonic_s": 48.266,
+          "offset_change_s": -0.028,
+          "writes": 2094
+        },
+        {
+          "monotonic_s": 52.589,
+          "offset_change_s": 17.424,
+          "writes": 2185
+        },
+        {
+          "monotonic_s": 53.293,
+          "offset_change_s": -0.022,
+          "writes": 2185
+        },
+        {
+          "monotonic_s": 57.517,
+          "offset_change_s": 17.424,
+          "writes": 2185
+        },
+        {
+          "monotonic_s": 57.617,
+          "offset_change_s": 17.424,
+          "writes": 2282
+        },
+        {
+          "monotonic_s": 58.321,
+          "offset_change_s": -0.018,
+          "writes": 2282
+        },
+        {
+          "monotonic_s": 62.544,
+          "offset_change_s": 17.424,
+          "writes": 2282
+        },
+        {
+          "monotonic_s": 62.645,
+          "offset_change_s": 17.424,
+          "writes": 2373
+        },
+        {
+          "monotonic_s": 63.349,
+          "offset_change_s": -0.028,
+          "writes": 2373
+        },
+        {
+          "monotonic_s": 67.571,
+          "offset_change_s": 17.424,
+          "writes": 2373
+        },
+        {
+          "monotonic_s": 67.672,
+          "offset_change_s": 17.424,
+          "writes": 2464
+        },
+        {
+          "monotonic_s": 68.376,
+          "offset_change_s": -0.025,
+          "writes": 2464
+        },
+        {
+          "monotonic_s": 72.601,
+          "offset_change_s": 17.424,
+          "writes": 2555
+        },
+        {
+          "monotonic_s": 73.305,
+          "offset_change_s": -0.033,
+          "writes": 2555
+        },
+        {
+          "monotonic_s": 77.629,
+          "offset_change_s": 17.424,
+          "writes": 2646
+        },
+        {
+          "monotonic_s": 78.331,
+          "offset_change_s": -0.029,
+          "writes": 2646
+        },
+        {
+          "monotonic_s": 82.554,
+          "offset_change_s": 17.424,
+          "writes": 2646
+        },
+        {
+          "monotonic_s": 82.654,
+          "offset_change_s": 17.424,
+          "writes": 2737
+        },
+        {
+          "monotonic_s": 83.358,
+          "offset_change_s": -0.022,
+          "writes": 2737
+        },
+        {
+          "monotonic_s": 87.579,
+          "offset_change_s": 17.424,
+          "writes": 2806
+        },
+        {
+          "monotonic_s": 87.68,
+          "offset_change_s": 17.424,
+          "writes": 2834
+        },
+        {
+          "monotonic_s": 88.385,
+          "offset_change_s": -0.024,
+          "writes": 2834
+        },
+        {
+          "monotonic_s": 92.608,
+          "offset_change_s": 17.424,
+          "writes": 2854
+        },
+        {
+          "monotonic_s": 92.709,
+          "offset_change_s": 17.424,
+          "writes": 2935
+        },
+        {
+          "monotonic_s": 93.412,
+          "offset_change_s": -0.017,
+          "writes": 2935
+        },
+        {
+          "monotonic_s": 97.634,
+          "offset_change_s": 17.424,
+          "writes": 2935
+        },
+        {
+          "monotonic_s": 97.735,
+          "offset_change_s": 17.424,
+          "writes": 3026
+        },
+        {
+          "monotonic_s": 98.338,
+          "offset_change_s": -0.039,
+          "writes": 3026
+        },
+        {
+          "monotonic_s": 102.663,
+          "offset_change_s": 17.424,
+          "writes": 3026
+        },
+        {
+          "monotonic_s": 102.764,
+          "offset_change_s": 17.424,
+          "writes": 3125
+        },
+        {
+          "monotonic_s": 103.367,
+          "offset_change_s": -0.024,
+          "writes": 3125
+        },
+        {
+          "monotonic_s": 107.69,
+          "offset_change_s": 17.424,
+          "writes": 3216
+        },
+        {
+          "monotonic_s": 108.393,
+          "offset_change_s": -0.034,
+          "writes": 3216
+        },
+        {
+          "monotonic_s": 112.615,
+          "offset_change_s": 17.424,
+          "writes": 3216
+        },
+        {
+          "monotonic_s": 112.716,
+          "offset_change_s": 17.424,
+          "writes": 3313
+        },
+        {
+          "monotonic_s": 113.419,
+          "offset_change_s": -0.045,
+          "writes": 3313
+        },
+        {
+          "monotonic_s": 117.643,
+          "offset_change_s": 17.424,
+          "writes": 3313
+        },
+        {
+          "monotonic_s": 117.743,
+          "offset_change_s": 17.424,
+          "writes": 3410
+        },
+        {
+          "monotonic_s": 118.447,
+          "offset_change_s": -0.045,
+          "writes": 3410
+        },
+        {
+          "monotonic_s": 122.669,
+          "offset_change_s": 17.424,
+          "writes": 3410
+        },
+        {
+          "monotonic_s": 122.77,
+          "offset_change_s": 17.424,
+          "writes": 3505
+        },
+        {
+          "monotonic_s": 123.473,
+          "offset_change_s": -0.039,
+          "writes": 3505
+        },
+        {
+          "monotonic_s": 127.694,
+          "offset_change_s": 17.424,
+          "writes": 3602
+        },
+        {
+          "monotonic_s": 129.605,
+          "offset_change_s": 0.327,
+          "writes": 3602
+        },
+        {
+          "monotonic_s": 132.722,
+          "offset_change_s": 17.424,
+          "writes": 3703
+        },
+        {
+          "monotonic_s": 133.425,
+          "offset_change_s": -0.039,
+          "writes": 3703
+        },
+        {
+          "monotonic_s": 137.746,
+          "offset_change_s": 17.424,
+          "writes": 3774
+        },
+        {
+          "monotonic_s": 137.846,
+          "offset_change_s": 17.424,
+          "writes": 3804
+        },
+        {
+          "monotonic_s": 138.448,
+          "offset_change_s": -0.048,
+          "writes": 3804
+        },
+        {
+          "monotonic_s": 142.667,
+          "offset_change_s": 17.424,
+          "writes": 3822
+        },
+        {
+          "monotonic_s": 142.768,
+          "offset_change_s": 17.424,
+          "writes": 3903
+        },
+        {
+          "monotonic_s": 143.471,
+          "offset_change_s": -0.051,
+          "writes": 3903
+        },
+        {
+          "monotonic_s": 147.691,
+          "offset_change_s": 17.424,
+          "writes": 3903
+        },
+        {
+          "monotonic_s": 147.791,
+          "offset_change_s": 17.424,
+          "writes": 4000
+        },
+        {
+          "monotonic_s": 149.499,
+          "offset_change_s": 0.448,
+          "writes": 4000
+        },
+        {
+          "monotonic_s": 152.716,
+          "offset_change_s": 17.424,
+          "writes": 4000
+        },
+        {
+          "monotonic_s": 152.817,
+          "offset_change_s": 17.424,
+          "writes": 4101
+        },
+        {
+          "monotonic_s": 153.521,
+          "offset_change_s": -0.043,
+          "writes": 4101
+        },
+        {
+          "monotonic_s": 157.742,
+          "offset_change_s": 17.424,
+          "writes": 4101
+        },
+        {
+          "monotonic_s": 157.843,
+          "offset_change_s": 17.424,
+          "writes": 4198
+        },
+        {
+          "monotonic_s": 158.546,
+          "offset_change_s": -0.031,
+          "writes": 4198
+        },
+        {
+          "monotonic_s": 162.768,
+          "offset_change_s": 17.424,
+          "writes": 4295
+        },
+        {
+          "monotonic_s": 163.572,
+          "offset_change_s": -0.042,
+          "writes": 4295
+        },
+        {
+          "monotonic_s": 167.792,
+          "offset_change_s": 17.424,
+          "writes": 4392
+        },
+        {
+          "monotonic_s": 168.494,
+          "offset_change_s": -0.052,
+          "writes": 4392
+        },
+        {
+          "monotonic_s": 172.81,
+          "offset_change_s": 17.424,
+          "writes": 4489
+        },
+        {
+          "monotonic_s": 173.513,
+          "offset_change_s": -0.048,
+          "writes": 4489
+        },
+        {
+          "monotonic_s": 177.829,
+          "offset_change_s": 17.424,
+          "writes": 4567
+        },
+        {
+          "monotonic_s": 177.929,
+          "offset_change_s": 17.424,
+          "writes": 4596
+        },
+        {
+          "monotonic_s": 178.531,
+          "offset_change_s": -0.059,
+          "writes": 4596
+        }
+      ]
+    },
+    "stripped_sha256": {
+      "pangu": "015a35495f0337ae21d07ae48cc75b5c814f503dbac4e8a638f1536d542255e6",
+      "nullclaw": "a0fed27028028d5c7a24a9ca8969e56a318fda5d63e7a6a9b45071e672533783",
+      "zeroclaw": "fed4afac7d04401d39738da5546613067c212d69de8c298415978e0587d41be8"
+    },
+    "extension": {
+      "scope": "claw_load.py using the same stripped CLI and peer binaries as nine. Trial 0 warmup excluded from medians.",
+      "raw": [
+        {
+          "name": "pangu",
+          "mode": "read",
+          "trial": 0,
+          "elapsed_ms": 57.310716,
+          "peak_kib": 12216
+        },
+        {
+          "name": "nullclaw",
+          "mode": "read",
+          "trial": 0,
+          "elapsed_ms": 93.783348,
+          "peak_kib": 12164
+        },
+        {
+          "name": "zeroclaw",
+          "mode": "read",
+          "trial": 0,
+          "elapsed_ms": 218.521139,
+          "peak_kib": 38988
+        },
+        {
+          "name": "nullclaw",
+          "mode": "read",
+          "trial": 1,
+          "elapsed_ms": 241.200364,
+          "peak_kib": 12228
+        },
+        {
+          "name": "zeroclaw",
+          "mode": "read",
+          "trial": 1,
+          "elapsed_ms": 194.413722,
+          "peak_kib": 39160
+        },
+        {
+          "name": "pangu",
+          "mode": "read",
+          "trial": 1,
+          "elapsed_ms": 54.806015,
+          "peak_kib": 11680
+        },
+        {
+          "name": "zeroclaw",
+          "mode": "read",
+          "trial": 2,
+          "elapsed_ms": 204.944304,
+          "peak_kib": 39564
+        },
+        {
+          "name": "pangu",
+          "mode": "read",
+          "trial": 2,
+          "elapsed_ms": 55.532141,
+          "peak_kib": 12236
+        },
+        {
+          "name": "nullclaw",
+          "mode": "read",
+          "trial": 2,
+          "elapsed_ms": 116.905743,
+          "peak_kib": 12132
+        },
+        {
+          "name": "pangu",
+          "mode": "read",
+          "trial": 3,
+          "elapsed_ms": 47.228302,
+          "peak_kib": 11172
+        },
+        {
+          "name": "nullclaw",
+          "mode": "read",
+          "trial": 3,
+          "elapsed_ms": 109.831747,
+          "peak_kib": 11988
+        },
+        {
+          "name": "zeroclaw",
+          "mode": "read",
+          "trial": 3,
+          "elapsed_ms": 185.561843,
+          "peak_kib": 39344
+        },
+        {
+          "name": "pangu",
+          "mode": "parallel",
+          "trial": 0,
+          "elapsed_ms": 76.595751,
+          "peak_kib": 11872
+        },
+        {
+          "name": "nullclaw",
+          "mode": "parallel",
+          "trial": 0,
+          "elapsed_ms": 193.056776,
+          "peak_kib": 12184
+        },
+        {
+          "name": "zeroclaw",
+          "mode": "parallel",
+          "trial": 0,
+          "elapsed_ms": 335.072908,
+          "peak_kib": 39012
+        },
+        {
+          "name": "nullclaw",
+          "mode": "parallel",
+          "trial": 1,
+          "elapsed_ms": 181.846803,
+          "peak_kib": 12020
+        },
+        {
+          "name": "zeroclaw",
+          "mode": "parallel",
+          "trial": 1,
+          "elapsed_ms": 306.520092,
+          "peak_kib": 39528
+        },
+        {
+          "name": "pangu",
+          "mode": "parallel",
+          "trial": 1,
+          "elapsed_ms": 58.240744,
+          "peak_kib": 11932
+        },
+        {
+          "name": "zeroclaw",
+          "mode": "parallel",
+          "trial": 2,
+          "elapsed_ms": 219.221945,
+          "peak_kib": 39268
+        },
+        {
+          "name": "pangu",
+          "mode": "parallel",
+          "trial": 2,
+          "elapsed_ms": 61.7384,
+          "peak_kib": 11932
+        },
+        {
+          "name": "nullclaw",
+          "mode": "parallel",
+          "trial": 2,
+          "elapsed_ms": 114.307565,
+          "peak_kib": 12172
+        },
+        {
+          "name": "pangu",
+          "mode": "parallel",
+          "trial": 3,
+          "elapsed_ms": 62.518056,
+          "peak_kib": 11772
+        },
+        {
+          "name": "nullclaw",
+          "mode": "parallel",
+          "trial": 3,
+          "elapsed_ms": 141.339359,
+          "peak_kib": 12052
+        },
+        {
+          "name": "zeroclaw",
+          "mode": "parallel",
+          "trial": 3,
+          "elapsed_ms": 229.047735,
+          "peak_kib": 39332
+        },
+        {
+          "name": "pangu",
+          "mode": "history",
+          "trial": 0,
+          "elapsed_ms": 718.244891,
+          "peak_kib": 12488
+        },
+        {
+          "name": "nullclaw",
+          "mode": "history",
+          "trial": 0,
+          "elapsed_ms": 320587.155206,
+          "peak_kib": 12104
+        },
+        {
+          "name": "zeroclaw",
+          "mode": "history",
+          "trial": 0,
+          "elapsed_ms": 981.156577,
+          "peak_kib": 44808
+        },
+        {
+          "name": "nullclaw",
+          "mode": "history",
+          "trial": 1,
+          "elapsed_ms": 314536.894313,
+          "peak_kib": 11972
+        },
+        {
+          "name": "zeroclaw",
+          "mode": "history",
+          "trial": 1,
+          "elapsed_ms": 1017.715038,
+          "peak_kib": 44124
+        },
+        {
+          "name": "pangu",
+          "mode": "history",
+          "trial": 1,
+          "elapsed_ms": 661.400213,
+          "peak_kib": 12548
+        },
+        {
+          "name": "zeroclaw",
+          "mode": "history",
+          "trial": 2,
+          "elapsed_ms": 971.785842,
+          "peak_kib": 44432
+        },
+        {
+          "name": "pangu",
+          "mode": "history",
+          "trial": 2,
+          "elapsed_ms": 605.117753,
+          "peak_kib": 11820
+        },
+        {
+          "name": "nullclaw",
+          "mode": "history",
+          "trial": 2,
+          "elapsed_ms": 317269.183624,
+          "peak_kib": 12000
+        },
+        {
+          "name": "pangu",
+          "mode": "history",
+          "trial": 3,
+          "elapsed_ms": 896.715747,
+          "peak_kib": 11016
+        },
+        {
+          "name": "nullclaw",
+          "mode": "history",
+          "trial": 3,
+          "elapsed_ms": 314597.56511,
+          "peak_kib": 12076
+        },
+        {
+          "name": "zeroclaw",
+          "mode": "history",
+          "trial": 3,
+          "elapsed_ms": 1083.604642,
+          "peak_kib": 44076
+        }
+      ],
+      "medians": {
+        "nullclaw-read": {
+          "elapsed_ms": 116.906,
+          "peak_kib": 12132
+        },
+        "zeroclaw-read": {
+          "elapsed_ms": 194.414,
+          "peak_kib": 39344
+        },
+        "pangu-read": {
+          "elapsed_ms": 54.806,
+          "peak_kib": 11680
+        },
+        "nullclaw-parallel": {
+          "elapsed_ms": 141.339,
+          "peak_kib": 12052
+        },
+        "zeroclaw-parallel": {
+          "elapsed_ms": 229.048,
+          "peak_kib": 39332
+        },
+        "pangu-parallel": {
+          "elapsed_ms": 61.738,
+          "peak_kib": 11932
+        },
+        "nullclaw-history": {
+          "elapsed_ms": 314597.565,
+          "peak_kib": 12000
+        },
+        "zeroclaw-history": {
+          "elapsed_ms": 1017.715,
+          "peak_kib": 44124
+        },
+        "pangu-history": {
+          "elapsed_ms": 661.4,
+          "peak_kib": 11820
+        }
+      }
+    }
+  },
+  "variants": {
+    "final": "Earlier p1-arm64-zstd-local.json final disk, before compact catalog and OpenSSL GNU hash.",
+    "group": "p1-arm-catalog-local.json gnu plus QEMU user profile generated by independent local 2-prompt Markdown session; LLD ordering only. Three-way read/parallel and three-way history run separately.",
+    "candidate": "Same plus borrowed request messages, single text serialization and journal I/O changes. Three-way read/parallel, separate PanGu and ZeroClaw history. See installed-history for final three-way history on the identical candidate CLI. Identical pinned reference hashes. Same CLI SHA256 after independent relink and installation.",
+    "view32": "ARMv7, same source changes, ordinary GNU linker without ordering. No NullClaw ARMv7 result.",
+    "installed": "Reinstalled candidate after rebuilding the profile. Standard build directory, same executable, runtime dependencies and kernel. Disk metadata regenerated. Final three-way 64-turn history rotation."
+  },
+  "profile": {
+    "group": {
+      "function_count": 516,
+      "sha256": "abd26fee03dbedf56782a2da8cd52aa5162d2902bdcc5c28a94be2dbdcb04cdf"
+    },
+    "candidate": {
+      "function_count": 518,
+      "sha256": "b8503bbd6ad82d6321404d1eb66e546fa94eef9eccb1b3a03fc400294b155f39"
+    }
+  },
+  "validation": [
+    "WSL Release 117/117, standalone text-only 2/2, extended slot corruption and core messages rerun 2/2. Clock skew warnings during builds. No physical board or cloud model.",
+    "Both startup series alternate old/new, new/old, old/new, 3 independent boots per image, default order tui warm-tui startup-cli cli stream-tui. First series overlapped other work, repeat has no concurrent PanGu builds or guest tests. No samples dropped.",
+    "Temporary glibc allocation diagnostic of 64-turn run (malloc_usable_size, approximate high water with 4 KiB reporting granularity): 1325024 to 1154424 bytes. Not a wait4 gate.",
+    "NullClaw 5f1cade src/config_types.zig InboundMessagesConfig default 3000 ms and src/agent/cli.zig collectCliDebouncedInput remain active. Sequential interactive requests include debounce time. No correction or subtraction applied. The final history and desktop extension ran concurrently."
+  ],
+  "startup_repeat": {
+    "final": {
+      "raw": [
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "boot",
+          "machine": "aarch64",
+          "seconds": 3.604,
+          "physical_kib": 262144,
+          "usable_kib": 249732,
+          "swap_kib": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "loader",
+          "files": [
+            "/lib/ld-musl-aarch64.so.1"
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "tui",
+          "peak_kib": 5604,
+          "reopen_kib": 2880,
+          "idle_rss_kib": 5168,
+          "startup_ms": 209.991,
+          "idle_cpu_ms": 20.0,
+          "echo_ms": 20.192,
+          "first_ms": 0.0,
+          "work_ms": 259.888,
+          "elapsed_ms": 1113.972,
+          "output_bytes": 8996
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "warm-tui",
+          "peak_kib": 5656,
+          "reopen_kib": 2892,
+          "idle_rss_kib": 5084,
+          "startup_ms": 115.357,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 26.438,
+          "first_ms": 0.0,
+          "work_ms": 234.323,
+          "elapsed_ms": 982.568,
+          "output_bytes": 8631
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "startup-cli",
+          "peak_kib": 2840,
+          "reopen_kib": 0,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 88.028,
+          "output_bytes": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "cli",
+          "peak_kib": 5540,
+          "reopen_kib": 3052,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 331.023,
+          "output_bytes": 118
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "stream-tui",
+          "peak_kib": 5716,
+          "reopen_kib": 2928,
+          "idle_rss_kib": 5096,
+          "startup_ms": 127.521,
+          "idle_cpu_ms": 20.0,
+          "echo_ms": 28.688,
+          "first_ms": 214.463,
+          "work_ms": 1526.721,
+          "elapsed_ms": 2297.225,
+          "output_bytes": 43265
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "boot",
+          "machine": "aarch64",
+          "seconds": 2.836,
+          "physical_kib": 262144,
+          "usable_kib": 249732,
+          "swap_kib": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "loader",
+          "files": [
+            "/lib/ld-musl-aarch64.so.1"
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "tui",
+          "peak_kib": 5704,
+          "reopen_kib": 2760,
+          "idle_rss_kib": 5248,
+          "startup_ms": 221.217,
+          "idle_cpu_ms": 20.0,
+          "echo_ms": 20.777,
+          "first_ms": 0.0,
+          "work_ms": 360.991,
+          "elapsed_ms": 1233.751,
+          "output_bytes": 8960
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "warm-tui",
+          "peak_kib": 5756,
+          "reopen_kib": 2944,
+          "idle_rss_kib": 5136,
+          "startup_ms": 118.339,
+          "idle_cpu_ms": 20.0,
+          "echo_ms": 17.007,
+          "first_ms": 0.0,
+          "work_ms": 221.925,
+          "elapsed_ms": 958.741,
+          "output_bytes": 8900
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "startup-cli",
+          "peak_kib": 2832,
+          "reopen_kib": 0,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 90.995,
+          "output_bytes": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "cli",
+          "peak_kib": 5568,
+          "reopen_kib": 2996,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 295.061,
+          "output_bytes": 118
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "stream-tui",
+          "peak_kib": 5716,
+          "reopen_kib": 2984,
+          "idle_rss_kib": 5092,
+          "startup_ms": 104.05,
+          "idle_cpu_ms": 20.0,
+          "echo_ms": 16.478,
+          "first_ms": 205.538,
+          "work_ms": 1510.818,
+          "elapsed_ms": 2255.555,
+          "output_bytes": 43269
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "boot",
+          "machine": "aarch64",
+          "seconds": 2.729,
+          "physical_kib": 262144,
+          "usable_kib": 249732,
+          "swap_kib": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "loader",
+          "files": [
+            "/lib/ld-musl-aarch64.so.1"
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "tui",
+          "peak_kib": 5728,
+          "reopen_kib": 2932,
+          "idle_rss_kib": 5120,
+          "startup_ms": 178.049,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 18.426,
+          "first_ms": 0.0,
+          "work_ms": 266.67,
+          "elapsed_ms": 1070.591,
+          "output_bytes": 8721
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "warm-tui",
+          "peak_kib": 5732,
+          "reopen_kib": 2976,
+          "idle_rss_kib": 5248,
+          "startup_ms": 112.337,
+          "idle_cpu_ms": 20.0,
+          "echo_ms": 20.421,
+          "first_ms": 0.0,
+          "work_ms": 253.481,
+          "elapsed_ms": 991.069,
+          "output_bytes": 8967
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "startup-cli",
+          "peak_kib": 2832,
+          "reopen_kib": 0,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 120.242,
+          "output_bytes": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "cli",
+          "peak_kib": 5504,
+          "reopen_kib": 2972,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 464.567,
+          "output_bytes": 118
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "stream-tui",
+          "peak_kib": 5684,
+          "reopen_kib": 2816,
+          "idle_rss_kib": 5012,
+          "startup_ms": 136.264,
+          "idle_cpu_ms": 20.0,
+          "echo_ms": 29.526,
+          "first_ms": 334.681,
+          "work_ms": 1637.164,
+          "elapsed_ms": 2431.836,
+          "output_bytes": 43200
+        }
+      ],
+      "medians": {
+        "tui": {
+          "peak_kib": 5704,
+          "startup_ms": 209.991,
+          "elapsed_ms": 1113.972,
+          "reopen_kib": 2880,
+          "idle_cpu_ms": 20.0
+        },
+        "warm-tui": {
+          "peak_kib": 5732,
+          "startup_ms": 115.357,
+          "elapsed_ms": 982.568,
+          "reopen_kib": 2944,
+          "idle_cpu_ms": 20.0
+        },
+        "startup-cli": {
+          "peak_kib": 2832,
+          "startup_ms": 0.0,
+          "elapsed_ms": 90.995,
+          "reopen_kib": 0,
+          "idle_cpu_ms": 0.0
+        },
+        "cli": {
+          "peak_kib": 5540,
+          "startup_ms": 0.0,
+          "elapsed_ms": 331.023,
+          "reopen_kib": 2996,
+          "idle_cpu_ms": 0.0
+        },
+        "stream-tui": {
+          "peak_kib": 5716,
+          "startup_ms": 127.521,
+          "elapsed_ms": 2297.225,
+          "reopen_kib": 2928,
+          "idle_cpu_ms": 20.0
+        }
+      }
+    },
+    "candidate": {
+      "raw": [
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "boot",
+          "machine": "aarch64",
+          "seconds": 3.141,
+          "physical_kib": 262144,
+          "usable_kib": 249732,
+          "swap_kib": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "loader",
+          "files": [
+            "/lib/ld-musl-aarch64.so.1"
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "tui",
+          "peak_kib": 4780,
+          "reopen_kib": 1972,
+          "idle_rss_kib": 4076,
+          "startup_ms": 237.531,
+          "idle_cpu_ms": 40.0,
+          "echo_ms": 32.878,
+          "first_ms": 0.0,
+          "work_ms": 334.685,
+          "elapsed_ms": 1232.805,
+          "output_bytes": 8938
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "warm-tui",
+          "peak_kib": 5024,
+          "reopen_kib": 1976,
+          "idle_rss_kib": 4352,
+          "startup_ms": 140.268,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 21.929,
+          "first_ms": 0.0,
+          "work_ms": 295.244,
+          "elapsed_ms": 1080.949,
+          "output_bytes": 8977
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "startup-cli",
+          "peak_kib": 1796,
+          "reopen_kib": 0,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 111.889,
+          "output_bytes": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "cli",
+          "peak_kib": 4292,
+          "reopen_kib": 2160,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 365.268,
+          "output_bytes": 118
+        },
+        {
+          "arch": "arm64",
+          "trial": 1,
+          "case": "stream-tui",
+          "peak_kib": 5096,
+          "reopen_kib": 1924,
+          "idle_rss_kib": 4248,
+          "startup_ms": 139.627,
+          "idle_cpu_ms": 10.0,
+          "echo_ms": 22.378,
+          "first_ms": 224.938,
+          "work_ms": 1531.358,
+          "elapsed_ms": 2334.361,
+          "output_bytes": 43219
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "boot",
+          "machine": "aarch64",
+          "seconds": 3.184,
+          "physical_kib": 262144,
+          "usable_kib": 249732,
+          "swap_kib": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "loader",
+          "files": [
+            "/lib/ld-musl-aarch64.so.1"
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "tui",
+          "peak_kib": 4964,
+          "reopen_kib": 2148,
+          "idle_rss_kib": 4188,
+          "startup_ms": 169.354,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 21.387,
+          "first_ms": 0.0,
+          "work_ms": 281.354,
+          "elapsed_ms": 1084.663,
+          "output_bytes": 8698
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "warm-tui",
+          "peak_kib": 5044,
+          "reopen_kib": 2276,
+          "idle_rss_kib": 4372,
+          "startup_ms": 121.852,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 17.412,
+          "first_ms": 0.0,
+          "work_ms": 235.666,
+          "elapsed_ms": 976.94,
+          "output_bytes": 8631
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "startup-cli",
+          "peak_kib": 2012,
+          "reopen_kib": 0,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 90.748,
+          "output_bytes": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "cli",
+          "peak_kib": 4236,
+          "reopen_kib": 2140,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 290.553,
+          "output_bytes": 118
+        },
+        {
+          "arch": "arm64",
+          "trial": 2,
+          "case": "stream-tui",
+          "peak_kib": 4908,
+          "reopen_kib": 1856,
+          "idle_rss_kib": 4104,
+          "startup_ms": 105.157,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 25.439,
+          "first_ms": 210.779,
+          "work_ms": 1514.906,
+          "elapsed_ms": 2264.701,
+          "output_bytes": 43333
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "boot",
+          "machine": "aarch64",
+          "seconds": 2.946,
+          "physical_kib": 262144,
+          "usable_kib": 249732,
+          "swap_kib": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "loader",
+          "files": [
+            "/lib/ld-musl-aarch64.so.1"
+          ]
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "tui",
+          "peak_kib": 4780,
+          "reopen_kib": 2276,
+          "idle_rss_kib": 4076,
+          "startup_ms": 180.54,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 28.31,
+          "first_ms": 0.0,
+          "work_ms": 319.01,
+          "elapsed_ms": 1145.747,
+          "output_bytes": 8967
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "warm-tui",
+          "peak_kib": 5040,
+          "reopen_kib": 2096,
+          "idle_rss_kib": 4352,
+          "startup_ms": 106.538,
+          "idle_cpu_ms": 30.0,
+          "echo_ms": 23.12,
+          "first_ms": 0.0,
+          "work_ms": 240.757,
+          "elapsed_ms": 983.94,
+          "output_bytes": 8907
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "startup-cli",
+          "peak_kib": 1780,
+          "reopen_kib": 0,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 90.233,
+          "output_bytes": 0
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "cli",
+          "peak_kib": 4312,
+          "reopen_kib": 1972,
+          "idle_rss_kib": 0,
+          "startup_ms": 0.0,
+          "idle_cpu_ms": 0.0,
+          "echo_ms": 0.0,
+          "first_ms": 0.0,
+          "work_ms": 0.0,
+          "elapsed_ms": 313.581,
+          "output_bytes": 118
+        },
+        {
+          "arch": "arm64",
+          "trial": 3,
+          "case": "stream-tui",
+          "peak_kib": 5172,
+          "reopen_kib": 2032,
+          "idle_rss_kib": 4372,
+          "startup_ms": 113.486,
+          "idle_cpu_ms": 40.0,
+          "echo_ms": 16.336,
+          "first_ms": 294.751,
+          "work_ms": 1610.911,
+          "elapsed_ms": 2369.239,
+          "output_bytes": 43194
+        }
+      ],
+      "medians": {
+        "tui": {
+          "peak_kib": 4780,
+          "startup_ms": 180.54,
+          "elapsed_ms": 1145.747,
+          "reopen_kib": 2148,
+          "idle_cpu_ms": 30.0
+        },
+        "warm-tui": {
+          "peak_kib": 5040,
+          "startup_ms": 121.852,
+          "elapsed_ms": 983.94,
+          "reopen_kib": 2096,
+          "idle_cpu_ms": 30.0
+        },
+        "startup-cli": {
+          "peak_kib": 1796,
+          "startup_ms": 0.0,
+          "elapsed_ms": 90.748,
+          "reopen_kib": 0,
+          "idle_cpu_ms": 0.0
+        },
+        "cli": {
+          "peak_kib": 4292,
+          "startup_ms": 0.0,
+          "elapsed_ms": 313.581,
+          "reopen_kib": 2140,
+          "idle_cpu_ms": 0.0
+        },
+        "stream-tui": {
+          "peak_kib": 5096,
+          "startup_ms": 113.486,
+          "elapsed_ms": 2334.361,
+          "reopen_kib": 1924,
+          "idle_cpu_ms": 30.0
+        }
+      }
+    }
+  }
+}

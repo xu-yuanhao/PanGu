@@ -280,20 +280,46 @@ pangu_status pangu_proxy_feed(pangu_proxy *p,pangu_slice bytes) {
     if (!p || (bytes.len && !bytes.data)) return PANGU_INVALID;
     if (p->failure!=PANGU_OK) return p->failure;
     if (p->terminal) return PANGU_OK;
-    for (size_t i=0;i<bytes.len;++i) {
-        if (bytes.data[i]=='\n') {
-            pangu_status s=process_line(p); p->line_len=0;
-            if (s!=PANGU_OK || p->terminal) return s;
-            continue;
+    /* Avoid a search and a second copy for a short partial line. Leave
+     * the delimiter itself to the same event path as larger fragments. */
+    if (bytes.len==1 && bytes.data[0]!='\n' && p->line_len<p->line_capacity) {
+        p->line[p->line_len++]=bytes.data[0];
+        return PANGU_OK;
+    }
+    if (bytes.len && bytes.len<=4*sizeof(size_t) && bytes.len<=p->line_capacity-p->line_len) {
+        char *dst=p->line+p->line_len;
+        size_t i=0;
+        while (i<bytes.len && bytes.data[i]!='\n') {
+            dst[i]=bytes.data[i];
+            ++i;
         }
-        if (p->line_len==p->line_capacity) {
-            size_t capacity=p->line_capacity?p->line_capacity*2:256;
-            if (capacity<p->line_capacity) return p->failure=PANGU_NOMEM;
+        p->line_len+=i;
+        if (i==bytes.len) return PANGU_OK;
+        bytes.data+=i;
+        bytes.len-=i;
+    }
+    while (bytes.len) {
+        const char *lf=memchr(bytes.data,'\n',bytes.len);
+        size_t n=lf?(size_t)(lf-bytes.data):bytes.len;
+        if (n>SIZE_MAX-p->line_len) return p->failure=PANGU_NOMEM;
+        size_t total=p->line_len+n;
+        if (total>p->line_capacity) {
+            size_t capacity=p->line_capacity?p->line_capacity:256;
+            while (capacity<total) {
+                if (capacity>SIZE_MAX/2) return p->failure=PANGU_NOMEM;
+                capacity*=2;
+            }
             char *line=json_alloc(p,capacity); if (!line) return p->failure=PANGU_NOMEM;
             if (p->line_len) memcpy(line,p->line,p->line_len);
             json_free(p,p->line); p->line=line; p->line_capacity=capacity;
         }
-        p->line[p->line_len++]=bytes.data[i];
+        if (n) memcpy(p->line+p->line_len,bytes.data,n);
+        p->line_len=total;
+        if (!lf) break;
+        pangu_status s=process_line(p); p->line_len=0;
+        if (s!=PANGU_OK || p->terminal) return s;
+        bytes.data=lf+1;
+        bytes.len-=n+1;
     }
     return PANGU_OK;
 }

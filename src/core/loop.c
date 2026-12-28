@@ -21,6 +21,7 @@ union snapshot_block {
 typedef struct {
     pangu_allocator upstream;
     snapshot_block *spare;
+    int spare_is_prefix;
 } snapshot_pool;
 static void *snapshot_allocate(void *ctx,size_t n) {
     snapshot_pool *pool=ctx;
@@ -96,7 +97,7 @@ static void compact(receiver *r) {
     for (size_t i=0;i+1<s->count;++i) s->memory.free(s->memory.ctx,s->messages[i]);
     s->messages[0]=s->messages[s->count-1]; s->count=1;
 }
-static pangu_status receive(void *ctx, const pangu_message *m, int final) {
+static pangu_status receive_snapshot(void *ctx, const pangu_message *m, int final, int append) {
     receiver *r = ctx;
     if (r->failure != PANGU_OK) return r->failure;
     if (r->call && r->final && !final) return PANGU_OK;
@@ -110,7 +111,8 @@ static pangu_status receive(void *ctx, const pangu_message *m, int final) {
     if (r->call) { copy.tool_call_id=r->call->id; copy.tool_name=r->call->name; }
     snapshot_block *spare=r->snapshot_memory ? r->snapshot_memory->spare : NULL;
     pangu_status s = pangu_core_append_snapshot(r->scratch, &copy,
-        spare ? spare->allocation.cached : (pangu_slice){0});
+        spare ? spare->allocation.cached : (pangu_slice){0},
+        append && spare && r->snapshot_memory->spare_is_prefix);
     if (s != PANGU_OK) return r->failure=s;
     const pangu_message *saved = pangu_core_message_at(r->scratch, pangu_core_message_count(r->scratch)-1);
     if (r->snapshot_memory && saved->content_count) {
@@ -128,11 +130,19 @@ static pangu_status receive(void *ctx, const pangu_message *m, int final) {
         if (!r->started) { r->started=1; emit(r,PANGU_MESSAGE_START,saved); }
         else if (!final) emit(r,PANGU_MESSAGE_UPDATE,saved);
     }
+    /* compact releases the preceding snapshot. If a spare already exists
+     * it might be older than the last rewrite; do not certify that buffer. */
+    if (r->snapshot_memory)
+        r->snapshot_memory->spare_is_prefix = append && !r->snapshot_memory->spare &&
+                                               r->scratch->count==2 && !r->preserve;
     if (!r->preserve) compact(r);
     r->final = !!final;
     return PANGU_OK;
 }
-static pangu_status receive_event(void *ctx,const pangu_message *m,const pangu_assistant_event *e) {
+static pangu_status receive(void *ctx, const pangu_message *m, int final) {
+    return receive_snapshot(ctx,m,final,0);
+}
+static pangu_status submit_event(void *ctx,const pangu_message *m,const pangu_assistant_event *e,int append) {
     receiver *r=ctx;
     if (r->failure!=PANGU_OK) return r->failure;
     if (!e || (unsigned)e->kind>PANGU_ASSISTANT_ERROR || !m || m->role!=PANGU_ASSISTANT ||
@@ -150,9 +160,28 @@ static pangu_status receive_event(void *ctx,const pangu_message *m,const pangu_a
     pangu_message copy=*m;
     if (final) copy.stop_reason=e->reason;
     r->assistant_event=e;
-    pangu_status status=receive(r,&copy,final);
+    if (append) {
+        const pangu_message *prev=r->scratch->count ? r->scratch->messages[r->scratch->count-1] : NULL;
+        pangu_content_kind kind=e->kind==PANGU_ASSISTANT_TEXT_DELTA ? PANGU_TEXT : PANGU_THINKING;
+        append=(e->kind==PANGU_ASSISTANT_TEXT_DELTA || e->kind==PANGU_ASSISTANT_THINKING_DELTA) &&
+            !e->content_index && prev && prev->content_count && prev->content[0].kind==kind &&
+            m->content && m->content_count && m->content[0].kind==kind &&
+            e->delta.len<=m->content[0].data.len &&
+            m->content[0].data.len-e->delta.len==prev->content[0].data.len;
+    }
+    pangu_status status=receive_snapshot(r,&copy,final,append);
     r->assistant_event=NULL;
     return status;
+}
+static pangu_status receive_event(void *ctx,const pangu_message *m,const pangu_assistant_event *e) {
+    return submit_event(ctx,m,e,0);
+}
+pangu_status pangu_model_emit_append(pangu_model_event_sink sink,void *ctx,
+                                      const pangu_message *m,const pangu_assistant_event *e) {
+    if (!sink) return PANGU_INVALID;
+    /* A foreign sink (including an adapter or another Core image) owns
+     * its context. Never interpret it as a receiver. */
+    return sink==receive_event ? submit_event(ctx,m,e,1) : sink(ctx,m,e);
 }
 #ifndef PANGU_CORE_TEXT_ONLY
 static pangu_status replacement(void *ctx, const pangu_message *m, int final) {

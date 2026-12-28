@@ -115,11 +115,7 @@ int pg_azure_fields(yyjson_mut_doc *d, yyjson_mut_val *root, pangu_core *owner,
   yyjson_val *session=yyjson_obj_get(opts,"sessionId");
   if (responses && yyjson_is_str(session)) {
     const char *key=yyjson_get_str(session);
-    size_t n=0, chars=0;
-    while (n<yyjson_get_len(session)) {
-      if (((unsigned char)key[n]&0xc0)!=0x80 && ++chars>64) break;
-      ++n;
-    }
+    size_t n=pg_prompt_key_len(key,yyjson_get_len(session));
     ok=ok && yyjson_mut_obj_add_strncpy(d,root,"prompt_cache_key",key,n);
   }
   if (!responses) {

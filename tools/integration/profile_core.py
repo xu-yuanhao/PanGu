@@ -8,6 +8,7 @@ executables, source provenance and workload parameters.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import statistics
@@ -26,7 +27,14 @@ parser.add_argument('--history-baseline', type=Path, help='compare metered pre-c
 parser.add_argument('--first-event', action='store_true',
                     help='separate probe including one extra flushed lifecycle event marker')
 parser.add_argument('--idle-ms', type=int, default=200, choices=(200, 500))
+parser.add_argument('--append-events', action='store_true',
+                    help='run the native cumulative event provider with explicit text appends')
 args = parser.parse_args()
+os.environ.pop('PANGU_PROFILE_APPEND', None)
+if args.append_events:
+    if args.history_baseline:
+        parser.error('history baseline requires the original cumulative provider')
+    os.environ['PANGU_PROFILE_APPEND'] = '1'
 if platform.system() != 'Linux' or not 1 <= args.repeats <= 20:
     parser.error('Linux /proc and 1..20 repeats are required')
 if any(n < 1 or (1 << 20) % n for n in args.stream_chunks):
@@ -94,7 +102,7 @@ report = {'platform': platform.platform(), 'machine': platform.machine(),
                       'Work duration includes final metrics; cleanup separately timed, no warmup excluded.',
                       'Pi TypeScript source entrypoints, not transpiled published distribution.',
                       'Native byte count is executable only, not an installation/dependency footprint.'],
-          'commands': commands, 'results': {}}
+          'append_events': args.append_events, 'commands': commands, 'results': {}}
 for name, shape in scenes.items():
     result = {'shape': dict(zip(('instances', 'turns', 'chunks', 'chunk_bytes'), shape)), 'hosts': {}}
     for host, command in commands.items():

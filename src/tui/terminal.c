@@ -6,11 +6,13 @@
 #include <pangu/tui/buffer.h>
 #include <pangu/tui/keys.h>
 #include <pangu/tui/terminal.h>
+#include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "input_internal.h"
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/select.h>
@@ -71,15 +73,49 @@ struct pangu_tui_terminal {
 
 static pangu_tui_terminal *g_terminal;
 
+/* Signals may arrive on any host thread. Keep writes nonblocking and
+ * pin the descriptor through write so stop cannot close and recycle it. */
+#if defined(__linux__) && ATOMIC_INT_LOCK_FREE == 2
+#include <sys/eventfd.h>
+#include <sched.h>
+static atomic_int wake_fd = -1;
+static atomic_uint writers;
+static atomic_int resize_pending, stop_pending;
+
+static void wake_reader(void) {
+  int saved = errno;
+  atomic_fetch_add(&writers, 1);
+  int fd = atomic_load(&wake_fd);
+  if (fd >= 0) {
+    uint64_t one = 1;
+    while (write(fd, &one, sizeof one) < 0 && errno == EINTR) {}
+  }
+  atomic_fetch_sub(&writers, 1);
+  errno = saved;
+}
+
+static void close_wake(void) {
+  int fd = atomic_exchange(&wake_fd, -1);
+  if (fd < 0) return;
+  while (atomic_load(&writers)) sched_yield();
+  close(fd);
+}
+#else
+static const int wake_fd = -1;
+static void wake_reader(void) {}
+static void close_wake(void) {}
 static volatile sig_atomic_t resize_pending;
 static volatile sig_atomic_t stop_pending;
+#endif
 static void handle_stop(int sig) {
   (void)sig;
   stop_pending = 1;
+  wake_reader();
 }
 static void handle_winch(int sig) {
   (void)sig;
   resize_pending = 1;
+  wake_reader();
 }
 static void refresh_dimensions(pangu_tui_terminal *t);
 
@@ -320,18 +356,22 @@ static void *reader_main(void *arg) {
   pangu_tui_terminal *t = arg;
   uint8_t chunk[READ_CHUNK];
   while (t->running) {
-    fd_set fds;
-    FD_ZERO(&fds);
-    FD_SET(STDIN_FILENO, &fds);
-    struct timeval timeout = {0, 10000};
-    int ready = select(STDIN_FILENO + 1, &fds, NULL, NULL, &timeout);
+    struct pollfd fds[] = {{STDIN_FILENO, POLLIN, 0}, {wake_fd, POLLIN, 0}};
+    /* Preserve the parser clock for Escape, paste and split Kitty replies. */
+    int timed = fds[1].fd < 0 || pangu_tui_buffer_pending(t->buffer) ||
+                t->negotiation_deadline_ms;
+    int ready = poll(fds, 2, timed ? 10 : -1);
     if (!t->running || stop_pending)
       break;
     if (ready < 0 && errno != EINTR) {
       t->result = PANGU_TUI_IO;
       break;
     }
-    if (ready > 0) {
+    if (ready > 0 && fds[1].revents) {
+      uint64_t count;
+      while (read(fds[1].fd, &count, sizeof count) < 0 && errno == EINTR) {}
+    }
+    if (ready > 0 && fds[0].revents) {
       ssize_t got = read(STDIN_FILENO, chunk, sizeof chunk);
       if (got < 0 && errno == EINTR)
         continue;
@@ -396,8 +436,10 @@ void pangu_tui_terminal_destroy(pangu_tui_terminal *terminal) {
   pangu_tui_terminal_stop(terminal);
   pangu_tui_buffer_destroy(terminal->buffer);
   pthread_mutex_destroy(&terminal->mutex);
-  if (g_terminal == terminal)
+  if (g_terminal == terminal) {
+    close_wake();
     g_terminal = NULL;
+  }
   free(terminal);
 }
 
@@ -459,7 +501,12 @@ pangu_tui_status pangu_tui_terminal_start(pangu_tui_terminal *terminal,
   terminal->on_resize = on_resize;
   terminal->resize_ctx = resize_ctx;
   terminal->exit_sequence_written = 0;
+
   refresh_dimensions(terminal);
+  stop_pending = resize_pending = 0;
+#if defined(__linux__) && ATOMIC_INT_LOCK_FREE == 2
+  wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+#endif
 
   /* SIGWINCH handling: one terminal per process. */
   struct sigaction sa;
@@ -473,7 +520,6 @@ pangu_tui_status pangu_tui_terminal_start(pangu_tui_terminal *terminal,
   sigaction(SIGINT, &sa, &terminal->saved_int);
   sigaction(SIGTERM, &sa, &terminal->saved_term);
   sigaction(SIGHUP, &sa, &terminal->saved_hup);
-  stop_pending = 0;
   g_terminal = terminal;
 
   /* Best-effort dimension refresh after suspend/resume (Pi behavior). */
@@ -509,6 +555,7 @@ void pangu_tui_terminal_stop(pangu_tui_terminal *terminal) {
   terminal->running = 0;
   mutex_unlock(terminal);
   if (was_running) {
+    wake_reader();
     pthread_join(terminal->reader_thread, NULL);
   }
 
@@ -521,8 +568,10 @@ void pangu_tui_terminal_stop(pangu_tui_terminal *terminal) {
     sigaction(SIGHUP, &terminal->saved_hup, NULL);
     terminal->signal_saved = 0;
   }
-  if (g_terminal == terminal)
+  if (g_terminal == terminal) {
+    close_wake();
     g_terminal = NULL;
+  }
   write_all(STDOUT_FILENO, PASTE_OFF, strlen(PASTE_OFF));
   if (terminal->alt_active) {
     write_all(STDOUT_FILENO, MOUSE_OFF, sizeof(MOUSE_OFF) - 1);
@@ -656,4 +705,8 @@ void pangu_tui_terminal_set_title(pangu_tui_terminal *terminal,
 
 pangu_tui_status pangu_tui_terminal_result(const pangu_tui_terminal *t) {
   return t ? (pangu_tui_status)atomic_load(&t->result) : PANGU_TUI_INVALID;
+}
+
+int pg_terminal_more_text(const pangu_tui_terminal *t) {
+  return pg_buffer_more_text(t->buffer);
 }

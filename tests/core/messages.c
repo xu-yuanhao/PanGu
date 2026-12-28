@@ -9,7 +9,40 @@ static void *alloc(void *ctx, size_t n) {
     void *p = malloc(n); if (p) ++m->live; return p;
 }
 static void dealloc(void *ctx, void *p) { if (p) { --((memory *)ctx)->live; free(p); } }
+static pangu_status check_view(void *ctx, const pangu_core *view) {
+    const pangu_message *system = pangu_core_message_at(view, 0);
+    CHECK(pangu_core_message_count(view) == 2 && system->role == PANGU_SYSTEM);
+    CHECK(system->content_count == 1 && system->content[0].kind == PANGU_TEXT);
+    CHECK(system->content[0].data.len == 3);
+    CHECK(!memcmp(system->content[0].data.data, "x\0y", 3));
+    CHECK(pangu_core_message_at(view, 1) == ctx);
+    return PANGU_CANCELLED;
+}
+
+static void prompt_view(void) {
+    memory mem = {0};
+    pangu_core_config cfg = {.allocator = {&mem, alloc, dealloc}};
+    pangu_core *source = NULL;
+    CHECK(pangu_core_create(&cfg, &source) == PANGU_OK);
+    pangu_message system = {.role=PANGU_SYSTEM}, user = {.role=PANGU_USER};
+    CHECK(pangu_core_append(source, &system) == PANGU_OK);
+    CHECK(pangu_core_append(source, &user) == PANGU_OK);
+    CHECK(pangu_core_append(source, &system) == PANGU_OK);
+    const pangu_message *saved = pangu_core_message_at(source, 1);
+    size_t live = mem.live;
+    pangu_slice prompt = {"x\0y", 3};
+    mem.fail = mem.calls + 1;
+    CHECK(pangu_core_with_system_prompt(source, prompt, check_view, NULL) == PANGU_NOMEM);
+    CHECK(pangu_core_with_system_prompt(source, (pangu_slice){NULL,1}, check_view, NULL) == PANGU_INVALID);
+    CHECK(pangu_core_with_system_prompt(source, prompt, check_view, (void *)saved) == PANGU_CANCELLED);
+    CHECK(mem.live == live && pangu_core_message_count(source) == 3);
+    CHECK(saved == pangu_core_message_at(source, 1));
+    pangu_core_destroy(source);
+    CHECK(!mem.live);
+}
+
 int main(void) {
+    prompt_view();
     for (size_t fail = 1; fail <= 5; ++fail) {
         memory mem = {.fail = fail};
         pangu_core_config cfg = {.allocator = {&mem, alloc, dealloc}};

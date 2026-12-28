@@ -5,6 +5,7 @@
 #include "anthropic-federation.h"
 #include "login-transport.h"
 #include "radius-internal.h"
+#include <stdatomic.h>
 #include <stdio.h>
 #include <uv.h>
 #include "inference-internal.h"
@@ -24,34 +25,91 @@ typedef struct {
   pg_model_entry entry;
   pangu_slice base, key;
 } route;
-#define STR(s) {s,sizeof(s)-1}
-#define MODEL(p,id,api,base,key,name,window,limit,images,reasoning,meta) \
-  {{{STR(id),STR(p),STR(api),STR(meta)},STR(name),window,limit,images,reasoning},STR(base),STR(key)},
-static const route builtin[] = {
+typedef struct {
+  uint32_t id,name,metadata,window,limit;
+  unsigned char images,reasoning;
+} packed_route;
+#define REF(i) offsetof(struct model_strings,s##i)
 #include "builtin-models.inc"
-};
-#undef MODEL
+_Static_assert(sizeof(strings) <= UINT32_MAX, "catalog offset overflow");
+#define BUILTIN_COUNT (sizeof(packed)/sizeof(*packed))
+
+static pangu_slice field(uint32_t offset) {
+  const char *s=(const char *)&strings+offset;
+  return (pangu_slice){s,strlen(s)};
+}
+
+/* Stable borrowed addresses across hosts. Only materialize entries that
+ * escape the index. No allocation or external call under the publication lock. */
+static const route *builtin_at(size_t i) {
+  static route entries[BUILTIN_COUNT];
+  static atomic_flag lock=ATOMIC_FLAG_INIT;
+  static atomic_bool ready[BUILTIN_COUNT];
+  if (!atomic_load_explicit(&ready[i],memory_order_acquire)) {
+    const packed_route *p=&packed[i];
+    size_t k=endpoint_index[i];
+    route value={{{field(p->id),field(endpoints[k].provider),field(endpoints[k].api),field(p->metadata)},
+                  field(p->name),p->window,p->limit,p->images,p->reasoning},
+                 field(endpoints[k].base),field(endpoints[k].key)};
+    while (atomic_flag_test_and_set_explicit(&lock,memory_order_acquire)) {}
+    if (!atomic_load_explicit(&ready[i],memory_order_relaxed)) {
+      entries[i]=value;
+      atomic_store_explicit(&ready[i],1,memory_order_release);
+    }
+    atomic_flag_clear_explicit(&lock,memory_order_release);
+  }
+  return &entries[i];
+}
+
+typedef struct { const route *custom; size_t index; } route_ref;
+static const route *resolve(route_ref ref) {
+  return ref.custom ? ref.custom : builtin_at(ref.index);
+}
+static pangu_slice id_of(route_ref ref) {
+  return ref.custom ? ref.custom->entry.model.id : field(packed[ref.index].id);
+}
+static pangu_slice provider_of(route_ref ref) {
+  return ref.custom ? ref.custom->entry.model.provider : field(endpoints[endpoint_index[ref.index]].provider);
+}
 typedef struct {
   pg_inference_entry entry;
   pangu_slice base,key;
   yyjson_val *definition;
 } inference_route;
-#define ENTRY(kind,p,id,api,base,key,meta) \
-  {{kind,{STR(id),STR(p),STR(api),STR(meta)}},STR(base),STR(key),NULL},
-static const inference_route inference[]={
+typedef struct {
+  pg_inference_kind kind;
+  uint32_t provider,id,api,base,key,metadata;
+} packed_task;
+static const packed_task inference[]={
 #include "builtin-inference.inc"
 };
-#undef ENTRY
-#undef STR
+#undef REF
 #define TASK_COUNT (sizeof(inference)/sizeof(*inference))
 
-#define BUILTIN_COUNT (sizeof(builtin)/sizeof(*builtin))
+/* A public entry is borrowed. Publish immutable storage once, even if
+ * several hosts enumerate their catalogs concurrently. */
+static const inference_route *builtin_task(size_t i) {
+  static inference_route entries[TASK_COUNT];
+  static atomic_bool ready[TASK_COUNT];
+  static atomic_flag lock=ATOMIC_FLAG_INIT;
+  if (!atomic_load_explicit(&ready[i],memory_order_acquire)) {
+    const packed_task *p=&inference[i];
+    inference_route value={{p->kind,{field(p->id),field(p->provider),field(p->api),
+                                     field(p->metadata)}},field(p->base),field(p->key),NULL};
+    while (atomic_flag_test_and_set_explicit(&lock,memory_order_acquire)) {}
+    if (!atomic_load_explicit(&ready[i],memory_order_relaxed)) {
+      entries[i]=value;
+      atomic_store_explicit(&ready[i],1,memory_order_release);
+    }
+    atomic_flag_clear_explicit(&lock,memory_order_release);
+  }
+  return &entries[i];
+}
 
 typedef struct {
   yyjson_doc *doc;
-  const route **items;
+  route_ref *items;
   route *owned,*dynamic;
-  const inference_route *tasks;
   inference_route *configured_tasks;
   size_t task_count,visible_count;
   const pg_inference_entry **visible;
@@ -67,13 +125,36 @@ typedef struct {
   pg_scope *scope;
 } catalog;
 
+/* NULL denotes the unmodified builtin order. Allocate an index only before
+ * configuration, account filtering or discovery changes that order. */
+static route_ref item_at(const catalog *c, size_t i) {
+  return c->items ? c->items[i] : (route_ref){NULL,i};
+}
+static pg_status writable_items(catalog *c, size_t capacity) {
+  if (c->items) return PG_OK;
+  c->items=calloc(capacity,sizeof(*c->items));
+  if (!c->items) return PG_NOMEM;
+  for (size_t i=0;i<c->count;i++) c->items[i].index=i;
+  return PG_OK;
+}
+
+static const inference_route *task_at(const catalog *c,size_t i) {
+  return c->configured_tasks && c->configured_tasks[i].definition
+      ? &c->configured_tasks[i] : builtin_task(i);
+}
+
+static pangu_slice task_provider(const catalog *c,size_t i) {
+  return c->configured_tasks && c->configured_tasks[i].definition
+      ? c->configured_tasks[i].entry.model.provider : field(inference[i].provider);
+}
+
 static size_t inference_count(void *ctx) {
   return ((catalog *)ctx)->visible_count;
 }
 static const pg_inference_entry *inference_at(void *ctx,size_t i) {
   catalog *c=ctx;
   if (i>=c->visible_count) return NULL;
-  return c->visible ? c->visible[i] : &c->tasks[i].entry;
+  return c->visible ? c->visible[i] : &task_at(c,i)->entry;
 }
 static pangu_slice string_value(yyjson_val *value) {
   const char *p = yyjson_get_str(value);
@@ -91,8 +172,8 @@ static void dispose(void *ctx) {
   for (size_t i=0;i<c->dynamic_count;++i)
     free((void *)c->dynamic[i].entry.model.metadata_json.data);
   for (size_t i=0;i<c->task_count;i++)
-    if (c->tasks[i].definition)
-      free((void *)c->tasks[i].entry.model.metadata_json.data);
+    if (c->configured_tasks && c->configured_tasks[i].definition)
+      free((void *)c->configured_tasks[i].entry.model.metadata_json.data);
   pg_ws_destroy(c->ws);
   pg_federation_dispose(&c->federation);
   free(c->visible);
@@ -107,19 +188,29 @@ static void dispose(void *ctx) {
 static size_t count(void *ctx) { return ((catalog *)ctx)->count; }
 static const pg_model_entry *at(void *ctx, size_t i) {
   catalog *c = ctx;
-  return i < c->count ? &c->items[i]->entry : NULL;
+  return i < c->count ? &resolve(item_at(c,i))->entry : NULL;
 }
 int pg_copilot_builtin(pangu_slice id) {
   const pangu_slice provider={"github-copilot",14};
   for (size_t i=0;i<BUILTIN_COUNT;i++)
-    if (equal(builtin[i].entry.model.provider,provider) && equal(builtin[i].entry.model.id,id))
+    if (equal(field(endpoints[endpoint_index[i]].provider),provider) && equal(field(packed[i].id),id))
       return 1;
   return 0;
 }
 static size_t lookup(const catalog *c, pangu_slice provider, pangu_slice id) {
+  if (!c->items) {
+    const size_t n=sizeof(endpoints)/sizeof(*endpoints);
+    for (size_t k=0;k<n;k++) {
+      if (!equal(field(endpoints[k].provider),provider)) continue;
+      size_t end=k+1<n ? endpoints[k+1].first : BUILTIN_COUNT;
+      for (size_t j=endpoints[k].first;j<end;j++)
+        if (equal(field(packed[j].id),id)) return j;
+    }
+    return c->count;
+  }
   for (size_t i = 0; i < c->count; i++) {
-    const pg_model_entry *e = &c->items[i]->entry;
-    if (equal(e->model.provider,provider) && equal(e->model.id,id)) return i;
+    if (!equal(provider_of(item_at(c,i)),provider)) continue;
+    if (equal(id_of(c->items[i]),id)) return i;
   }
   return c->count;
 }
@@ -158,9 +249,9 @@ static int valid_cost(yyjson_val *cost) {
 }
 static const inference_route *inference_lookup(catalog *c,pangu_slice provider,const pg_inference_request *q) {
   for (size_t i=0; i<c->task_count; ++i) {
-    const pg_inference_entry *e=&c->tasks[i].entry;
-    if (equal(provider,e->model.provider) && (!q || (q->kind==e->kind && equal(q->id,e->model.id))))
-      return &c->tasks[i];
+    if (!equal(provider,task_provider(c,i))) continue;
+    const inference_route *r=task_at(c,i);
+    if (!q || (q->kind==r->entry.kind && equal(q->id,r->entry.model.id))) return r;
   }
   return NULL;
 }
@@ -253,12 +344,13 @@ static pg_status check_auth(void *ctx,pangu_slice provider,pg_auth_source *out) 
   catalog *c=ctx;
   *out=PG_AUTH_NONE;
   for (size_t i=0;i<c->count;i++) {
-    const route *r=c->items[i];
-    if (equal(provider,r->entry.model.provider)) return auth_source(c,provider,r->key,out);
+    if (!equal(provider_of(item_at(c,i)),provider)) continue;
+    const route *r=resolve(item_at(c,i));
+    return auth_source(c,provider,r->key,out);
   }
   for (size_t i=0;i<c->task_count;i++) {
-    const inference_route *r=&c->tasks[i];
-    if (!equal(provider,r->entry.model.provider)) continue;
+    if (!equal(provider,task_provider(c,i))) continue;
+    const inference_route *r=task_at(c,i);
     yyjson_val *providers=yyjson_obj_get(yyjson_doc_get_root(c->doc),"providers");
     yyjson_val *p=yyjson_obj_getn(providers,provider.data,provider.len);
     return auth_source(c,provider,setting(p,"apiKey",r->key),out);
@@ -276,9 +368,7 @@ static pangu_status visit_available(void *ctx,pangu_slice filter,pangu_core *own
   pangu_status status=PANGU_OK;
   for (size_t i=0;i<c->count+c->task_count;i++) {
     if (owner && pangu_core_is_cancelled(owner)) { status=PANGU_CANCELLED; break; }
-    const pg_inference_entry *task=i<c->count ? NULL : &c->tasks[i-c->count].entry;
-    const pangu_model_config *model=task ? &task->model : &c->items[i]->entry.model;
-    pangu_slice p=model->provider;
+    pangu_slice p=i<c->count ? provider_of(item_at(c,i)) : task_provider(c,i-c->count);
     if (filter.len && !equal(filter,p)) continue;
     size_t k=0;
     while (k<used && !equal(checks[k].provider,p)) k++;
@@ -299,7 +389,9 @@ static pangu_status visit_available(void *ctx,pangu_slice filter,pangu_core *own
       used++;
     }
     if (checks[k].source==PG_AUTH_NONE) continue;
+    const pg_inference_entry *task=i<c->count ? NULL : &task_at(c,i-c->count)->entry;
     if (checks[k].source==PG_AUTH_OAUTH && task && task->kind==PG_CLASSIFIER && named(p,"openai")) continue;
+    const pangu_model_config *model=task ? &task->model : &resolve(item_at(c,i))->entry.model;
     if (account && named(p,"github-copilot") && !pg_copilot_allowed(account,model->id)) continue;
     pg_available_kind kind=!task ? PG_AVAILABLE_CHAT :
         task->kind==PG_CLASSIFIER ? PG_AVAILABLE_CLASSIFIER : PG_AVAILABLE_IMAGE;
@@ -417,13 +509,14 @@ static pg_status configure_task(catalog *c,pangu_slice provider,yyjson_val *p,yy
   const inference_route *defaults=NULL;
   size_t index=c->task_count;
   for (size_t i=0;i<c->task_count;i++) {
-    const inference_route *r=&c->tasks[i];
-    if (r->entry.kind!=kind || !equal(provider,r->entry.model.provider)) continue;
-    if (i<TASK_COUNT && !defaults) defaults=&inference[i];
+    if (!equal(provider,task_provider(c,i))) continue;
+    const inference_route *r=task_at(c,i);
+    if (r->entry.kind!=kind) continue;
+    if (i<TASK_COUNT && !defaults) defaults=builtin_task(i);
     if (!equal(id,r->entry.model.id)) continue;
     if (r->definition)
       return PG_INVALID;
-    defaults=&inference[i];
+    defaults=builtin_task(i);
     index=i;
     break;
   }
@@ -457,8 +550,9 @@ static pg_status configure(catalog *c, pangu_slice provider, yyjson_val *p) {
   const route *fallback = NULL;
   size_t original = c->count;
   for (size_t i = 0; i < original; i++) {
-    if (!equal(c->items[i]->entry.model.provider,provider)) continue;
-    if (!fallback) fallback = c->items[i];
+    if (!equal(provider_of(item_at(c,i)),provider)) continue;
+    fallback = resolve(item_at(c,i));
+    break;
   }
   if (!fallback && !yyjson_arr_size(models) && inference_lookup(c,provider,NULL) &&
       (key || yyjson_obj_get(p,"baseUrl"))) return PG_OK;
@@ -478,9 +572,9 @@ static pg_status configure(catalog *c, pangu_slice provider, yyjson_val *p) {
       continue;
     }
     size_t index = lookup(c,provider,id);
-    if (index != c->count && (index >= BUILTIN_COUNT || c->items[index] != &builtin[index]))
+    if (index != c->count && (index >= BUILTIN_COUNT || c->items[index].custom))
       return PG_INVALID;
-    const route *defaults = index < original ? c->items[index] : fallback;
+    const route *defaults = index < original ? resolve(item_at(c,index)) : fallback;
     route *r = &c->owned[c->used++];
     r->entry = (pg_model_entry){.name=id,.context_window=128000,.max_tokens=16384};
     r->entry.model.provider = provider;
@@ -495,15 +589,15 @@ static pg_status configure(catalog *c, pangu_slice provider, yyjson_val *p) {
         !fields(&r->entry,model) || !fields(&r->entry,override)) return PG_INVALID;
     pg_status st = metadata(&r->entry,p,model,override,(pangu_slice){0});
     if (st) return st;
-    c->items[index] = r;
+    c->items[index] = (route_ref){r,0};
     if (index == c->count) c->count++;
   }
   for (i = 0; i < BUILTIN_COUNT; i++) {
-    const route *base = &builtin[i];
-    if (c->items[i] != base || !equal(base->entry.model.provider,provider)) continue;
-    pangu_slice id = base->entry.model.id;
+    if (c->items[i].custom || !equal(provider_of(item_at(c,i)),provider)) continue;
+    pangu_slice id = id_of(c->items[i]);
     yyjson_val *override = yyjson_obj_getn(overrides,id.data,id.len);
     if (!override && !key && !yyjson_obj_get(p,"baseUrl") && !yyjson_obj_get(p,"compat")) continue;
+    const route *base = builtin_at(i);
     route *r = &c->owned[c->used++];
     *r = *base;
     r->entry.model.metadata_json = (pangu_slice){0};
@@ -512,7 +606,7 @@ static pg_status configure(catalog *c, pangu_slice provider, yyjson_val *p) {
     if (!fields(&r->entry,override)) return PG_INVALID;
     pg_status st = metadata(&r->entry,p,NULL,override,base->entry.model.metadata_json);
     if (st) return st;
-    c->items[i] = r;
+    c->items[i] = (route_ref){r,0};
   }
   return PG_OK;
 }
@@ -546,23 +640,20 @@ static pg_status parse(catalog *c, const pg_catalog_config *cfg) {
       }
     }
     for (size_t j = 0; j < BUILTIN_COUNT; j++)
-      if (equal(builtin[j].entry.model.provider,string_value(name))) changes++;
+      if (equal(field(endpoints[endpoint_index[j]].provider),string_value(name))) changes++;
   }
-  c->tasks=inference;
   if (task_capacity) {
     c->configured_tasks=calloc(TASK_COUNT+task_capacity,sizeof(*c->configured_tasks));
     if (!c->configured_tasks) return PG_NOMEM;
-    memcpy(c->configured_tasks,inference,sizeof(inference));
-    c->tasks=c->configured_tasks;
   }
   c->task_count=TASK_COUNT;
-  c->items = calloc(total,sizeof(*c->items));
-  if (!c->items) return PG_NOMEM;
+  c->count=BUILTIN_COUNT;
+  if (!yyjson_obj_size(providers)) return PG_OK;
+  if (writable_items(c,total)) return PG_NOMEM;
   if (changes) {
     c->owned = calloc(changes,sizeof(route));
     if (!c->owned) return PG_NOMEM;
   }
-  for (i = 0; i < BUILTIN_COUNT; i++) c->items[c->count++] = &builtin[i];
   yyjson_obj_foreach(providers,i,n,name,provider) {
     pg_status st = configure(c,string_value(name),provider);
     if (st) return st;
@@ -573,9 +664,9 @@ static pg_status parse(catalog *c, const pg_catalog_config *cfg) {
   if (c->used) {
     size_t pos = c->count;
     for (i = BUILTIN_COUNT; i > 0; i--)
-      if (c->items[i-1] == &builtin[i-1]) c->items[--pos] = &builtin[i-1];
+      if (!c->items[i-1].custom) c->items[--pos] = (route_ref){NULL,i-1};
     if (pos != c->used) return PG_FAILED;
-    for (i = 0; i < pos; i++) c->items[i] = &c->owned[i];
+    for (i = 0; i < pos; i++) c->items[i] = (route_ref){&c->owned[i],0};
   }
   return PG_OK;
 }
@@ -611,13 +702,27 @@ void pg_usage_cost(pangu_usage *u,yyjson_val *cost,double multiplier) {
   u->cache_write_cost *= multiplier;
   u->total_cost = u->input_cost + u->output_cost + u->cache_read_cost + u->cache_write_cost;
 }
+static pangu_status forward_charge(billing *b, const pangu_message *msg,
+                                   const pangu_assistant_event *event, int append) {
+  pangu_message copy;
+  if (b->rates) {
+    copy = *msg;
+    pg_usage_cost(&copy.usage,b->rates,b->multiplier);
+    msg = &copy;
+  }
+  return append ? pangu_model_emit_append(b->sink,b->ctx,msg,event)
+                : b->sink(b->ctx,msg,event);
+}
 static pangu_status charge(void *ctx, const pangu_message *msg,
                            const pangu_assistant_event *event) {
-  billing *b = ctx;
-  if (!b->rates) return b->sink(b->ctx,msg,event);
-  pangu_message copy = *msg;
-  pg_usage_cost(&copy.usage,b->rates,b->multiplier);
-  return b->sink(b->ctx,&copy,event);
+  return forward_charge(ctx,msg,event,0);
+}
+pangu_status pg_chat_forward_append(pangu_model_event_sink sink, void *ctx,
+                                    const pangu_message *msg, const pangu_assistant_event *event) {
+  /* Pricing changes usage only. Propagate the producer's explicit guarantee
+   * through our own wrapper, never infer it from a third-party event tag. */
+  if (sink == charge) return forward_charge(ctx,msg,event,1);
+  return pangu_model_emit_append(sink,ctx,msg,event);
 }
 /* Pi cloudflare-stream.ts resolveCloudflareModel. Bind IDs only to path
  * components; a stored credential must not be able to change the origin. */
@@ -699,7 +804,7 @@ static pg_status filter_tasks(catalog *c) {
   if (!c->visible) return PG_NOMEM;
   c->visible_count=0;
   for (size_t i=0;i<c->task_count;i++) {
-    const pg_inference_entry *e=&c->tasks[i].entry;
+    const pg_inference_entry *e=&task_at(c,i)->entry;
     if (e->kind==PG_CLASSIFIER && equal(e->model.provider,(pangu_slice){"openai",6})) continue;
     c->visible[c->visible_count++]=e;
   }
@@ -774,7 +879,7 @@ static pangu_status request(void *ctx, pangu_core *owner, const pangu_core *inpu
       return pg_chat_completions(&c->transport,1,NULL,key,owner,input,sink,out,NULL,0,NULL);
     return PANGU_INVALID;
   }
-  const route *r = c->items[index];
+  const route *r = resolve(item_at(c,index));
   if (model->api.len && !equal(model->api,r->entry.model.api)) return PANGU_INVALID;
   int bearer=0;
   if (!key.len && (!r->key.len || equal(r->key,(pangu_slice){"$ANTHROPIC_API_KEY",18})))
@@ -1020,14 +1125,13 @@ static pg_status radius_replace(catalog *c,pangu_slice provider,yyjson_val *root
   if (count) {
     c->dynamic=calloc(count,sizeof(route));
     if (!c->dynamic) return PG_NOMEM;
-    const route **items=realloc(c->items,(c->count+count)*sizeof(*items));
+    route_ref *items=realloc(c->items,(c->count+count)*sizeof(*items));
     if (!items) return PG_NOMEM;
     c->items=items;
   }
   size_t used=0;
   for (size_t j=0;j<c->count;++j) {
-    const pangu_model_config *m=&c->items[j]->entry.model;
-    if (!equal(provider,m->provider) || radius_explicit(p,m->id)) c->items[used++]=c->items[j];
+    if (!equal(provider,provider_of(c->items[j])) || radius_explicit(p,id_of(c->items[j]))) c->items[used++]=c->items[j];
   }
   c->count=used;
   size_t i,n;
@@ -1046,27 +1150,27 @@ static pg_status radius_replace(catalog *c,pangu_slice provider,yyjson_val *root
     if (!fields(&r->entry,v) || !fields(&r->entry,over)) return PG_INVALID;
     pg_status st=metadata(&r->entry,p,v,over,(pangu_slice){0});
     if (st) return st;
-    c->items[c->count++]=r;
+    c->items[c->count++]=(route_ref){r,0};
   }
   return PG_OK;
 }
 static pg_status radius_alias(catalog *c,pangu_slice id) {
   size_t n=0;
   for (size_t i=0;i<BUILTIN_COUNT;++i)
-    if (equal(builtin[i].entry.model.provider,(pangu_slice){"radius",6})) ++n;
+    if (equal(field(endpoints[endpoint_index[i]].provider),(pangu_slice){"radius",6})) ++n;
   c->dynamic=calloc(n,sizeof(route));
   if (!c->dynamic) return PG_NOMEM;
-  const route **items=realloc(c->items,(c->count+n)*sizeof(*items));
+  route_ref *items=realloc(c->items,(c->count+n)*sizeof(*items));
   if (!items) return PG_NOMEM;
   c->items=items;
   for (size_t i=0;i<BUILTIN_COUNT;++i) {
-    const route *r=&builtin[i];
-    if (!equal(r->entry.model.provider,(pangu_slice){"radius",6}) ||
-        lookup(c,id,r->entry.model.id)!=c->count) continue;
+    if (!equal(field(endpoints[endpoint_index[i]].provider),(pangu_slice){"radius",6})) continue;
+    const route *r=builtin_at(i);
+    if (lookup(c,id,r->entry.model.id)!=c->count) continue;
     route *copy=&c->dynamic[n-1];
     *copy=*r;
     copy->entry.model.provider=id;
-    c->items[c->count++]=copy;
+    c->items[c->count++]=(route_ref){copy,0};
     --n;
   }
   /* Alias metadata is borrowed from the static catalog. */
@@ -1126,6 +1230,10 @@ static pg_status radius_load(catalog *c,const pg_radius_config *cfg) {
   }
   yyjson_val *root=yyjson_doc_get_root(c->radius);
   st=PG_OK;
+  if ((root || custom || id.len!=6) && writable_items(c,c->count)) {
+    st=PG_NOMEM;
+    goto done;
+  }
   if (root || custom) st=radius_replace(c,id,root);
   else if (id.len!=6) st=radius_alias(c,id);
   if (!st && cfg->cancel && cfg->cancel(cfg->ctx)) st=PG_CLOSED;
@@ -1151,11 +1259,14 @@ static pg_status install_catalog(pg_scope *scope, const pg_catalog_config *cfg,
     yyjson_doc *account=NULL;
     pg_status read=pg_copilot_snapshot(scope,(pangu_slice){0},&account);
     if (read==PG_NOMEM) st=read;
-    if (account) {
+    if (account && writable_items(c,c->count)) {
+      yyjson_doc_free(account);
+      st=PG_NOMEM;
+    } else if (account) {
       size_t used=0;
       for (size_t i=0; i<c->count; ++i) {
-        const pangu_model_config *m=&c->items[i]->entry.model;
-        if (!equal(m->provider,(pangu_slice){"github-copilot",14}) || pg_copilot_allowed(account,m->id))
+        if (!equal(provider_of(item_at(c,i)),(pangu_slice){"github-copilot",14}) ||
+            pg_copilot_allowed(account,id_of(c->items[i])))
           c->items[used++]=c->items[i];
       }
       c->count=used;

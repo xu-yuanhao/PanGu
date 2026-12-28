@@ -7,6 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = {
+    "schema-full": ([], [], r"libstdc\+\+|libc\+\+|__cxa_throw"),
     "offline": (["SERVICES_NETWORK", "SERVICES_RESOURCES"],
                 ["deepseek", "resources", "mcp_http", "mcp_oauth"],
                 r"libcurl|curl_easy_|libgit2|libyaml|libssl|libcrypto"),
@@ -76,15 +77,17 @@ def check(name, build, jobs):
         libs = capture("ldd", cli)
         if "not found" in libs:
             raise RuntimeError(libs)
-        # Git and XML libraries can bring their own TLS or C++ runtimes.
-        # The offline and schema-no-xml cases also verify the transitive closures.
-        # Check the direct schema bridge separately from ICU used by libxml2.
-        if name != "schema" and re.search(pattern, libs):
+        if re.search(r"lib(?:std)?c\+\+|__cxa_throw|__gxx_personality", libs + symbols + link_inputs):
+            raise RuntimeError(f"{name} has a direct, static or transitive C++ dependency")
+        if "SERVICES_SCHEMA" in disabled:
+            if any("PG_SCHEMA_REGEX" in path.read_text() for path in prefix.rglob("PanGuServicesTargets.cmake")):
+                raise RuntimeError("Schema-disabled export still needs PCRE2")
+        elif "pg_schema_check" not in symbols:
+            raise RuntimeError("missing validator in installed SDK")
+        if re.search(pattern, libs):
             raise RuntimeError(libs)
         if name == "network" and re.search(r"libssl|libcrypto", libs):
             print("Transitive TLS remains in the network-off build with resources:", libs)
-        if name == "schema" and "libstdc++" in libs:
-            print("Transitive C++ runtime remains in system libraries:", libs)
         if name == "static" and (prefix / "include/pangu/tui").exists():
             raise RuntimeError("TUI headers installed when TUI is disabled")
         consumer = Path(tmp) / "consumer"

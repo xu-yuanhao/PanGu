@@ -53,7 +53,10 @@ def job(stack, tmp, name, mode, number, ops):
 
 
 def trial(arch, names, trial_index, modes, resume_before=None, disk_usage=False,
-          memory_attribution=False):
+          memory_attribution=False, idle_disk=False):
+    if idle_disk and (disk_usage or memory_attribution or resume_before or
+                      names != ['pangu'] or modes != ['history']):
+        raise ValueError('idle control requires only --names pangu --modes history')
     if disk_usage and (names != ["pangu"] or modes != ["history"] or resume_before):
         raise ValueError("storage diagnostic requires only --names pangu --modes history")
     base = BASE/arch
@@ -143,6 +146,27 @@ def trial(arch, names, trial_index, modes, resume_before=None, disk_usage=False,
                                     (int(fields[k]) for k in (3,5,7,9))))
             raise ValueError('missing virtual disk accounting',lines[-300:])
 
+        if idle_disk:
+            # Prepare exactly the history disk, but never start the CLI. This
+            # control must not warm or change the scored guest in any way.
+            previous = disk_counters()
+            for second in range(1, 11):
+                send('sleep 1; echo IDLE-FINISH')
+                expect(rb'^IDLE-FINISH\r?$', time.monotonic()+30)
+                current = disk_counters()
+                record(mode='idle', second=second,
+                       **{k: current[k]-previous[k] for k in current})
+                previous = current
+            send('sync; reboot -f')
+            if vm.wait(timeout=30):
+                raise RuntimeError('guest shutdown')
+            for label, path in [('base', claw.ROOT/'build/p1full'/arch/'full.ext2'),
+                                ('guest', disk)]:
+                info = sp.check_output(['/usr/sbin/dumpe2fs', path], text=True,
+                                       stderr=sp.DEVNULL, env={**os.environ, 'LC_ALL':'C'})
+                record(mode='inode-tables', image=label, zeroed=info.count('ITABLE_ZEROED'))
+            return
+
         for mode,name,states in cases:
             if disk_usage:
                 baseline = disk_counters()
@@ -168,11 +192,12 @@ def trial(arch, names, trial_index, modes, resume_before=None, disk_usage=False,
                     values=list(map(int,rss[1].split()))
                     group_names=('anon','heap','stack','executable','libc','curl','crypto','ssl',
                                  'zstd','sqlite','git2','other_file','shmem')
-                    if len(values)!=6+len(group_names):
+                    if len(values)!=7+len(group_names):
                         raise ValueError('unexpected RSS attribution shape',values)
                     rss_rows.append(dict(zip(('total_kib','anon_kib','file_kib','shmem_kib',
                                               'tree_rss_kib','tree_pss_kib'),values[:6]),
-                                         groups=dict(zip(group_names,values[6:]))))
+                                         exe_offset_64k=values[-1],
+                                         groups=dict(zip(group_names,values[6:-1]))))
                 match=expect(rb'^(CLAW_OBSERVER (\d+) (\d+) (\d+)|MISSING-\d+)\r?\n',deadline)
                 if not match[2] or state.error or state.calls!=(64 if mode=='history' else 2):
                     send(f'tail -c 200 /root/case{i}/out; echo FAIL-$?')
@@ -244,7 +269,9 @@ if __name__=='__main__':
     parser.add_argument('--disk-usage',action='store_true',help='diagnostic only, measure guest sectors for the journal')
     parser.add_argument('--memory-attribution',action='store_true',
                         help='diagnostic only, sample detailed smaps and descendant-tree Rss/Pss')
+    parser.add_argument('--idle-disk', action='store_true',
+                        help='diagnostic only, boot history disk without running the CLI')
     args=parser.parse_args()
     for i in range(1,args.trials+1):
         trial(args.arch,args.names,i,args.modes,args.resume_before,args.disk_usage,
-              args.memory_attribution)
+              args.memory_attribution,args.idle_disk)

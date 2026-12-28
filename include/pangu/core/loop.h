@@ -97,6 +97,15 @@ typedef pangu_status (*pangu_request_fn)(void *ctx,pangu_core *owner,
  * adapters keep their cumulative-snapshot semantics. request_events wins. */
 typedef pangu_status (*pangu_model_event_sink)(void *,const pangu_message *,
     const pangu_assistant_event *);
+/* Optional synchronous submission for a provider that only appended delta
+ * to the first text or thinking block since its previous snapshot. Pass the
+ * original sink and context, a complete cumulative message, and its event.
+ * The provider guarantees the preceding bytes are identical. For rewrites,
+ * truncation or uncertain prefixes use the normal sink instead. Same lifetime,
+ * event order, cancellation and error rules as the sink; other sinks receive
+ * the complete snapshot. Neither message nor event is retained by reference. */
+pangu_status pangu_model_emit_append(pangu_model_event_sink sink, void *sink_ctx,
+    const pangu_message *message, const pangu_assistant_event *event);
 typedef pangu_status (*pangu_request_events_fn)(void *,pangu_core *owner,
     const pangu_core *request,pangu_model_event_sink,void *sink_ctx);
 /* Context/conversion outputs are temporary owned containers, released even on

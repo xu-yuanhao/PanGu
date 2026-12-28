@@ -30,11 +30,37 @@ parser.add_argument('--baseline-label', default='default')
 parser.add_argument('--comparison-label', default='overflow')
 parser.add_argument('--output', type=Path, required=True)
 parser.add_argument('--repeats', type=int, default=3)
+parser.add_argument('--mapping-diagnostic', action='store_true',
+                    help='Separate diagnostic run: sample idle executable and anonymous RSS')
 args = parser.parse_args()
 if platform.system() != 'Linux' or not 1 <= args.repeats <= 20:
     parser.error('Linux /proc and 1..20 repeats are required')
 if not args.baseline_label or not args.comparison_label or args.baseline_label == args.comparison_label:
     parser.error('Two distinct nonempty result labels are required')
+
+
+def mappings(pid):
+    """Identify the executable by device/inode, including paths with spaces."""
+    base = Path('/proc') / str(pid)
+    exe = (base / 'exe').stat()
+    identity = (os.major(exe.st_dev), os.minor(exe.st_dev), exe.st_ino)
+    active = False
+    image = anon = total = 0
+    with (base / 'smaps').open(encoding='utf-8', errors='replace') as stream:
+        for line in stream:
+            fields = line.split(None, 5)
+            if '-' in fields[0] and not fields[0].endswith(':'):
+                major, minor = fields[3].split(':')
+                active = (int(major, 16), int(minor, 16), int(fields[4])) == identity
+            elif fields[0] == 'Rss:':
+                total += int(fields[1])
+                if active:
+                    image += int(fields[1])
+            elif fields[0] == 'Anonymous:':
+                anon += int(fields[1])
+    if not image:
+        raise RuntimeError('missing executable mapping')
+    return dict(idle_smaps_kib=total, idle_executable_kib=image, idle_anonymous_kib=anon)
 
 
 def sample(cli):
@@ -59,6 +85,7 @@ def sample(cli):
             time.sleep(.5)
             idle_end = time.perf_counter()
             after_idle_ticks, _, _ = proc(t.proc.pid)
+            diagnostic = mappings(t.proc.pid) if args.mapping_diagnostic else {}
             work_start = time.perf_counter()
             t.send(b'profile product turn\r')
             t.until(b'PanGu deterministic demo response')
@@ -72,7 +99,7 @@ def sample(cli):
                     'assistant: PanGu deterministic demo response' not in reopened:
                 raise RuntimeError('Saved/reopened product result mismatch')
             scale = 1000 / os.sysconf('SC_CLK_TCK')
-            return {'startup_to_banner_ms': (ready-started)*1000,
+            return {**diagnostic, 'startup_to_banner_ms': (ready-started)*1000,
                     'idle_sample_ms': (idle_end-idle_start)*1000,
                     'idle_cpu_ms': (after_idle_ticks-idle_ticks)*scale,
                     'idle_rss_kib': idle_rss, 'retained_rss_kib': retained_rss,
@@ -98,6 +125,8 @@ report = {'platform': platform.platform(), 'machine': platform.machine(),
                       'No network, tool execution, external MCP child, large stream or multi-session workload is exercised.',
                       'No Pi product or other-platform comparison; startup samples use warm filesystem caches.'],
           'results': {}}
+if args.mapping_diagnostic:
+    report['caveats'].append('Diagnostic only. Reading smaps delays input. Executable RSS includes private COW pages also counted in Anonymous.')
 for name, cli in [(args.baseline_label, args.default_cli), (args.comparison_label, args.overflow_cli)]:
     cli = cli.resolve()
     samples = [sample(cli) for _ in range(args.repeats)]

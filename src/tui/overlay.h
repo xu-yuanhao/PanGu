@@ -1,6 +1,8 @@
 #ifndef PG_TUI_OVERLAY_H
 #define PG_TUI_OVERLAY_H
 #include <pangu/tui/chat.h>
+/* Owner thread only. Wake on input or a bounded extension refresh. */
+void pg_tui_chat_wait(pangu_tui_chat *c, int drain_commands);
 void pg_tui_chat_batch(pangu_tui_chat *c, int begin);
 /* Owner transfers a copied overlay to chat. Input thread only mutates
  * selection and the separate editor under the chat mutex. */

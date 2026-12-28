@@ -4,14 +4,12 @@
 |---|---|---|---|
 | libcurl | system 8.23.0 verified on Linux; minimum API 7.85 | curl license, system package | selected pangu_proxy_http, pangu_services_deepseek and pangu_services_mcp_http; HTTP/TLS and cancellation |
 | Expat | system 2.6.1 verified on Linux; minimum 2.4, https://libexpat.github.io/ | MIT, system package | preferred private pangu_services_deepseek dependency for Bedrock STS XML, libxml2 fallback |
-| libxml2 | system 2.9.14 verified on Linux; minimum 2.9, https://gitlab.gnome.org/GNOME/libxml2 | MIT, system package | optional private pangu_services_deepseek dependency for Bedrock STS Web Identity XML only; absence of both XML libraries disables that exchange without disabling container roles or Core |
+| libxml2 | non-ICU builds only, minimum 2.9, https://gitlab.gnome.org/GNOME/libxml2 | MIT, system package | optional private pangu_services_deepseek dependency for Bedrock STS Web Identity XML only; absence of both XML libraries disables that exchange without disabling container roles or Core |
 | libuv | system 1.52.1 verified on Linux; minimum 1.44, https://github.com/libuv/libuv | MIT, libuv/LICENSE | optional pangu_services scope/lease synchronization and native library loading; selected services_mcp stdio process/pipes; link PkgConfig::PANGU_UV |
 | SQLite | system 3.54.0 verified on Linux, https://sqlite.org/ | Public domain, sqlite/LICENSE | optional pangu_agent session backend; CMake SQLite3::SQLite3 (FindSQLite3 target compatibility alias), not Core |
 | utf8proc | system 2.12.0 verified on Linux, https://github.com/JuliaStrings/utf8proc | MIT/Unicode notices, utf8proc/LICENSE.md | selected pangu_tui editor Unicode segmentation/width and pangu_agent token estimates; PkgConfig::TUI_UTF8PROC / PG_AGENT_UTF8PROC |
-| Valijson | 1.1.3, https://github.com/tristanpenman/valijson/tree/v1.1.3 | BSD-2-Clause, src/services/vendor/valijson/LICENSE | selected pangu_services_schema only; C++17 implementation behind C ABI for real file-tool Schema validation |
-| picojson | 1.3.0, https://github.com/kazuho/picojson/tree/v1.3.0 | BSD-2-Clause, src/services/vendor/picojson/LICENSE | private Valijson adapter with PICOJSON_USE_INT64, local null storage initialization for ARMv7 |
 | GdkPixbuf | system 2.44.8 verified, minimum 2.42, https://gitlab.gnome.org/GNOME/gdk-pixbuf | system package LGPL-2.0-or-later | optional PanGu::services_images -> PkgConfig::PANGU_PIXBUF; PANGU_SERVICES_IMAGES defaults OFF, excludes codec/GLib/glycin closure from basic tools |
-| PCRE2 | system 10.49 verified, minimum 10.43, https://www.pcre.org/ | BSD notices and PCRE2 exception, pcre2/ | optional PanGu::overflow -> PkgConfig::PANGU_PCRE2 (libpcre2-8); absent from base Core |
+| PCRE2 | https://www.pcre.org/ (8-bit, Unicode enabled) | BSD notices and PCRE2 exception, pcre2/ | PanGu::services_schema uses PkgConfig::PG_SCHEMA_REGEX >=10.42, optional PanGu::overflow uses PkgConfig::PANGU_PCRE2 >=10.43. Neither is a dependency of standalone Core. |
 | libgit2 | system 1.9.7, minimum 1.8, https://libgit2.org/ | GPL-2.0-only with linking exception and bundled notices, libgit2/COPYING | selected services_resources ignore-rule matching, PkgConfig::PANGU_GIT2; disabled with resources |
 | libyaml | system 0.2.5 verified on Linux, https://pyyaml.org/wiki/LibYAML | MIT, libyaml/LICENSE | selected PanGu::services_resources -> PkgConfig::PANGU_YAML; YAML frontmatter for skills and prompt templates; PANGU_SERVICES_RESOURCES defaults ON |
 | yyjson | 0.12.0, https://github.com/ibireme/yyjson/tree/0.12.0 | MIT, yyjson/LICENSE | Core transcript tool-schema parsing/comparison; object code is included in pangu_core |
@@ -39,7 +37,11 @@ The service host uses the system libuv found through pkg-config when PANGU_BUILD
 
 Agent session file/storage operations also link system libuv through PkgConfig::PG_AGENT_UV. The JSONL and SQLite backends use shared message/transaction behavior. SQLite 3.54.0 and its public-domain notice were read from this Linux system package; this is not a claim of tested compatibility on other platforms. Services direct DeepSeek protocol additionally links CURL::libcurl and consumes the Core-embedded yyjson implementation.
 
-Schema bridge headers are unmodified vendored inputs under src/services/vendor/ (the service role stages that module closure). Exact archive SHA-256 hashes, licenses and source URLs are recorded in src/services/vendor/README.md. Root integration links PanGu::services_schema for real file-tool validation, replacing its initial fixed-argument fixture; no C++ exception crosses the public C ABI. Core-only configuration does not select that target or query the C++ toolchain.
+The C17 validator in src/services/schema.c uses Core’s yyjson 0.12.0 and the
+system PCRE2-8 library. Static SDK exports rediscover PCRE2 via pkg-config.
+No C++ ABI or compiler runtime is exported. For the STS XML fallback use
+libxml2 without ICU. An ICU-enabled fallback fails configuration with an
+Expat installation hint to avoid a transitive C++ runtime.
 
 Optional image services require the matching GdkPixbuf loader deployment (including GLib/GObject/glycin on this Linux system); those system files have not been copied into the product or size-profiled. The exported Services package discovers PANGU_PIXBUF only when that image target was selected. This is separate from the verified base SDK and does not expand Core.
 
@@ -94,7 +96,7 @@ its bootstrap name, while the descriptor's numeric ABI controls compatibility.
 Its stdio transport reuses libuv through `PanGu::services`, and JSON is provided
 by Core's embedded yyjson. No new runtime dependency or C++ bridge is introduced
 by the transport; the caller supplies its Schema validator. The installed C
-consumer uses the existing Valijson service and a Python test peer to verify
+consumer uses the C17 Schema service and a Python test peer to verify
 initialization, discovery, text/image/structured tool results and disposal.
 Python is a test fixture dependency, not linked or required by the MCP library;
 the configured server executable is a host choice. Windows process-tree support

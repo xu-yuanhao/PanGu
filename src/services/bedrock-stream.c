@@ -2,21 +2,38 @@
  * A messageStop is followed by usage metadata, so EOF commits the response. */
 #include "bedrock-role.h"
 #include <stdlib.h>
+#ifdef PG_BEDROCK_EVP
+#include "crypto-lazy.h"
+#include <limits.h>
+#endif
 #include "curl-lazy.h"
 #include <uv.h>
+#ifdef PG_BEDROCK_ZLIB
+#include <zlib.h>
+#endif
 #include <stdio.h>
 #include <string.h>
+#include "../byte-search.h"
 #define SL(x) ((pangu_slice){x,sizeof(x)-1})
 static uint32_t be32(const unsigned char *p) {
   return ((uint32_t)p[0]<<24) | ((uint32_t)p[1]<<16) | ((uint32_t)p[2]<<8) | p[3];
 }
 static uint32_t checksum(const unsigned char *p,size_t n) {
+#ifdef PG_BEDROCK_ZLIB
+  return (uint32_t)crc32_z(0,p,n);
+#else
+#ifdef PG_LAZY_CURL
+  pg_crc32_fn system_crc = pg_curl_crc32();
+  if (system_crc) return (uint32_t)system_crc(0,p,n);
+#endif
+  /* Embedded curl builds may omit zlib. */
   uint32_t crc=UINT32_MAX;
   while (n--) {
     crc^=*p++;
     for (unsigned i=0; i<8; ++i) crc=(crc>>1)^((crc&1) ? UINT32_C(0xedb88320) : 0);
   }
   return ~crc;
+#endif
 }
 static pangu_slice field(yyjson_val *o,const char *name) {
   yyjson_val *v=yyjson_obj_get(o,name);
@@ -31,6 +48,27 @@ static const char alphabet[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx
 static pangu_status encrypted(buffer *bytes,pangu_slice chunk) {
   unsigned bits=0,value=0;
   if (chunk.len%4) return PANGU_MODEL_ERROR;
+  if (!chunk.len) return PANGU_OK;
+  size_t cap=chunk.len/4*3;
+  if (!pg_chat_reserve(bytes,cap)) return PANGU_NOMEM;
+#ifdef PG_BEDROCK_EVP
+  /* yyjson strings are terminated. Reject embedded NUL, whitespace and
+   * internal padding before passing the exact span to EVP. */
+  if (chunk.len>=32 && chunk.len<=INT_MAX) {
+    size_t digits=strspn(chunk.data,alphabet);
+    if (digits>chunk.len || chunk.len-digits>2) return PANGU_MODEL_ERROR;
+    for (size_t i=digits;i<chunk.len;i++)
+      if (chunk.data[i]!='=') return PANGU_MODEL_ERROR;
+    int got=EVP_DecodeBlock((unsigned char *)bytes->data+bytes->len,
+                            (const unsigned char *)chunk.data,(int)chunk.len);
+    if (got==(int)cap) {
+      bytes->len+=cap-(chunk.len-digits);
+      bytes->data[bytes->len]=0;
+      return PANGU_OK;
+    }
+  }
+#endif
+  size_t used=bytes->len;
   for (size_t i=0; i<chunk.len; ++i) {
     char c=chunk.data[i];
     if (c=='=') {
@@ -43,22 +81,41 @@ static pangu_status encrypted(buffer *bytes,pangu_slice chunk) {
     bits+=6;
     if (bits>=8) {
       bits-=8;
-      char byte=(char)(value>>bits);
-      if (!pg_chat_append(bytes,&byte,1)) return PANGU_NOMEM;
+      bytes->data[used++]=(char)(value>>bits);
     }
   }
+  bytes->len=used;
+  bytes->data[used]=0;
   return PANGU_OK;
 }
 static int flush(block *b) {
   if (!b->value.redacted || !b->opaque.len) return 1;
   unsigned char *p=(unsigned char *)b->opaque.data;
+  if (b->opaque.len>SIZE_MAX/4*3) return 0;
+  size_t cap=4*((b->opaque.len+2)/3);
+  if (!pg_chat_reserve(&b->signature,cap)) return 0;
+  char *out=b->signature.data+b->signature.len;
+#ifdef PG_BEDROCK_EVP
+  if (b->opaque.len>=24 && b->opaque.len<=INT_MAX/2) {
+    if (EVP_EncodeBlock((unsigned char *)out,p,(int)b->opaque.len)==(int)cap) {
+      b->signature.len+=cap;
+      goto complete;
+    }
+  }
+#endif
   for (size_t i=0; i<b->opaque.len; i+=3) {
     size_t left=b->opaque.len-i;
     unsigned v=((unsigned)p[i]<<16) | (left>1 ? (unsigned)p[i+1]<<8 : 0) | (left>2 ? p[i+2] : 0);
     char group[4]={alphabet[v>>18],alphabet[(v>>12)&63],left>1 ? alphabet[(v>>6)&63] : '=',
                    left>2 ? alphabet[v&63] : '='};
-    if (!pg_chat_append(&b->signature,group,4)) return 0;
+    memcpy(out,group,4);
+    out+=4;
   }
+  b->signature.len+=cap;
+  *out=0;
+#ifdef PG_BEDROCK_EVP
+complete:
+#endif
   free(b->opaque.data);
   b->opaque=(buffer){0};
   return 1;
@@ -273,10 +330,9 @@ static int safe(const char *text,pangu_slice key,yyjson_val *env,const pg_bedroc
   if (!text || !*text) return 0;
   size_t len=strlen(text);
   if (len>8192) return 0;
-  for (size_t i=0;i<len;++i) {
+  if (key.len && pg_find_bytes(text,len,key.data,key.len)!=SIZE_MAX) return 0;
+  for (size_t i=0;i<len;++i)
     if ((unsigned char)text[i]<32 || text[i]==127) return 0;
-    if (key.len && key.len<=len-i && !memcmp(text+i,key.data,key.len)) return 0;
-  }
   if (role) {
     const buffer *values[]={&role->access,&role->secret,&role->token,&role->proof};
     for (size_t i=0;i<sizeof(values)/sizeof(*values);i++)

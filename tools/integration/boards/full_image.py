@@ -18,10 +18,11 @@ sysroot = b/'sysroot'
 cross = base/'host/bin'/('arm-linux' if arch == 'arm32' else 'aarch64-linux')
 sp.run(['cmake', '--install', b/'app', '--prefix', sdk], check=True, stdout=sp.DEVNULL)
 cli = sdk/'bin/pangu_agent_cli'
-if arch == 'arm64':
-    cli_dynamic = sp.check_output([str(cross)+'-readelf', '-d', cli], text=True)
-    if '(RELR)' not in cli_dynamic:
-        raise RuntimeError('ARM64 CLI missing packed relative relocations')
+from cli_layout import verify
+verify(cli, b/'cli.order')
+cli_dynamic = sp.check_output([str(cross)+'-readelf', '-d', cli], text=True)
+if '(RELR)' not in cli_dynamic:
+    raise RuntimeError('board CLI missing packed relative relocations')
 stage = b/'overlay'
 stage.mkdir(exist_ok=True)
 def stripped(src, name):
@@ -46,6 +47,8 @@ while queue:
     elf = sp.check_output(['readelf', '-ld', path], text=True)
     names = re.findall(r'Shared library: \[(.*?)\]', elf)
     names += re.findall(r'Requesting program interpreter: /lib/(.*?)\]', elf)
+    if path == overlay['/usr/bin/pangu'] and 'libgcc_s.so.1' in names:
+        raise RuntimeError('unexpected dynamic unwinder in static runtime build')
     if path == overlay['/usr/bin/pangu'] and 'PANGU_SERVICES_CURL_LAZY:BOOL=ON' in (b/'app/CMakeCache.txt').read_text():
         if any(name.startswith('libcurl.') for name in names):
             raise RuntimeError('libcurl unexpectedly loaded on startup')
@@ -70,6 +73,9 @@ while queue:
                 dynamic = sp.check_output([str(cross)+'-readelf', '-d', source], text=True)
                 if '(RELR)' not in dynamic:
                     raise RuntimeError('rebuild ARM64 TLS libraries without --repack for DT_RELR')
+                if name in ('libcrypto.so.3', 'libssl.so.3') and (
+                        '(GNU_HASH)' not in dynamic or '(HASH)' in dynamic):
+                    raise RuntimeError('rebuild ARM64 OpenSSL without --repack for GNU hash')
             dst = '/usr/lib/' + source.name
             file = stripped(source,source.name)
             overlay[dst] = file
@@ -81,21 +87,30 @@ while queue:
         if dst not in libraries:
             libraries[dst] = dict(bytes=file.stat().st_size,sha256=digest(file))
             queue.append(file)
-# Verify the runtime actually made it into the installed CLI before stripping.
-if '-static-libstdc++' in (b/'app/CMakeCache.txt').read_text():
-    symbols = sp.check_output([str(cross)+'-nm', '--defined-only', cli], text=True)
-    if ' __cxa_throw' not in symbols or any('libstdc++' in name for name in libraries):
-        raise RuntimeError('expected embedded C++ runtime in CLI')
-elif not any('libstdc++' in name for name in libraries):
-    raise RuntimeError('missing runtime dependency libstdc++')
+symbols = sp.check_output([str(cross)+'-nm', '--defined-only', cli], text=True)
+if ' __cxa_throw' in symbols or any('libstdc++' in name or 'libc++' in name for name in libraries):
+    raise RuntimeError('unexpected C++ runtime in board CLI')
+if ' pcre2_compile_8' not in symbols or ' pg_schema_check' not in symbols:
+    raise RuntimeError('missing C17 schema validator or static PCRE2')
 static_small = 'PANGU_STATIC_SYSTEM_LIBS:BOOL=ON' in (b/'app/CMakeCache.txt').read_text()
-small = ['libexpat','libyaml','libuv','libutf8proc']
+small = ['libpcre2','libexpat','libyaml','libuv','libutf8proc']
 if static_small:
     embedded = [name for name in libraries if any(name.startswith(lib) for lib in small)]
     if embedded:
         raise RuntimeError('static small-library build retained shared dependency '+embedded[0])
     small = []
-for required in ['libgit2','libcrypto','libssl','libzstd',
+# A static decoder is counted in libcurl. Check the actual link output
+# before stripping, since the decoder is intentionally hidden from plugins.
+curl_lib = sysroot/'usr/lib/libcurl.so.4'
+symbols = sp.check_output([str(cross)+'-nm', '--defined-only', curl_lib], text=True)
+if not re.search(r' [tT] ZSTD_decompressStream$', symbols, re.M):
+    raise RuntimeError('embedded libcurl missing static Zstd decoder')
+encoder = sp.check_output([str(cross)+'-nm', '--defined-only', cli], text=True)
+if not re.search(r' [tT] ZSTD_compress$', encoder, re.M):
+    raise RuntimeError('installed CLI missing static Codex Zstd encoder')
+if any(name.startswith('libzstd.') for name in libraries):
+    raise RuntimeError('unexpected second Zstd runtime')
+for required in ['libgit2','libcrypto','libssl',
                  'libcurl','libsqlite3','libc.so', *small]:
     if not any(required in name for name in libraries):
         raise RuntimeError('missing runtime dependency '+required)
@@ -108,6 +123,7 @@ report = dict(sdk_files=installed,libraries=libraries,installed_bytes=sum(instal
               shared_bytes=shared,cli_bytes=cli.stat().st_size,stripped_cli_bytes=size,
               sdk_with_shared_bytes=sum(installed.values())+shared,ca_bytes=ca,
               runtime_with_ca_bytes=size+ca+shared,cli_sha256=digest(overlay['/usr/bin/pangu']))
+report['order_sha256'] = digest(b/'cli.order')
 disk = b/'full.ext2'
 shutil.copyfile(base/'images/rootfs.ext2',disk)
 sp.run(['e2fsck','-pf',disk],check=True)

@@ -77,6 +77,25 @@ pangu_status pangu_core_create_shared(pangu_core **out) {
     return status;
 }
 
+pangu_status pangu_shared_copy(const pangu_message *m, const pangu_message **out) {
+    pangu_message *owned = NULL;
+    pangu_allocator memory = {NULL, shared_alloc, shared_free};
+    pangu_status status = pangu_message_copy_internal(memory, m, (pangu_slice){0}, 0, &owned);
+    *out = owned;
+    return status;
+}
+
+pangu_status pangu_shared_pin(const pangu_message *m) {
+    shared_block *block = (shared_block *)m - 1;
+    if (block->refs == SIZE_MAX) return PANGU_NOMEM;
+    ++block->refs;
+    return PANGU_OK;
+}
+
+void pangu_shared_drop(const pangu_message *m) {
+    shared_free(NULL, (void *)m);
+}
+
 pangu_status pangu_core_retain_shared(pangu_core *c, const pangu_message *m) {
     if (!c || !m || c->running || c->memory.alloc != shared_alloc ||
         c->memory.free != shared_free)
@@ -94,9 +113,8 @@ pangu_status pangu_core_retain_shared(pangu_core *c, const pangu_message *m) {
         c->messages = list;
         c->capacity = next;
     }
-    shared_block *block = (shared_block *)m - 1;
-    if (block->refs == SIZE_MAX) return PANGU_NOMEM;
-    ++block->refs;
+    pangu_status status = pangu_shared_pin(m);
+    if (status != PANGU_OK) return status;
     size_t appended_index=c->count;
     c->messages[c->count++] = (pangu_message *)m;
     if (m->role!=PANGU_SYSTEM && c->tool_scan_count==appended_index)
@@ -134,9 +152,7 @@ pangu_status pangu_core_fork_messages(const pangu_core *src, pangu_core **out) {
             dst->count=dst->history->count;
         }
         for (size_t i = dst->count; i < src->count; ++i) {
-            shared_block *block = (shared_block *)src->messages[i] - 1;
-            if (block->refs == SIZE_MAX) goto exhausted;
-            ++block->refs;
+            if (pangu_shared_pin(src->messages[i]) != PANGU_OK) goto exhausted;
             if (++dst->count % GROUP_SIZE == 0) {
                 history_group *g=malloc(sizeof(*g));
                 if (!g) goto exhausted;

@@ -8,7 +8,7 @@
 #include <string.h>
 #include <time.h>
 #ifdef PG_VERTEX_RSA
-#include "crypto-lazy.h"
+#include "base64url.h"
 #endif
 void pg_vertex_wipe(char *p,size_t n) {
   volatile char *q=p;
@@ -83,18 +83,10 @@ int pg_vertex_form(CURL *curl,buffer *b,const char *name,const char *v) {
 }
 #ifdef PG_VERTEX_RSA
 static int encode(buffer *out,const unsigned char *data,size_t n) {
-  if (n>INT_MAX/2) return 0;
-  unsigned char *tmp=malloc(4*((n+2)/3)+1);
-  if (!tmp) return 0;
-  int len=EVP_EncodeBlock(tmp,data,(int)n);
-  while (len>0 && tmp[len-1]=='=') --len;
-  for (int i=0; i<len; ++i) {
-    if (tmp[i]=='+') tmp[i]='-';
-    else if (tmp[i]=='/') tmp[i]='_';
-  }
-  int ok=len>0 && pg_chat_append(out,(char *)tmp,(size_t)len);
-  free(tmp);
-  return ok;
+  if (n>INT_MAX/2 || !pg_chat_reserve(out,4*((n+2)/3))) return 0;
+  size_t len=pg_base64url(out->data+out->len,data,n);
+  out->len+=len;
+  return len!=0;
 }
 static int no_password(char *buf,int size,int rw,void *ctx) {
   (void)buf; (void)size; (void)rw; (void)ctx;

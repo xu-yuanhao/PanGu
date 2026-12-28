@@ -2,6 +2,8 @@
 #define PG_CHAT_INTERNAL_H
 #include <pangu/services/model.h>
 #include <yyjson.h>
+/* Validated JSON strings only. Pi openai-prompt-cache.ts counts scalars. */
+size_t pg_prompt_key_len(const char *, size_t);
 typedef struct {
   char *data;
   size_t len, capacity;
@@ -49,9 +51,15 @@ pg_status pg_copilot_base(buffer *,yyjson_doc *,pangu_slice,pangu_slice);
 pangu_status pg_vertex_url(buffer *,pangu_slice,const char *,int,const char *,const char *);
 pangu_status pg_vertex_prepare(pg_scope *,pangu_core *,buffer *,pangu_slice,const char *,pangu_slice *,char **);
 pangu_status pg_catalog_auth(const pg_lease *,pangu_core *,const pg_model_entry *);
+/* Reserve n additional bytes plus the trailing NUL without changing len. */
+int pg_chat_reserve(buffer *, size_t);
 int pg_chat_append(buffer *, const char *, size_t);
 block *pg_chat_new_block(stream_state *, pangu_content_kind, size_t);
 void pg_chat_snapshot(stream_state *);
+pangu_status pg_chat_forward_append(pangu_model_event_sink, void *, const pangu_message *,
+                                    const pangu_assistant_event *);
+/* Text/thinking DELTA requires the previous block plus precisely delta.
+ * For authoritative replacements deliver a complete snapshot via the sink. */
 pangu_status pg_chat_emit(stream_state *, pangu_assistant_kind, size_t, pangu_slice);
 pangu_status pg_azure_endpoint(buffer *, pangu_slice, pangu_slice, int, pangu_slice *);
 int pg_azure_fields(yyjson_mut_doc *, yyjson_mut_val *, pangu_core *, const pg_model_entry *, int);

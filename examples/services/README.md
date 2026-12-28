@@ -39,11 +39,12 @@ libcurl and Unicode filename variants with utf8proc. Writes and edits queue
 per file until callbacks settle. Reads load the complete file before paging.
 Install `pg_execution_tools_plugin` for shell and search tools, and optionally
 `pg_images_plugin` for image attachments. `pg_schema_validate` from `<pangu/services/schema.h>` is a production Draft-7
-validator using Valijson; link `PanGu::services_schema` and assign it to
+validator using yyjson and PCRE2-8. Link `PanGu::services_schema` and assign it to
 `pg_file_tools_config.validate`. It enforces strict types without coercion and
-rejects remote references. C++ exceptions are caught at the C ABI boundary. The
-file/model regression consumers use this validator. C-only consumers receive the
-C++ runtime closure from the schema target.
+resolves references within the submitted document only. No input is fetched.
+Use `pg_schema_check` for validation diagnostics. Treat the dot paths and
+status codes as structured output. Message wording can change between versions.
+The static SDK discovers libpcre2-8 >=10.42 through pkg-config.
 
 ## Build and checks
 
@@ -52,6 +53,12 @@ cmake -S src/services -B build/services -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/services --target pangu_check_services -j2
 ctest --test-dir build/services -L services --output-on-failure
 ```
+
+To run the offline Draft-7 corpus, set `PANGU_DRAFT7_TEST_DIR` to the
+`tests/draft7` directory from JSON-Schema-Test-Suite revision
+`245a45abc90190c0bff04d97e6d2b541b4bb9f12`. Run `ctest -R services_schema`.
+This verifies 900 offline outcomes and 27 explicit remote rejections.
+The optional Pi source comparison remains separate.
 
 The five CTest programs cover host lifecycle, an external table consumer, five
 local HTTP scenarios (tool roundtrip/key refresh/hooks, cancellation, response
@@ -106,10 +113,10 @@ All three sources are MIT; full notices are in `THIRD-PARTY-NOTICES`.
 |---|---|---|---|
 | libuv | system 1.52.1, minimum 1.44; https://github.com/libuv/libuv | MIT | `pangu_services` drain/synchronization; `pangu_services_tools` filesystem |
 | libcurl | system 8.23.0, minimum 7.85; https://curl.se/libcurl/ | curl | `pangu_services_deepseek` HTTP/TLS/progress |
-| Valijson + picojson | vendored 1.1.3 + 1.3.0, pinned archive hashes in `src/services/vendor/README.md` | BSD-2-Clause (each) | `pangu_services_schema` only; C++17 bridge for actual file-tool validation |
+| Schema | yyjson 0.12.0 and PCRE2-8 >=10.42 | MIT and PCRE2 BSD notices | PanGu::services_schema |
 | yyjson | existing `deps/yyjson` 0.12.0, https://github.com/ibireme/yyjson/tree/0.12.0 | MIT | provider/tool JSON; symbols linked from Core, no duplicate parser object |
 
-Linux x86-64 GCC 16.2.1: normal 5/5 and full C/C++ ASan/UBSan 5/5 passed. A C-only parent consumer also compiled, linked and ran the validator successfully. Actual DeepSeek:
+Historical Linux x86-64 GCC 16.2.1 runs with the retired bridge: normal 5/5 and full C/C++ ASan/UBSan 5/5 passed. A C-only parent consumer also compiled, linked and ran the validator successfully. Actual DeepSeek:
 two requests, tool roundtrip, final text passed; response content redacted.
 See [service tests](../../tests/services/) for desktop and mobile checks.
 
@@ -390,7 +397,7 @@ cancel; it does not run the full protocol suite in installed mode.
 File and execution plugins configured with `validate = pg_schema_validate`
 automatically use the C17 `pg_schema_normalize` path when Core runs their tools.
 Optional non-nullable null properties are omitted, serialized JSON Schema
-primitive types are converted, and Valijson validates the complete converted
+primitive types are converted, and pg_schema_check validates the complete converted
 value before Core calls execution. Raw model arguments remain in the transcript.
 `pg_schema_validate` itself remains strict for existing independent callers.
 An injected `validate_arguments` callback overrides the default conversion;

@@ -12,6 +12,7 @@ with tempfile.TemporaryDirectory(prefix='pangu services ') as cwd:
     (root / 'long.txt').write_text('你' * 18000, encoding='utf-8')
     (root / 'crlf.txt').write_bytes(b'\xef\xbb\xbfalpha\r\nbeta\r\n')
     (root / 'parallel.txt').write_bytes(b'alpha\nbeta\n')
+    (root / 'overlap.txt').write_text('aaaa')
     (root / 'duplicate.txt').write_text('alpha alpha')
     def chunk(kind, data):
         return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))

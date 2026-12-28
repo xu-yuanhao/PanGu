@@ -132,6 +132,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             assert self.path in ('/azure/responses?api-version=override','/azure/compat/responses?api-version=override')
             assert self.headers['api-key'] == 'fixture' and not self.headers.get('Authorization')
             assert payload['model'] == 'explicit' and len(payload['prompt_cache_key']) == 64
+            if payload['prompt_cache_key'].startswith('中'):
+                assert payload['prompt_cache_key']=='中'+'a'*62+'😀'
             if 'compat' in self.path:
                 assert 'strict' not in payload['tools'][0]
             else:
@@ -469,9 +471,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             def stop(i):
                 events.append(frame('contentBlockStop',dict(contentBlockIndex=i)))
             reason='end_turn'
-            if mode in ('br-ok','br-sign') and len(msgs)==1:
+            if mode in ('br-padding','br-space','br-nul'):
+                delta(4,reasoningContent=dict(redactedContent={
+                    'br-padding':'A=AA','br-space':' AQ='+'A'*32,'br-nul':'A'*33+'\x00=='}[mode]))
+                stop(4)
+            elif mode in ('br-ok','br-sign','br-bulk') and len(msgs)==1:
                 delta(4,reasoningContent=dict(redactedContent='AQ=='))
                 delta(4,reasoningContent=dict(redactedContent='AgM='))
+                if mode=='br-bulk':
+                    delta(4,reasoningContent=dict(redactedContent=base64.b64encode(bytes(range(256))).decode()))
                 stop(4)
                 events.append(frame('contentBlockStart',dict(contentBlockIndex=8,
                               start=dict(toolUse=dict(toolUseId='call_1',name='echo')))))
@@ -480,8 +488,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 stop(8)
                 reason='tool_use'
             else:
-                if mode in ('br-ok','br-sign'):
-                    assert msgs[-2]['content'][0]==dict(reasoningContent=dict(redactedContent='AQID'))
+                if mode in ('br-ok','br-sign','br-bulk'):
+                    expected='AQID'
+                    if mode=='br-bulk':
+                        expected+=base64.b64encode(bytes(range(256))).decode()
+                    assert msgs[-2]['content'][0]==dict(reasoningContent=dict(redactedContent=expected))
                     assert msgs[-2]['content'][1]['toolUse']['input']==dict(value='ping')
                     assert msgs[-1]['content'][0]['toolResult']==dict(toolUseId='call_1',status='success',
                                                                        content=[dict(text='pong')])
@@ -734,7 +745,7 @@ try:
     assert server.hooks==2
     server.br_partial=0
     server.br_calls=0
-    for mode in ('br-ok','br-retry','br-sign','br-crc','br-prelude','br-truncated','br-missing','br-length','br-stop','br-cancel','br-http','br-secret','br-retention','br-modeled','br-unmodeled'):
+    for mode in ('br-ok','br-retry','br-sign','br-bulk','br-padding','br-space','br-nul','br-crc','br-prelude','br-truncated','br-missing','br-length','br-stop','br-cancel','br-http','br-secret','br-retention','br-modeled','br-unmodeled'):
         env={k:v for k,v in os.environ.items() if not k.startswith('AWS_')}
         if mode=='br-sign':
             env.update(AWS_ACCESS_KEY_ID='fixture',AWS_SECRET_ACCESS_KEY='fixture-secret',AWS_SESSION_TOKEN='temporary')
@@ -793,6 +804,7 @@ try:
     azure_env.update(AZURE_OPENAI_BASE_URL=base+'azure/', AZURE_OPENAI_DEPLOYMENT_NAME_MAP='gpt-5=ignored',
                      AZURE_OPENAI_API_VERSION='ignored')
     subprocess.run([sys.argv[1],'{}','azure'],env=azure_env,check=True,timeout=10)
+    subprocess.run([sys.argv[1],'{}','azure-unicode'],env=azure_env,check=True,timeout=10)
     subprocess.run([sys.argv[1],'{}','azure-chat'],env=azure_env,check=True,timeout=10)
     override = dict(azure=dict(modelOverrides={'gpt-5':dict(compat=dict(supportsStrictMode=False))}))
     subprocess.run([sys.argv[1],json.dumps(dict(providers=override)),'azure-compat'],

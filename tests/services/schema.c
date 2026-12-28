@@ -62,13 +62,61 @@ static void source_cases(void) {
   free(diagnostics.text);
 
 }
+
+static void draft7_cases(void) {
+#define VALID(s,v) CHECK(pg_schema_check(SL(s),SL(v),NULL,NULL)==PANGU_OK)
+#define REJECT(s,v) CHECK(pg_schema_check(SL(s),SL(v),NULL,NULL)==PANGU_TOOL_ERROR)
+#define INVALID(s) CHECK(pg_schema_check(SL(s),SL("{}"),NULL,NULL)==PANGU_INVALID)
+  VALID("{\"allOf\":[]}","{}");
+  VALID("{\"items\":[]}","[1]");
+  REJECT("{\"enum\":[]}","1");
+  REJECT("{\"oneOf\":[]}","0");
+  REJECT("{\"anyOf\":[]}","false");
+  INVALID("{\"anyOf\":true}");
+  VALID("{\"multipleOf\":0.1}","0.3");
+  REJECT("{\"multipleOf\":0.1}","0.30000000000000004");
+  REJECT("{\"maximum\":18446744073709551614}","18446744073709551615");
+  VALID("{\"minLength\":2,\"maxLength\":2}","\"\\ud83d\\ude80\\u0000\"");
+  VALID("{\"pattern\":\"^\\\\p{Letter}\\\\s\\\\d$\"}","\"A\\u00a01\"");
+  REJECT("{\"pattern\":\"^a$\"}","\"a\\n\"");
+  REJECT("{\"patternProperties\":{\"^a\":{\"type\":\"string\"}},\"additionalProperties\":false}","{\"a\":2}");
+  VALID("{\"format\":\"date-time\"}","\"2024-02-29T23:59:60Z\"");
+  REJECT("{\"format\":\"date\"}","\"2023-02-29\"");
+  REJECT("{\"format\":\"ipv4\"}","\"256.0.0.1\"");
+  REJECT("{\"uniqueItems\":true}","[{\"a\":1,\"b\":2},{\"b\":2.0,\"a\":1}]");
+  REJECT("{\"items\":[true,false],\"additionalItems\":false}","[1,2]");
+  REJECT("{\"contains\":{\"type\":\"null\"}}","[]");
+  VALID("{\"definitions\":{\"a/b\":{\"const\":4}},\"allOf\":[{\"$ref\":\"#/definitions/a~1b\"}]}","4");
+  VALID("{\"properties\":{\"next\":{\"$ref\":\"#\"}}}","{\"next\":{\"next\":{}}}");
+  REJECT("{\"$ref\":\"#\"}","{}");
+  INVALID("{\"anyOf\":[true,{\"$ref\":\"https://invalid.example/schema\"}]}");
+  INVALID("{\"properties\":{\"missing\":{\"pattern\":\"[\"}}}");
+  INVALID("{\"not\":{\"multipleOf\":0}}");
+  INVALID("{\"additionalProperties\":7}");
+  REJECT("{\"if\":{\"required\":[\"a\"]},\"then\":{\"not\":{\"required\":[\"b\"]}}}","{\"a\":1,\"b\":2}");
+  REJECT("{\"dependencies\":{\"a\":[\"b\"]}}","{\"a\":1}");
+  REJECT("{\"propertyNames\":{\"pattern\":\"^[a-z]\"}}","{\"0\":1}");
+  REJECT("{\"oneOf\":[true,true]}","0");
+  output err={.status=PANGU_CANCELLED};
+  CHECK(pg_schema_check(SL("{\"required\":[\"a\",\"b\"]}"),SL("{}"),capture,&err)==PANGU_CANCELLED);
+  CHECK(err.count==1 && strstr(err.text,"a: Missing") && strstr(err.text,"b: Missing"));
+  free(err.text);
+#undef VALID
+#undef REJECT
+#undef INVALID
+}
 int main(int argc,char **argv) {
+  if (argc==4 && !strcmp(argv[1],"--check")) {
+    pangu_status st=pg_schema_check((pangu_slice){argv[2],strlen(argv[2])},(pangu_slice){argv[3],strlen(argv[3])},NULL,NULL);
+    return st==PANGU_OK?0:st==PANGU_TOOL_ERROR?1:st==PANGU_INVALID?2:3;
+  }
   if (argc==4 && !strcmp(argv[1],"--normalize")) {
     output out={0},err={0}; pg_schema_diagnostics d={SL("echo"),capture,&err};
     pangu_status st=pg_schema_normalize(&d,(pangu_slice){argv[2],strlen(argv[2])},(pangu_slice){argv[3],strlen(argv[3])},capture,&out);
     if (st==PANGU_OK) puts(out.text); else if(err.text) puts(err.text);
     free(out.text); free(err.text); return st==PANGU_OK?0:2;
   }
+  draft7_cases();
   source_cases();
   pangu_slice schema =
       SL("{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\","

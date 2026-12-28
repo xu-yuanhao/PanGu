@@ -36,6 +36,7 @@ struct crypto_api {
 
 static struct crypto_api api;
 static int ready;
+static __typeof__(&EVP_DecodeBlock) decode_block;
 
 static int load_crypto(void) {
   static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -71,6 +72,9 @@ static int load_crypto(void) {
       if (missing)
         dlclose(library);
       else {
+        /* Optional for Bedrock, never gate login on this symbol. */
+        void *decode=dlsym(library,"EVP_DecodeBlock");
+        if (decode) memcpy(&decode_block,&decode,sizeof(decode));
         ready = 1;
         ok = 1;
       }
@@ -118,6 +122,9 @@ EVP_PKEY *pg_lazy_PEM_read_bio_PrivateKey(BIO *bp, EVP_PKEY **x,
 int pg_lazy_EVP_Digest(const void *data, size_t count, unsigned char *md,
     unsigned int *size, const EVP_MD *type, ENGINE *impl) {
   return load_crypto() ? api.EVP_Digest(data, count, md, size, type, impl) : 0;
+}
+int pg_lazy_EVP_DecodeBlock(unsigned char *t, const unsigned char *f, int n) {
+  return load_crypto() && decode_block ? decode_block(t,f,n) : -1;
 }
 int pg_lazy_EVP_EncodeBlock(unsigned char *t, const unsigned char *f, int n) {
   return load_crypto() ? api.EVP_EncodeBlock(t, f, n) : -1;

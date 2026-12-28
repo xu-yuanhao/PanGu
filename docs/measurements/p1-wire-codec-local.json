@@ -1,0 +1,7841 @@
+{
+  "method": {
+    "baseline": "Uncommitted source immediately after p1-byte-search-local. Same stripped SHA-256 verified. Linux x86_64 WSL2 GCC C17 -Oz, Windows x64 MSVC /std:c17 /O2, QEMU user-mode Buildroot ARM32 and ARM64 gcc -Os static. Microbenchmarks use one warm-up then nine alternating samples. clock() microseconds per operation, process CPU on Linux and wall time on MSVC. Compare only within each platform.",
+    "proxy": "Public Core pangu_proxy_feed with 8192 byte text delta plus start, text_start and done events. Suffix is fragment size. 300 streams/sample. Checked final status, length and count.",
+    "codec": "Extracted production functions, system OpenSSL directly linked. bed suffix is independently encoded input bytes, A repeated. Decode, flush and compare including allocation, 1048576/n iterations. jwt is Vertex encoding of 256 bytes into a reusable buffer, 30000 iterations. key suffix is validated UTF8 bytes for 12 or 128 ASCII bytes or 80 four-byte scalars, 200000 calls. No network.",
+    "sse": "Extracted body and line callbacks, 500 x 8192 digit fields plus a second data line, CRLF and bare CR. Checked joined data; excludes JSON and HTTP.",
+    "desktop": "Unmodified tools/integration/claw.py. Final Release tested three times, same previous binary remeasured separately. Additional paired and reverse are 36 alternating old/new runs each using claw.run with one warmup. Supplementary wait4 diagnostic only, 200 alternating help launches/variant with stdout discarded; columns elapsed us, cpu us, minor faults, voluntary and involuntary switches. No adjustment to gates."
+  },
+  "tests": {
+    "linux": "118/118 full, direct and crypto-disabled services_deepseek each 1/1",
+    "arm": "8 service translation units on each architecture; user-mode Core benchmark and 20000 checks per branch for codec and key truncation. No full guest or device claim.",
+    "linux_sanitizers": "ASan + UBSan, 20000 deterministic paired Base64 and UTF-8 checks each with and without PG_BEDROCK_EVP",
+    "windows": "Core proxy benchmark only"
+  },
+  "sources": {
+    "bench.c": "#include <pangu/core/proxy.h>\n#include <stdlib.h>\n#include <stdio.h>\n#include <time.h>\n#include <string.h>\nstatic pangu_status recvmsg_cb(void *ctx,const pangu_message *m,int final){\n if(final && m->stop_reason==PANGU_STOP && m->content_count && m->content[0].data.len==8192)++*(int*)ctx;\n return PANGU_OK;\n}\nint main(void){\n char wire[9000];int len=snprintf(wire,sizeof wire,\"data: {\\\"type\\\":\\\"start\\\"}\\ndata: {\\\"type\\\":\\\"text_start\\\",\\\"contentIndex\\\":0}\\ndata: {\\\"type\\\":\\\"text_delta\\\",\\\"contentIndex\\\":0,\\\"delta\\\":\\\"%08192d\\\"}\\ndata: {\\\"type\\\":\\\"done\\\",\\\"reason\\\":\\\"stop\\\",\\\"usage\\\":{}}\\n\",1);\n int chunks[]={1,13,4096,9000},count=0;pangu_core *core=NULL;\n if(pangu_core_create(NULL,&core))return 1;\n for(int j=0;j<4;j++){\n clock_t t=clock();\n for(int r=0;r<300;r++){\n pangu_proxy *p=NULL;if(pangu_proxy_create(core,recvmsg_cb,&count,&p))return 2;\n for(int i=0;i<len;i+=chunks[j])if(pangu_proxy_feed(p,(pangu_slice){wire+i,len-i<chunks[j]?len-i:chunks[j]}))return 3;\n pangu_proxy_destroy(p);\n }\n printf(\"proxy%d %.3f\\n\",chunks[j],1e6*(clock()-t)/CLOCKS_PER_SEC/300);\n }\n pangu_core_destroy(core);return count!=1200;\n}\n",
+    "codec.inc": "static volatile size_t result;\nint main(void){\n char data[65537];memset(data,'A',65536);data[65536]=0;\n int lens[]={4,256,65536};\n for(int i=0;i<3;i++){\n size_t n=lens[i];data[n]=0;\n int reps=1048576/n;\n clock_t t=clock();\n for(int r=0;r<reps;r++){\n block b={0};b.value.redacted=1;\n if(encrypted(&b.opaque,(pangu_slice){data,n})||!flush(&b)||b.signature.len!=n||memcmp(data,b.signature.data,n))return 1;\n free(b.signature.data);\n }\n printf(\"bed%zu %.5f\\n\",n,1e6*(clock()-t)/CLOCKS_PER_SEC/reps);\n data[n]='A';\n }\n buffer jwt={0};\n clock_t t=clock();\n for(int i=0;i<30000;i++){jwt.len=0;if(!encode(&jwt,(unsigned char*)data,256)||jwt.len!=342)return 1;}\n printf(\"jwt %.5f\\n\",1e6*(clock()-t)/CLOCKS_PER_SEC/30000);free(jwt.data);\n size_t (*volatile fn)(const char*,size_t)=pg_prompt_key_len;\n for(int j=0;j<3;j++){\n size_t n=j==0?12:j==1?128:320;\n if(j==2)for(int k=0;k<80;k++)memcpy(data+4*k,\"\\xf0\\x9f\\x98\\x80\",4);\n t=clock();\n for(int i=0;i<200000;i++)result=fn(data,n);\n if(result!=(j==0?12:j==1?64:256))return 2;\n printf(\"key%zu %.5f\\n\",n,1e6*(clock()-t)/CLOCKS_PER_SEC/200000);\n }\n}\n",
+    "validate.c": "#define main timing\n#include \"after.c\"\n#undef main\nstatic unsigned rng=7231;\nstatic unsigned next(void){return rng=rng*1664525+1013904223;}\nstatic int ref(const char *s,size_t n){\n if(n%4)return 0;\n for(size_t i=0;i<n;i++){\n  if(s[i]=='=')return n-i==1||(n-i==2&&s[i+1]=='=');\n  if(!s[i] || !strchr(alphabet,s[i]))return 0;\n }\n return 1;\n}\nint main(void){\n char data[2049],bytes[1536];unsigned char encoded[2049];\n for(int r=0;r<20000;r++){\n  int len=1+next()%1535;\n  for(int i=0;i<len;i++)bytes[i]=(char)next();\n  int n=EVP_EncodeBlock(encoded,(unsigned char*)bytes,len);\n  memcpy(data,encoded,n+1);\n  if(r%2)data[next()%n]=(char)next();\n  block b={0};b.value.redacted=1;\n  int ok=!encrypted(&b.opaque,(pangu_slice){data,n});\n  if(ok!=ref(data,n))return 1;\n  if(!(r%2)){\n   if(b.opaque.len!=(size_t)len||memcmp(b.opaque.data,bytes,len))return 2;\n   if(!flush(&b)||b.signature.len!=(size_t)n||memcmp(b.signature.data,encoded,n+1))return 3;\n  }\n  free(b.opaque.data);free(b.signature.data);\n  const char *pieces[]={\"a\",\"é\",\"中\",\"😀\",\"\\0\"};size_t sizes[]={1,2,3,4,1};\n  size_t end=0,limit=0,total=next()%200;\n  for(size_t i=0;i<total;i++){unsigned j=next()%5;memcpy(data+end,pieces[j],sizes[j]);end+=sizes[j];if(i<64)limit=end;}\n  if(pg_prompt_key_len(data,end)!=limit)return 4;\n }\n puts(\"20000 paired checks passed\");\n}\n",
+    "sse.py": "from pathlib import Path\nfor v in ['before','after']:\n d=Path('build/wire' if v=='before' else 'src/services')\n s=(d/'deepseek.c').read_text()\n app=s[s.index('int pg_chat_append(' if v=='before' else 'int pg_chat_reserve('):s.index('\\n}',s.index('int pg_chat_append('))+3]\n line=s[s.index('static void line(stream_state *s) {'):s.index('static void clear_headers(')]\n line=line[:line.index('  if (s->bedrock) {')]+line[line.index('\\n  }',line.index('  if (s->bedrock) {'))+4:]\n Path('build/wire/'+v+'-sse.c').write_text(r'''\n#include \"chat-internal.h\"\n#include <time.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nstatic int seen;\nstatic void chunk(stream_state *s) {\n if(s->event.len!=8194 || s->event.data[8192]!='\\n' || s->event.data[8193]!='x')abort();\n seen++;\n}\n'''+app+line+r'''\nint main(void){\n char wire[9000];size_t len=snprintf(wire,sizeof wire,\"data: %08192d\\r\\ndata: x\\r\\r\\n\",1);\n size_t sizes[]={1,13,4096,9000};\n pg_deepseek_config cfg={0};stream_state s={.http_status=200,.config=&cfg};\n if(pangu_core_create(NULL,&s.owner))return 1;\n for(int j=0;j<4;j++){\n clock_t t=clock();\n for(int r=0;r<500;r++)for(size_t i=0;i<len;i+=sizes[j]){\n size_t n=len-i<sizes[j]?len-i:sizes[j];\n if(body(wire+i,1,n,&s)!=n)return 2;\n }\n printf(\"sse%zu %.4f\\n\",sizes[j],1e6*(clock()-t)/CLOCKS_PER_SEC/500);\n }\n free(s.line.data);free(s.event.data);pangu_core_destroy(s.owner);return seen!=2000;\n}\n''')\n",
+    "paired.py": "import claw,http.server,threading,json,statistics,pathlib\nd=pathlib.Path('build/wire/last').resolve()\nnames=['before','after']\ndata={name:{mode:[] for mode in ['help','turn']} for name in names}\nwith http.server.HTTPServer(('127.0.0.1',0),claw.Endpoint) as server:\n threading.Thread(target=server.serve_forever,daemon=True).start()\n for mode in ['help','turn']:\n  for i in range(-1,36):\n   for v in names[::1 if i%2==0 else -1]:\n    row=claw.run('pangu',d/('stage-'+v)/'pangu',server,mode)\n    if i>=0:data[v][mode].append(row)\n server.shutdown()\nfor name,records in data.items():\n for mode,rows in records.items():\n  print(name,mode,{k:statistics.median(r[k] for r in rows) for k in rows[0] if isinstance(rows[0][k],(int,float))})\n(d/'paired.json').write_text(json.dumps(data))\n",
+    "cpu.py": "import os,subprocess,resource,json,time,statistics,pathlib,tempfile\nd=pathlib.Path('build/wire/last').resolve()\nwith tempfile.TemporaryDirectory() as tmp:\n data={k:[] for k in ['before','after']}\n for i in range(201):\n  for v in list(data)[::1 if i%2 else -1]:\n   t=time.perf_counter_ns()\n   p=subprocess.Popen([d/('stage-'+v)/'pangu','--help'],cwd=tmp,env=dict(os.environ,HOME=tmp),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n   _,status,r=os.wait4(p.pid,0);p.returncode=os.waitstatus_to_exitcode(status)\n   assert p.returncode==0\n   if i:data[v].append([round((time.perf_counter_ns()-t)/1000),round(1e6*(r.ru_utime+r.ru_stime)),r.ru_minflt,r.ru_nvcsw,r.ru_nivcsw])\n for v,items in data.items():print(v,[statistics.median(x) for x in zip(*items)])\n (d/'cpu.json').write_text(json.dumps(data))\n"
+  },
+  "desktop": {
+    "release": {
+      "platform": "x86_64 Ubuntu 24.04.5 LTS 6.18.58.1-microsoft-standard-WSL2 7837 MiB",
+      "builds": "PanGu default Release, NullClaw ReleaseSmall, ZeroClaw cargo --locked --release defaults",
+      "workload": "One warmup, nine rotations per case, clean HOME per process. CLI help and one loopback chat completion, no tool calls. Not a TUI, hardware cold boot or model inference benchmark.",
+      "prompt": "Reply with the benchmark response only.",
+      "model": "deepseek-chat",
+      "timing": "Monotonic fork to server POST header read and process exit.",
+      "memory": "Linux wait4 ru_maxrss KiB, not simultaneous sum of descendants.",
+      "size": "Stripped executable, plus ldd files and observed PanGu lazy runtime providers, plus separately probed external curl and its additional libraries. Excludes CA, SDK and other external tools.",
+      "dependency_note": "NullClaw uses the distribution curl executable when its workload invokes curl; PanGu uses its pinned private curl provider. Lazy curl and lazy SQLite remain in the PanGu full runtime size gate even though absent at startup.",
+      "beats_both": {
+        "binary_bytes": true,
+        "elf_bytes": false,
+        "elf_plus_curl_bytes": true,
+        "help_median.elapsed_ms": true,
+        "help_median.peak_kib": true,
+        "turn_median.request_ms": true,
+        "turn_median.elapsed_ms": true,
+        "turn_median.peak_kib": true
+      },
+      "all_metrics_pass": false,
+      "samples": {
+        "pangu": {
+          "startup_elf_bytes": 6450848,
+          "commit": null,
+          "sha256": "20357ed431c6a53bea4472c9ee8c7409a09cba008a46cd9e270cb9f2f922fa70",
+          "binary_bytes": 4088904,
+          "elf_bytes": 18216408,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328,
+            "libm.so.6": 952616,
+            "libsqlite3.so.0.8.6": 1468440,
+            "libnghttp2.so.14.26.0": 170352,
+            "libz.so.1.3": 113000,
+            "libcurl.so.4.8.0": 1561392,
+            "libresolv.so.2": 64008,
+            "libk5crypto.so.3.1": 178648,
+            "libcrypto.so.3": 5309400,
+            "libcom_err.so.2.1": 18504,
+            "libkrb5support.so.0.1": 47904,
+            "libgssapi_krb5.so.2.2": 338696,
+            "libkrb5.so.3.3": 823488,
+            "libkeyutils.so.1.10": 22600,
+            "libssl.so.3": 696512
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 1.018372,
+              "peak_kib": 2600
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.044327,
+              "peak_kib": 2080
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.298694,
+              "peak_kib": 2156
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.274056,
+              "peak_kib": 2408
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.843981,
+              "peak_kib": 2408
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.95477,
+              "peak_kib": 2408
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.449947,
+              "peak_kib": 2600
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.882396,
+              "peak_kib": 2536
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.88629,
+              "peak_kib": 2408
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 26.519512,
+              "peak_kib": 9680,
+              "request_ms": 22.101061
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 26.831398,
+              "peak_kib": 10792,
+              "request_ms": 21.038499
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 26.045971,
+              "peak_kib": 9776,
+              "request_ms": 20.872911
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 23.486902,
+              "peak_kib": 10680,
+              "request_ms": 18.192909
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 26.487088,
+              "peak_kib": 9556,
+              "request_ms": 21.634278
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 24.289285,
+              "peak_kib": 9808,
+              "request_ms": 20.056486
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 23.768692,
+              "peak_kib": 10904,
+              "request_ms": 19.589528
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 25.114873,
+              "peak_kib": 9536,
+              "request_ms": 20.331146
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 54.509537,
+              "peak_kib": 9504,
+              "request_ms": 49.197145
+            }
+          ],
+          "exec_curl": false,
+          "elf_plus_curl_bytes": 18216408,
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 1.018372,
+            "peak_kib": 2408
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 26.045971,
+            "peak_kib": 9776,
+            "request_ms": 20.872911
+          }
+        },
+        "nullclaw": {
+          "startup_elf_bytes": 7867216,
+          "commit": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+          "sha256": "a0fed27028028d5c7a24a9ca8969e56a318fda5d63e7a6a9b45071e672533783",
+          "binary_bytes": 5505272,
+          "elf_bytes": 7867216,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 1.191858,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.30014,
+              "peak_kib": 4344
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.134074,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.135866,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.121245,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.996286,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.248843,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.999395,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.98648,
+              "peak_kib": 4348
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 51.235073,
+              "peak_kib": 12076,
+              "request_ms": 39.472281
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 52.527241,
+              "peak_kib": 12012,
+              "request_ms": 40.037976
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 50.632584,
+              "peak_kib": 12016,
+              "request_ms": 38.332329
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 53.752478,
+              "peak_kib": 11988,
+              "request_ms": 42.301724
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 48.735559,
+              "peak_kib": 12040,
+              "request_ms": 37.02255
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 52.43986,
+              "peak_kib": 11908,
+              "request_ms": 40.24878
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 54.606262,
+              "peak_kib": 12176,
+              "request_ms": 41.970674
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 50.135212,
+              "peak_kib": 12184,
+              "request_ms": 39.08595
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 70.019234,
+              "peak_kib": 12148,
+              "request_ms": 56.194251
+            }
+          ],
+          "exec_curl": true,
+          "elf_plus_curl_bytes": 25846752,
+          "external_curl": {
+            "path": "/usr/bin/curl",
+            "version": "curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 zstd/1.5.5 libidn2/2.3.7 libpsl/0.21.2 (+libidn2/2.3.7) libssh/0.10.6/openssl/zlib nghttp2/1.59.0 librtmp/2.3 OpenLDAP/2.6.10",
+            "bytes": {
+              "curl": 297288,
+              "ld-linux-x86-64.so.2": 236616,
+              "libbrotlicommon.so.1.1.0": 141640,
+              "libbrotlidec.so.1.1.0": 51512,
+              "libc.so.6": 2125328,
+              "libcom_err.so.2.1": 18504,
+              "libcrypto.so.3": 5309400,
+              "libcurl.so.4.8.0": 786336,
+              "libffi.so.8.1.4": 47672,
+              "libgmp.so.10.5.0": 534896,
+              "libgnutls.so.30.37.1": 2065824,
+              "libgssapi_krb5.so.2.2": 338696,
+              "libhogweed.so.6.8": 288920,
+              "libidn2.so.0.4.0": 133192,
+              "libk5crypto.so.3.1": 178648,
+              "libkeyutils.so.1.10": 22600,
+              "libkrb5.so.3.3": 823488,
+              "libkrb5support.so.0.1": 47904,
+              "liblber.so.2.0.200": 59888,
+              "libldap.so.2.0.200": 372400,
+              "libnettle.so.8.8": 342280,
+              "libnghttp2.so.14.26.0": 170352,
+              "libp11-kit.so.0.3.1": 1714008,
+              "libpsl.so.5.3.4": 75768,
+              "libresolv.so.2": 64008,
+              "librtmp.so.1": 121848,
+              "libsasl2.so.2.0.25": 101200,
+              "libssh.so.4.9.6": 462360,
+              "libssl.so.3": 696512,
+              "libtasn1.so.6.6.3": 88216,
+              "libunistring.so.5.0.0": 1755312,
+              "libz.so.1.3": 113000,
+              "libzstd.so.1.5.5": 755864
+            }
+          },
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 1.134074,
+            "peak_kib": 4348
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 52.43986,
+            "peak_kib": 12040,
+            "request_ms": 40.037976
+          }
+        },
+        "zeroclaw": {
+          "startup_elf_bytes": 59154144,
+          "commit": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb",
+          "sha256": "fed4afac7d04401d39738da5546613067c212d69de8c298415978e0587d41be8",
+          "binary_bytes": 55656560,
+          "elf_bytes": 59154144,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328,
+            "libgcc_s.so.1": 183024,
+            "libm.so.6": 952616
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 10.989716,
+              "peak_kib": 19832
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 9.688491,
+              "peak_kib": 19904
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 13.515647,
+              "peak_kib": 19496
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 12.219114,
+              "peak_kib": 20000
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 14.211437,
+              "peak_kib": 19700
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 9.104161,
+              "peak_kib": 19240
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 8.591254,
+              "peak_kib": 19752
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 8.938186,
+              "peak_kib": 19984
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 9.41733,
+              "peak_kib": 19512
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 113.073521,
+              "peak_kib": 39100,
+              "request_ms": 83.650739
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 108.705976,
+              "peak_kib": 39088,
+              "request_ms": 78.877128
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 110.762489,
+              "peak_kib": 39208,
+              "request_ms": 81.900293
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 112.485743,
+              "peak_kib": 38516,
+              "request_ms": 80.341807
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 114.747728,
+              "peak_kib": 39092,
+              "request_ms": 83.410508
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 120.310354,
+              "peak_kib": 38876,
+              "request_ms": 87.583512
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 113.419848,
+              "peak_kib": 39212,
+              "request_ms": 87.663611
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 116.166567,
+              "peak_kib": 39320,
+              "request_ms": 81.921131
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 123.528059,
+              "peak_kib": 39292,
+              "request_ms": 87.556187
+            }
+          ],
+          "exec_curl": false,
+          "elf_plus_curl_bytes": 59154144,
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 9.688491,
+            "peak_kib": 19752
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 113.419848,
+            "peak_kib": 39100,
+            "request_ms": 83.410508
+          }
+        }
+      }
+    },
+    "repeat": {
+      "platform": "x86_64 Ubuntu 24.04.5 LTS 6.18.58.1-microsoft-standard-WSL2 7837 MiB",
+      "builds": "PanGu default Release, NullClaw ReleaseSmall, ZeroClaw cargo --locked --release defaults",
+      "workload": "One warmup, nine rotations per case, clean HOME per process. CLI help and one loopback chat completion, no tool calls. Not a TUI, hardware cold boot or model inference benchmark.",
+      "prompt": "Reply with the benchmark response only.",
+      "model": "deepseek-chat",
+      "timing": "Monotonic fork to server POST header read and process exit.",
+      "memory": "Linux wait4 ru_maxrss KiB, not simultaneous sum of descendants.",
+      "size": "Stripped executable, plus ldd files and observed PanGu lazy runtime providers, plus separately probed external curl and its additional libraries. Excludes CA, SDK and other external tools.",
+      "dependency_note": "NullClaw uses the distribution curl executable when its workload invokes curl; PanGu uses its pinned private curl provider. Lazy curl and lazy SQLite remain in the PanGu full runtime size gate even though absent at startup.",
+      "beats_both": {
+        "binary_bytes": true,
+        "elf_bytes": false,
+        "elf_plus_curl_bytes": true,
+        "help_median.elapsed_ms": true,
+        "help_median.peak_kib": true,
+        "turn_median.request_ms": true,
+        "turn_median.elapsed_ms": true,
+        "turn_median.peak_kib": true
+      },
+      "all_metrics_pass": false,
+      "samples": {
+        "pangu": {
+          "startup_elf_bytes": 6450848,
+          "commit": null,
+          "sha256": "20357ed431c6a53bea4472c9ee8c7409a09cba008a46cd9e270cb9f2f922fa70",
+          "binary_bytes": 4088904,
+          "elf_bytes": 18216408,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328,
+            "libm.so.6": 952616,
+            "libsqlite3.so.0.8.6": 1468440,
+            "libk5crypto.so.3.1": 178648,
+            "libcom_err.so.2.1": 18504,
+            "libkrb5.so.3.3": 823488,
+            "libnghttp2.so.14.26.0": 170352,
+            "libssl.so.3": 696512,
+            "libkrb5support.so.0.1": 47904,
+            "libkeyutils.so.1.10": 22600,
+            "libgssapi_krb5.so.2.2": 338696,
+            "libz.so.1.3": 113000,
+            "libresolv.so.2": 64008,
+            "libcurl.so.4.8.0": 1561392,
+            "libcrypto.so.3": 5309400
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 0.916123,
+              "peak_kib": 2408
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.979204,
+              "peak_kib": 2408
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.961853,
+              "peak_kib": 2232
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.813973,
+              "peak_kib": 2156
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.844319,
+              "peak_kib": 2084
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.049102,
+              "peak_kib": 2228
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.904992,
+              "peak_kib": 2536
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.944882,
+              "peak_kib": 2408
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.135013,
+              "peak_kib": 2152
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 28.355616,
+              "peak_kib": 9984,
+              "request_ms": 19.13036
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 27.289652,
+              "peak_kib": 10860,
+              "request_ms": 20.234743
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 27.265207,
+              "peak_kib": 9616,
+              "request_ms": 21.460335
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 30.819251,
+              "peak_kib": 9744,
+              "request_ms": 25.755736
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 29.656108,
+              "peak_kib": 9456,
+              "request_ms": 22.773129
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 26.428477,
+              "peak_kib": 10784,
+              "request_ms": 21.26428
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 58.493976,
+              "peak_kib": 9548,
+              "request_ms": 49.104097
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 26.068397,
+              "peak_kib": 9428,
+              "request_ms": 21.381702
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 25.68147,
+              "peak_kib": 10664,
+              "request_ms": 20.871882
+            }
+          ],
+          "exec_curl": false,
+          "elf_plus_curl_bytes": 18216408,
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 0.944882,
+            "peak_kib": 2232
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 27.289652,
+            "peak_kib": 9744,
+            "request_ms": 21.381702
+          }
+        },
+        "nullclaw": {
+          "startup_elf_bytes": 7867216,
+          "commit": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+          "sha256": "a0fed27028028d5c7a24a9ca8969e56a318fda5d63e7a6a9b45071e672533783",
+          "binary_bytes": 5505272,
+          "elf_bytes": 7867216,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 1.092943,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.989047,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.962521,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.883506,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.924447,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.025627,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.071332,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.714303,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.064288,
+              "peak_kib": 4348
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 54.477561,
+              "peak_kib": 12076,
+              "request_ms": 41.465334
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 67.268617,
+              "peak_kib": 12092,
+              "request_ms": 51.868544
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 60.92862,
+              "peak_kib": 11984,
+              "request_ms": 44.938351
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 57.544155,
+              "peak_kib": 11960,
+              "request_ms": 42.24972
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 54.126173,
+              "peak_kib": 11948,
+              "request_ms": 41.078195
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 54.948399,
+              "peak_kib": 12008,
+              "request_ms": 41.41159
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 67.032863,
+              "peak_kib": 12008,
+              "request_ms": 53.098976
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 65.923215,
+              "peak_kib": 12176,
+              "request_ms": 46.39475
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 56.171544,
+              "peak_kib": 11964,
+              "request_ms": 42.567185
+            }
+          ],
+          "exec_curl": true,
+          "elf_plus_curl_bytes": 25846752,
+          "external_curl": {
+            "path": "/usr/bin/curl",
+            "version": "curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 zstd/1.5.5 libidn2/2.3.7 libpsl/0.21.2 (+libidn2/2.3.7) libssh/0.10.6/openssl/zlib nghttp2/1.59.0 librtmp/2.3 OpenLDAP/2.6.10",
+            "bytes": {
+              "curl": 297288,
+              "ld-linux-x86-64.so.2": 236616,
+              "libbrotlicommon.so.1.1.0": 141640,
+              "libbrotlidec.so.1.1.0": 51512,
+              "libc.so.6": 2125328,
+              "libcom_err.so.2.1": 18504,
+              "libcrypto.so.3": 5309400,
+              "libcurl.so.4.8.0": 786336,
+              "libffi.so.8.1.4": 47672,
+              "libgmp.so.10.5.0": 534896,
+              "libgnutls.so.30.37.1": 2065824,
+              "libgssapi_krb5.so.2.2": 338696,
+              "libhogweed.so.6.8": 288920,
+              "libidn2.so.0.4.0": 133192,
+              "libk5crypto.so.3.1": 178648,
+              "libkeyutils.so.1.10": 22600,
+              "libkrb5.so.3.3": 823488,
+              "libkrb5support.so.0.1": 47904,
+              "liblber.so.2.0.200": 59888,
+              "libldap.so.2.0.200": 372400,
+              "libnettle.so.8.8": 342280,
+              "libnghttp2.so.14.26.0": 170352,
+              "libp11-kit.so.0.3.1": 1714008,
+              "libpsl.so.5.3.4": 75768,
+              "libresolv.so.2": 64008,
+              "librtmp.so.1": 121848,
+              "libsasl2.so.2.0.25": 101200,
+              "libssh.so.4.9.6": 462360,
+              "libssl.so.3": 696512,
+              "libtasn1.so.6.6.3": 88216,
+              "libunistring.so.5.0.0": 1755312,
+              "libz.so.1.3": 113000,
+              "libzstd.so.1.5.5": 755864
+            }
+          },
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 1.025627,
+            "peak_kib": 4348
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 57.544155,
+            "peak_kib": 12008,
+            "request_ms": 42.567185
+          }
+        },
+        "zeroclaw": {
+          "startup_elf_bytes": 59154144,
+          "commit": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb",
+          "sha256": "fed4afac7d04401d39738da5546613067c212d69de8c298415978e0587d41be8",
+          "binary_bytes": 55656560,
+          "elf_bytes": 59154144,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328,
+            "libgcc_s.so.1": 183024,
+            "libm.so.6": 952616
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 10.935211,
+              "peak_kib": 19948
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 8.868113,
+              "peak_kib": 19324
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 9.301194,
+              "peak_kib": 19768
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 11.409865,
+              "peak_kib": 19796
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 8.383054,
+              "peak_kib": 19632
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 9.516291,
+              "peak_kib": 19624
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 11.022788,
+              "peak_kib": 20060
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 10.72161,
+              "peak_kib": 19996
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 10.328318,
+              "peak_kib": 19704
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 124.667295,
+              "peak_kib": 39472,
+              "request_ms": 88.061148
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 123.378465,
+              "peak_kib": 38824,
+              "request_ms": 89.120085
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 114.796759,
+              "peak_kib": 38908,
+              "request_ms": 81.744465
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 116.789239,
+              "peak_kib": 38904,
+              "request_ms": 84.090099
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 121.253926,
+              "peak_kib": 38832,
+              "request_ms": 85.129637
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 120.755132,
+              "peak_kib": 38816,
+              "request_ms": 87.544422
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 114.290862,
+              "peak_kib": 39080,
+              "request_ms": 81.822456
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 117.688324,
+              "peak_kib": 39268,
+              "request_ms": 82.085489
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 112.613194,
+              "peak_kib": 39208,
+              "request_ms": 83.521812
+            }
+          ],
+          "exec_curl": false,
+          "elf_plus_curl_bytes": 59154144,
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 10.328318,
+            "peak_kib": 19768
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 117.688324,
+            "peak_kib": 38908,
+            "request_ms": 84.090099
+          }
+        }
+      }
+    },
+    "before": {
+      "platform": "x86_64 Ubuntu 24.04.5 LTS 6.18.58.1-microsoft-standard-WSL2 7837 MiB",
+      "builds": "PanGu default Release, NullClaw ReleaseSmall, ZeroClaw cargo --locked --release defaults",
+      "workload": "One warmup, nine rotations per case, clean HOME per process. CLI help and one loopback chat completion, no tool calls. Not a TUI, hardware cold boot or model inference benchmark.",
+      "prompt": "Reply with the benchmark response only.",
+      "model": "deepseek-chat",
+      "timing": "Monotonic fork to server POST header read and process exit.",
+      "memory": "Linux wait4 ru_maxrss KiB, not simultaneous sum of descendants.",
+      "size": "Stripped executable, plus ldd files and observed PanGu lazy runtime providers, plus separately probed external curl and its additional libraries. Excludes CA, SDK and other external tools.",
+      "dependency_note": "NullClaw uses the distribution curl executable when its workload invokes curl; PanGu uses its pinned private curl provider. Lazy curl and lazy SQLite remain in the PanGu full runtime size gate even though absent at startup.",
+      "beats_both": {
+        "binary_bytes": true,
+        "elf_bytes": false,
+        "elf_plus_curl_bytes": true,
+        "help_median.elapsed_ms": false,
+        "help_median.peak_kib": true,
+        "turn_median.request_ms": true,
+        "turn_median.elapsed_ms": true,
+        "turn_median.peak_kib": true
+      },
+      "all_metrics_pass": false,
+      "samples": {
+        "pangu": {
+          "startup_elf_bytes": 6449504,
+          "commit": null,
+          "sha256": "dfb1ca151fef997bd82b227ec89963a85a099b19e704733642ecb55ddb2adcb6",
+          "binary_bytes": 4087560,
+          "elf_bytes": 18215064,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328,
+            "libm.so.6": 952616,
+            "libsqlite3.so.0.8.6": 1468440,
+            "libkrb5support.so.0.1": 47904,
+            "libcurl.so.4.8.0": 1561392,
+            "libnghttp2.so.14.26.0": 170352,
+            "libresolv.so.2": 64008,
+            "libk5crypto.so.3.1": 178648,
+            "libkrb5.so.3.3": 823488,
+            "libcrypto.so.3": 5309400,
+            "libcom_err.so.2.1": 18504,
+            "libgssapi_krb5.so.2.2": 338696,
+            "libssl.so.3": 696512,
+            "libkeyutils.so.1.10": 22600,
+            "libz.so.1.3": 113000
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 1.661043,
+              "peak_kib": 2596
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.141246,
+              "peak_kib": 2212
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.402127,
+              "peak_kib": 2600
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.328723,
+              "peak_kib": 2068
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 2.401671,
+              "peak_kib": 2088
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.660096,
+              "peak_kib": 2408
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.660663,
+              "peak_kib": 2528
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.786412,
+              "peak_kib": 2528
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.246457,
+              "peak_kib": 2524
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 28.630006,
+              "peak_kib": 9608,
+              "request_ms": 23.381816
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 29.925278,
+              "peak_kib": 9500,
+              "request_ms": 25.180038
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 26.092403,
+              "peak_kib": 10744,
+              "request_ms": 21.558284
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 26.891012,
+              "peak_kib": 10848,
+              "request_ms": 21.206297
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 29.580448,
+              "peak_kib": 10956,
+              "request_ms": 22.602663
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 33.388409,
+              "peak_kib": 9612,
+              "request_ms": 27.178166
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 27.269291,
+              "peak_kib": 10144,
+              "request_ms": 20.29459
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 29.217738,
+              "peak_kib": 11008,
+              "request_ms": 23.891257
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 41.61576,
+              "peak_kib": 9456,
+              "request_ms": 32.881955
+            }
+          ],
+          "exec_curl": false,
+          "elf_plus_curl_bytes": 18215064,
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 1.660096,
+            "peak_kib": 2524
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 29.217738,
+            "peak_kib": 10144,
+            "request_ms": 23.381816
+          }
+        },
+        "nullclaw": {
+          "startup_elf_bytes": 7867216,
+          "commit": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+          "sha256": "a0fed27028028d5c7a24a9ca8969e56a318fda5d63e7a6a9b45071e672533783",
+          "binary_bytes": 5505272,
+          "elf_bytes": 7867216,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 1.239914,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.110343,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.999414,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.908479,
+              "peak_kib": 4344
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.696656,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.643345,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.169219,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.054239,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.107644,
+              "peak_kib": 4344
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 74.137607,
+              "peak_kib": 11948,
+              "request_ms": 57.616195
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 69.021737,
+              "peak_kib": 12088,
+              "request_ms": 52.686467
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 57.763827,
+              "peak_kib": 11972,
+              "request_ms": 43.042557
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 55.709351,
+              "peak_kib": 12104,
+              "request_ms": 39.769186
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 58.470003,
+              "peak_kib": 11920,
+              "request_ms": 46.869886
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 54.861646,
+              "peak_kib": 11952,
+              "request_ms": 39.525973
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 55.882409,
+              "peak_kib": 12000,
+              "request_ms": 43.001421
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 56.996135,
+              "peak_kib": 12108,
+              "request_ms": 43.591178
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 60.976628,
+              "peak_kib": 12116,
+              "request_ms": 44.607106
+            }
+          ],
+          "exec_curl": true,
+          "elf_plus_curl_bytes": 25846752,
+          "external_curl": {
+            "path": "/usr/bin/curl",
+            "version": "curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 zstd/1.5.5 libidn2/2.3.7 libpsl/0.21.2 (+libidn2/2.3.7) libssh/0.10.6/openssl/zlib nghttp2/1.59.0 librtmp/2.3 OpenLDAP/2.6.10",
+            "bytes": {
+              "curl": 297288,
+              "ld-linux-x86-64.so.2": 236616,
+              "libbrotlicommon.so.1.1.0": 141640,
+              "libbrotlidec.so.1.1.0": 51512,
+              "libc.so.6": 2125328,
+              "libcom_err.so.2.1": 18504,
+              "libcrypto.so.3": 5309400,
+              "libcurl.so.4.8.0": 786336,
+              "libffi.so.8.1.4": 47672,
+              "libgmp.so.10.5.0": 534896,
+              "libgnutls.so.30.37.1": 2065824,
+              "libgssapi_krb5.so.2.2": 338696,
+              "libhogweed.so.6.8": 288920,
+              "libidn2.so.0.4.0": 133192,
+              "libk5crypto.so.3.1": 178648,
+              "libkeyutils.so.1.10": 22600,
+              "libkrb5.so.3.3": 823488,
+              "libkrb5support.so.0.1": 47904,
+              "liblber.so.2.0.200": 59888,
+              "libldap.so.2.0.200": 372400,
+              "libnettle.so.8.8": 342280,
+              "libnghttp2.so.14.26.0": 170352,
+              "libp11-kit.so.0.3.1": 1714008,
+              "libpsl.so.5.3.4": 75768,
+              "libresolv.so.2": 64008,
+              "librtmp.so.1": 121848,
+              "libsasl2.so.2.0.25": 101200,
+              "libssh.so.4.9.6": 462360,
+              "libssl.so.3": 696512,
+              "libtasn1.so.6.6.3": 88216,
+              "libunistring.so.5.0.0": 1755312,
+              "libz.so.1.3": 113000,
+              "libzstd.so.1.5.5": 755864
+            }
+          },
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 1.239914,
+            "peak_kib": 4348
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 57.763827,
+            "peak_kib": 12000,
+            "request_ms": 43.591178
+          }
+        },
+        "zeroclaw": {
+          "startup_elf_bytes": 59154144,
+          "commit": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb",
+          "sha256": "fed4afac7d04401d39738da5546613067c212d69de8c298415978e0587d41be8",
+          "binary_bytes": 55656560,
+          "elf_bytes": 59154144,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328,
+            "libgcc_s.so.1": 183024,
+            "libm.so.6": 952616
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 10.834523,
+              "peak_kib": 19888
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 11.629041,
+              "peak_kib": 19800
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 13.873844,
+              "peak_kib": 19504
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 13.836846,
+              "peak_kib": 19852
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 22.021238,
+              "peak_kib": 20032
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 16.600537,
+              "peak_kib": 19452
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 14.812019,
+              "peak_kib": 19372
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 14.639735,
+              "peak_kib": 19560
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 15.067098,
+              "peak_kib": 19508
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 161.568454,
+              "peak_kib": 39176,
+              "request_ms": 125.492189
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 129.917725,
+              "peak_kib": 38828,
+              "request_ms": 98.845294
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 122.045799,
+              "peak_kib": 39336,
+              "request_ms": 89.339656
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 125.107647,
+              "peak_kib": 38940,
+              "request_ms": 91.998632
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 121.548335,
+              "peak_kib": 38968,
+              "request_ms": 86.597608
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 136.487548,
+              "peak_kib": 38520,
+              "request_ms": 95.56634
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 121.176042,
+              "peak_kib": 39500,
+              "request_ms": 88.397384
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 122.958303,
+              "peak_kib": 38852,
+              "request_ms": 88.072655
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 116.183578,
+              "peak_kib": 39232,
+              "request_ms": 83.738312
+            }
+          ],
+          "exec_curl": false,
+          "elf_plus_curl_bytes": 59154144,
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 14.639735,
+            "peak_kib": 19560
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 122.958303,
+            "peak_kib": 38968,
+            "request_ms": 89.339656
+          }
+        }
+      }
+    },
+    "after": {
+      "platform": "x86_64 Ubuntu 24.04.5 LTS 6.18.58.1-microsoft-standard-WSL2 7837 MiB",
+      "builds": "PanGu default Release, NullClaw ReleaseSmall, ZeroClaw cargo --locked --release defaults",
+      "workload": "One warmup, nine rotations per case, clean HOME per process. CLI help and one loopback chat completion, no tool calls. Not a TUI, hardware cold boot or model inference benchmark.",
+      "prompt": "Reply with the benchmark response only.",
+      "model": "deepseek-chat",
+      "timing": "Monotonic fork to server POST header read and process exit.",
+      "memory": "Linux wait4 ru_maxrss KiB, not simultaneous sum of descendants.",
+      "size": "Stripped executable, plus ldd files and observed PanGu lazy runtime providers, plus separately probed external curl and its additional libraries. Excludes CA, SDK and other external tools.",
+      "dependency_note": "NullClaw uses the distribution curl executable when its workload invokes curl; PanGu uses its pinned private curl provider. Lazy curl and lazy SQLite remain in the PanGu full runtime size gate even though absent at startup.",
+      "beats_both": {
+        "binary_bytes": true,
+        "elf_bytes": false,
+        "elf_plus_curl_bytes": true,
+        "help_median.elapsed_ms": true,
+        "help_median.peak_kib": true,
+        "turn_median.request_ms": true,
+        "turn_median.elapsed_ms": true,
+        "turn_median.peak_kib": true
+      },
+      "all_metrics_pass": false,
+      "samples": {
+        "pangu": {
+          "startup_elf_bytes": 6450848,
+          "commit": null,
+          "sha256": "20357ed431c6a53bea4472c9ee8c7409a09cba008a46cd9e270cb9f2f922fa70",
+          "binary_bytes": 4088904,
+          "elf_bytes": 18216408,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328,
+            "libm.so.6": 952616,
+            "libsqlite3.so.0.8.6": 1468440,
+            "libnghttp2.so.14.26.0": 170352,
+            "libkrb5.so.3.3": 823488,
+            "libcurl.so.4.8.0": 1561392,
+            "libcom_err.so.2.1": 18504,
+            "libkrb5support.so.0.1": 47904,
+            "libgssapi_krb5.so.2.2": 338696,
+            "libcrypto.so.3": 5309400,
+            "libkeyutils.so.1.10": 22600,
+            "libk5crypto.so.3.1": 178648,
+            "libz.so.1.3": 113000,
+            "libresolv.so.2": 64008,
+            "libssl.so.3": 696512
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 0.917651,
+              "peak_kib": 2348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.119938,
+              "peak_kib": 2536
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.27475,
+              "peak_kib": 2528
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.880767,
+              "peak_kib": 2472
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.947516,
+              "peak_kib": 2408
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.03361,
+              "peak_kib": 2600
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.402378,
+              "peak_kib": 2408
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.810363,
+              "peak_kib": 2408
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.929099,
+              "peak_kib": 2600
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 29.932259,
+              "peak_kib": 9692,
+              "request_ms": 24.985778
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 27.932787,
+              "peak_kib": 10836,
+              "request_ms": 22.851045
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 29.615936,
+              "peak_kib": 10004,
+              "request_ms": 25.285558
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 29.566911,
+              "peak_kib": 10096,
+              "request_ms": 20.57161
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 33.765034,
+              "peak_kib": 10808,
+              "request_ms": 26.566475
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 29.47125,
+              "peak_kib": 10004,
+              "request_ms": 23.713799
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 24.449187,
+              "peak_kib": 9924,
+              "request_ms": 19.271284
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 28.903035,
+              "peak_kib": 10728,
+              "request_ms": 22.594919
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 36.264239,
+              "peak_kib": 9360,
+              "request_ms": 29.516086
+            }
+          ],
+          "exec_curl": false,
+          "elf_plus_curl_bytes": 18216408,
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 0.947516,
+            "peak_kib": 2472
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 29.566911,
+            "peak_kib": 10004,
+            "request_ms": 23.713799
+          }
+        },
+        "nullclaw": {
+          "startup_elf_bytes": 7867216,
+          "commit": "5f1cade05c19b6ecdfb9565ae3305e892e484da9",
+          "sha256": "a0fed27028028d5c7a24a9ca8969e56a318fda5d63e7a6a9b45071e672533783",
+          "binary_bytes": 5505272,
+          "elf_bytes": 7867216,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 0.874285,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.144727,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.009563,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.953226,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.118892,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 1.24435,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.967175,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.927947,
+              "peak_kib": 4348
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 0.900874,
+              "peak_kib": 4348
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 54.539044,
+              "peak_kib": 11924,
+              "request_ms": 39.365127
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 63.605877,
+              "peak_kib": 12136,
+              "request_ms": 48.694946
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 56.25706,
+              "peak_kib": 11912,
+              "request_ms": 41.932312
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 53.865411,
+              "peak_kib": 11884,
+              "request_ms": 37.954481
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 64.132541,
+              "peak_kib": 12076,
+              "request_ms": 48.709889
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 66.342397,
+              "peak_kib": 12048,
+              "request_ms": 49.80716
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 55.618915,
+              "peak_kib": 12092,
+              "request_ms": 41.13506
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 75.236758,
+              "peak_kib": 12012,
+              "request_ms": 59.650793
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 59.63357,
+              "peak_kib": 12036,
+              "request_ms": 42.518929
+            }
+          ],
+          "exec_curl": true,
+          "elf_plus_curl_bytes": 25846752,
+          "external_curl": {
+            "path": "/usr/bin/curl",
+            "version": "curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 zstd/1.5.5 libidn2/2.3.7 libpsl/0.21.2 (+libidn2/2.3.7) libssh/0.10.6/openssl/zlib nghttp2/1.59.0 librtmp/2.3 OpenLDAP/2.6.10",
+            "bytes": {
+              "curl": 297288,
+              "ld-linux-x86-64.so.2": 236616,
+              "libbrotlicommon.so.1.1.0": 141640,
+              "libbrotlidec.so.1.1.0": 51512,
+              "libc.so.6": 2125328,
+              "libcom_err.so.2.1": 18504,
+              "libcrypto.so.3": 5309400,
+              "libcurl.so.4.8.0": 786336,
+              "libffi.so.8.1.4": 47672,
+              "libgmp.so.10.5.0": 534896,
+              "libgnutls.so.30.37.1": 2065824,
+              "libgssapi_krb5.so.2.2": 338696,
+              "libhogweed.so.6.8": 288920,
+              "libidn2.so.0.4.0": 133192,
+              "libk5crypto.so.3.1": 178648,
+              "libkeyutils.so.1.10": 22600,
+              "libkrb5.so.3.3": 823488,
+              "libkrb5support.so.0.1": 47904,
+              "liblber.so.2.0.200": 59888,
+              "libldap.so.2.0.200": 372400,
+              "libnettle.so.8.8": 342280,
+              "libnghttp2.so.14.26.0": 170352,
+              "libp11-kit.so.0.3.1": 1714008,
+              "libpsl.so.5.3.4": 75768,
+              "libresolv.so.2": 64008,
+              "librtmp.so.1": 121848,
+              "libsasl2.so.2.0.25": 101200,
+              "libssh.so.4.9.6": 462360,
+              "libssl.so.3": 696512,
+              "libtasn1.so.6.6.3": 88216,
+              "libunistring.so.5.0.0": 1755312,
+              "libz.so.1.3": 113000,
+              "libzstd.so.1.5.5": 755864
+            }
+          },
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 0.967175,
+            "peak_kib": 4348
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 59.63357,
+            "peak_kib": 12036,
+            "request_ms": 42.518929
+          }
+        },
+        "zeroclaw": {
+          "startup_elf_bytes": 59154144,
+          "commit": "405c81fac7239a808bf00ebbb6b06d4d6c5483bb",
+          "sha256": "fed4afac7d04401d39738da5546613067c212d69de8c298415978e0587d41be8",
+          "binary_bytes": 55656560,
+          "elf_bytes": 59154144,
+          "libraries": {
+            "ld-linux-x86-64.so.2": 236616,
+            "libc.so.6": 2125328,
+            "libgcc_s.so.1": 183024,
+            "libm.so.6": 952616
+          },
+          "help": [
+            {
+              "exit": 0,
+              "elapsed_ms": 12.767136,
+              "peak_kib": 19212
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 8.532772,
+              "peak_kib": 20084
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 8.95841,
+              "peak_kib": 19880
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 13.177848,
+              "peak_kib": 19848
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 10.476624,
+              "peak_kib": 19876
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 9.21134,
+              "peak_kib": 19156
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 15.420728,
+              "peak_kib": 19544
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 9.448817,
+              "peak_kib": 19860
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 9.939044,
+              "peak_kib": 19884
+            }
+          ],
+          "turn": [
+            {
+              "exit": 0,
+              "elapsed_ms": 141.117076,
+              "peak_kib": 38556,
+              "request_ms": 95.823548
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 117.856115,
+              "peak_kib": 39044,
+              "request_ms": 84.919663
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 120.71487,
+              "peak_kib": 39376,
+              "request_ms": 88.976423
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 118.522706,
+              "peak_kib": 38664,
+              "request_ms": 83.506339
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 161.15483,
+              "peak_kib": 38452,
+              "request_ms": 94.178336
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 127.030754,
+              "peak_kib": 39264,
+              "request_ms": 91.808913
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 149.229682,
+              "peak_kib": 39108,
+              "request_ms": 112.646704
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 143.915339,
+              "peak_kib": 39084,
+              "request_ms": 111.383325
+            },
+            {
+              "exit": 0,
+              "elapsed_ms": 142.066213,
+              "peak_kib": 38916,
+              "request_ms": 103.904008
+            }
+          ],
+          "exec_curl": false,
+          "elf_plus_curl_bytes": 59154144,
+          "help_median": {
+            "exit": 0,
+            "elapsed_ms": 9.939044,
+            "peak_kib": 19860
+          },
+          "turn_median": {
+            "exit": 0,
+            "elapsed_ms": 141.117076,
+            "peak_kib": 39044,
+            "request_ms": 94.178336
+          }
+        }
+      }
+    },
+    "paired": {
+      "before": {
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 0.952741,
+            "peak_kib": 2436
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.326686,
+            "peak_kib": 2524
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.609429,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.078695,
+            "peak_kib": 2396
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.38269,
+            "peak_kib": 2528
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.994942,
+            "peak_kib": 2064
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.026075,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.557345,
+            "peak_kib": 2536
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.433611,
+            "peak_kib": 2056
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.137534,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.478145,
+            "peak_kib": 2152
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.381746,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.903732,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.851147,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.078865,
+            "peak_kib": 2064
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.941725,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.914041,
+            "peak_kib": 2212
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.95996,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.142653,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.167371,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.96919,
+            "peak_kib": 2064
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.92742,
+            "peak_kib": 2232
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.82943,
+            "peak_kib": 2064
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.345684,
+            "peak_kib": 2236
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.083844,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.804771,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.920371,
+            "peak_kib": 2528
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.558511,
+            "peak_kib": 2404
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.97191,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.342474,
+            "peak_kib": 2456
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.054134,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.838391,
+            "peak_kib": 2404
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.163722,
+            "peak_kib": 2244
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.280159,
+            "peak_kib": 2432
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.871089,
+            "peak_kib": 2404
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.096486,
+            "peak_kib": 2408
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 23.273046,
+            "peak_kib": 10800,
+            "request_ms": 18.636248
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 35.338928,
+            "peak_kib": 10804,
+            "request_ms": 29.615306
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.933101,
+            "peak_kib": 9484,
+            "request_ms": 22.845046
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.22383,
+            "peak_kib": 10800,
+            "request_ms": 18.833618
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.426915,
+            "peak_kib": 9964,
+            "request_ms": 19.776427
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 23.521669,
+            "peak_kib": 9956,
+            "request_ms": 18.500741
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.020936,
+            "peak_kib": 9728,
+            "request_ms": 22.019488
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.218968,
+            "peak_kib": 10780,
+            "request_ms": 21.104825
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.773022,
+            "peak_kib": 10148,
+            "request_ms": 23.478289
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 22.85687,
+            "peak_kib": 9612,
+            "request_ms": 18.377651
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.119383,
+            "peak_kib": 10788,
+            "request_ms": 21.557582
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.637807,
+            "peak_kib": 10984,
+            "request_ms": 19.859399
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 23.513899,
+            "peak_kib": 9748,
+            "request_ms": 18.829281
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.527194,
+            "peak_kib": 9580,
+            "request_ms": 20.023855
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.620585,
+            "peak_kib": 10048,
+            "request_ms": 20.720958
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.600232,
+            "peak_kib": 9976,
+            "request_ms": 22.307101
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.121399,
+            "peak_kib": 10896,
+            "request_ms": 22.765031
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.510266,
+            "peak_kib": 9812,
+            "request_ms": 20.03258
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 35.474038,
+            "peak_kib": 10952,
+            "request_ms": 27.818148
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.65378,
+            "peak_kib": 10788,
+            "request_ms": 20.851337
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.605003,
+            "peak_kib": 9856,
+            "request_ms": 24.034497
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.465444,
+            "peak_kib": 10864,
+            "request_ms": 21.945344
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 30.245165,
+            "peak_kib": 9972,
+            "request_ms": 25.406577
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.988884,
+            "peak_kib": 9896,
+            "request_ms": 23.332889
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.953126,
+            "peak_kib": 9700,
+            "request_ms": 21.455817
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 33.084527,
+            "peak_kib": 9844,
+            "request_ms": 28.175168
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 31.281018,
+            "peak_kib": 10868,
+            "request_ms": 26.665872
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.861505,
+            "peak_kib": 10960,
+            "request_ms": 21.702018
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.566762,
+            "peak_kib": 9884,
+            "request_ms": 20.012496
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.374797,
+            "peak_kib": 10796,
+            "request_ms": 23.417447
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.688525,
+            "peak_kib": 9580,
+            "request_ms": 21.363831
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.747906,
+            "peak_kib": 10960,
+            "request_ms": 22.012713
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.716577,
+            "peak_kib": 9648,
+            "request_ms": 20.589199
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.748012,
+            "peak_kib": 10972,
+            "request_ms": 19.511821
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.662159,
+            "peak_kib": 10080,
+            "request_ms": 24.973345
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.691186,
+            "peak_kib": 10956,
+            "request_ms": 23.587389
+          }
+        ]
+      },
+      "after": {
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 1.530372,
+            "peak_kib": 2232
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.0015,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.523269,
+            "peak_kib": 2524
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.614726,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.805765,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.243144,
+            "peak_kib": 2060
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.143952,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.608144,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.795981,
+            "peak_kib": 2056
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.852172,
+            "peak_kib": 2072
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.009105,
+            "peak_kib": 2528
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.758873,
+            "peak_kib": 2244
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.834159,
+            "peak_kib": 2528
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.831353,
+            "peak_kib": 2232
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.195964,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.288386,
+            "peak_kib": 2232
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.828076,
+            "peak_kib": 2148
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.344393,
+            "peak_kib": 2440
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.299893,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.87358,
+            "peak_kib": 2152
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.910518,
+            "peak_kib": 2152
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.671671,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.138477,
+            "peak_kib": 2536
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.966296,
+            "peak_kib": 2152
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.057198,
+            "peak_kib": 2536
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.857642,
+            "peak_kib": 2156
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.163201,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.057585,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.867235,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.899389,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.214614,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.083745,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.099265,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.42789,
+            "peak_kib": 2432
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.125216,
+            "peak_kib": 2144
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.251062,
+            "peak_kib": 2600
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 30.250967,
+            "peak_kib": 10032,
+            "request_ms": 25.403361
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.098306,
+            "peak_kib": 10804,
+            "request_ms": 19.190433
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 41.446903,
+            "peak_kib": 9612,
+            "request_ms": 36.369877
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 31.543033,
+            "peak_kib": 9592,
+            "request_ms": 25.662929
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.114167,
+            "peak_kib": 9720,
+            "request_ms": 19.031655
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.843855,
+            "peak_kib": 10952,
+            "request_ms": 23.799444
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.724841,
+            "peak_kib": 11052,
+            "request_ms": 19.180652
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 23.767255,
+            "peak_kib": 9436,
+            "request_ms": 19.186247
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 22.965665,
+            "peak_kib": 10808,
+            "request_ms": 17.723582
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.649428,
+            "peak_kib": 9948,
+            "request_ms": 19.639517
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.30659,
+            "peak_kib": 10996,
+            "request_ms": 21.483081
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.965699,
+            "peak_kib": 9832,
+            "request_ms": 21.829654
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.962515,
+            "peak_kib": 10804,
+            "request_ms": 21.497247
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.092142,
+            "peak_kib": 9772,
+            "request_ms": 20.587924
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 22.467142,
+            "peak_kib": 10864,
+            "request_ms": 17.626957
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.093967,
+            "peak_kib": 10988,
+            "request_ms": 19.203712
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 23.92128,
+            "peak_kib": 9724,
+            "request_ms": 19.40546
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.851443,
+            "peak_kib": 10804,
+            "request_ms": 20.279813
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.053476,
+            "peak_kib": 9444,
+            "request_ms": 23.801715
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.446374,
+            "peak_kib": 9636,
+            "request_ms": 20.477135
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.531382,
+            "peak_kib": 9756,
+            "request_ms": 24.214579
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.727272,
+            "peak_kib": 9396,
+            "request_ms": 22.743253
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.854262,
+            "peak_kib": 10940,
+            "request_ms": 22.907919
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.796343,
+            "peak_kib": 10832,
+            "request_ms": 22.467447
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.434952,
+            "peak_kib": 9448,
+            "request_ms": 23.667303
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.127124,
+            "peak_kib": 9748,
+            "request_ms": 22.021781
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.612518,
+            "peak_kib": 9600,
+            "request_ms": 21.923038
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 30.544533,
+            "peak_kib": 9504,
+            "request_ms": 25.332639
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.612228,
+            "peak_kib": 10092,
+            "request_ms": 21.806793
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.782804,
+            "peak_kib": 9520,
+            "request_ms": 24.369778
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.069766,
+            "peak_kib": 9856,
+            "request_ms": 21.754773
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.554399,
+            "peak_kib": 9704,
+            "request_ms": 19.501665
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 30.641129,
+            "peak_kib": 9444,
+            "request_ms": 24.651823
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.811856,
+            "peak_kib": 9600,
+            "request_ms": 20.524035
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.098835,
+            "peak_kib": 9188,
+            "request_ms": 23.735985
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.755302,
+            "peak_kib": 10844,
+            "request_ms": 24.804125
+          }
+        ]
+      }
+    },
+    "reverse": {
+      "after": {
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 1.085641,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.003027,
+            "peak_kib": 2084
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.13094,
+            "peak_kib": 2244
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.151813,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.810782,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.015298,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.522906,
+            "peak_kib": 2236
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.263086,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.433423,
+            "peak_kib": 2152
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.053792,
+            "peak_kib": 2404
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.887364,
+            "peak_kib": 2084
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.863795,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.915288,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.255388,
+            "peak_kib": 2232
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.256266,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.410066,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.690841,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.583413,
+            "peak_kib": 2536
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.995728,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.057683,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.847421,
+            "peak_kib": 2080
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.426042,
+            "peak_kib": 2068
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.890694,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.481135,
+            "peak_kib": 2080
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.759436,
+            "peak_kib": 2344
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.386919,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.385024,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.263169,
+            "peak_kib": 2432
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.06115,
+            "peak_kib": 2084
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.949152,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.931659,
+            "peak_kib": 2436
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.85913,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.591449,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.202055,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.306606,
+            "peak_kib": 2536
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.990707,
+            "peak_kib": 2432
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 30.252594,
+            "peak_kib": 10860,
+            "request_ms": 24.861024
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.171825,
+            "peak_kib": 10940,
+            "request_ms": 21.778807
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 32.661331,
+            "peak_kib": 10924,
+            "request_ms": 25.270583
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.371631,
+            "peak_kib": 10756,
+            "request_ms": 21.430912
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 35.907421,
+            "peak_kib": 10624,
+            "request_ms": 30.387136
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 31.69513,
+            "peak_kib": 9512,
+            "request_ms": 26.233786
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 36.618044,
+            "peak_kib": 10996,
+            "request_ms": 26.833317
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.284758,
+            "peak_kib": 9488,
+            "request_ms": 23.34104
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.133003,
+            "peak_kib": 9312,
+            "request_ms": 19.21445
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 35.320687,
+            "peak_kib": 9608,
+            "request_ms": 29.11617
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.826447,
+            "peak_kib": 9352,
+            "request_ms": 19.688276
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.885249,
+            "peak_kib": 9540,
+            "request_ms": 24.131069
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.316226,
+            "peak_kib": 10796,
+            "request_ms": 20.896534
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.668204,
+            "peak_kib": 9232,
+            "request_ms": 19.198862
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.496298,
+            "peak_kib": 10896,
+            "request_ms": 20.244902
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.489143,
+            "peak_kib": 10784,
+            "request_ms": 21.819329
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 23.733726,
+            "peak_kib": 10808,
+            "request_ms": 18.520984
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.490267,
+            "peak_kib": 10132,
+            "request_ms": 24.40783
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.106954,
+            "peak_kib": 10848,
+            "request_ms": 22.593324
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.428799,
+            "peak_kib": 10844,
+            "request_ms": 21.654714
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.546267,
+            "peak_kib": 9800,
+            "request_ms": 20.054405
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.000949,
+            "peak_kib": 10712,
+            "request_ms": 22.160343
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.140405,
+            "peak_kib": 9940,
+            "request_ms": 21.6293
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.207241,
+            "peak_kib": 10960,
+            "request_ms": 23.292332
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.293384,
+            "peak_kib": 9676,
+            "request_ms": 22.382689
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.161076,
+            "peak_kib": 9768,
+            "request_ms": 22.443516
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.260958,
+            "peak_kib": 10996,
+            "request_ms": 23.646147
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 23.895809,
+            "peak_kib": 9780,
+            "request_ms": 19.2705
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.727239,
+            "peak_kib": 9660,
+            "request_ms": 20.234664
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.082178,
+            "peak_kib": 11000,
+            "request_ms": 23.23626
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.419598,
+            "peak_kib": 9500,
+            "request_ms": 22.996205
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.413184,
+            "peak_kib": 9700,
+            "request_ms": 22.658672
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.117212,
+            "peak_kib": 9908,
+            "request_ms": 19.786481
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.600888,
+            "peak_kib": 10840,
+            "request_ms": 20.862298
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.006538,
+            "peak_kib": 10960,
+            "request_ms": 22.64385
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.393368,
+            "peak_kib": 10960,
+            "request_ms": 19.892149
+          }
+        ]
+      },
+      "before": {
+        "help": [
+          {
+            "exit": 0,
+            "elapsed_ms": 1.151379,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.985125,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.282576,
+            "peak_kib": 2240
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.832833,
+            "peak_kib": 2536
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.085542,
+            "peak_kib": 2460
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.078681,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.090983,
+            "peak_kib": 2472
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.377683,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.221911,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.951723,
+            "peak_kib": 2536
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.755773,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.947108,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.95352,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.130577,
+            "peak_kib": 2088
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.942667,
+            "peak_kib": 2352
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.822182,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.960575,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.954922,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.816487,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.051871,
+            "peak_kib": 2452
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.110283,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.073864,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.865681,
+            "peak_kib": 2244
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.347802,
+            "peak_kib": 2528
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 2.099998,
+            "peak_kib": 2428
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.081381,
+            "peak_kib": 2400
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.933079,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.227215,
+            "peak_kib": 2088
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.837026,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.203876,
+            "peak_kib": 2528
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.922415,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.873975,
+            "peak_kib": 2396
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 0.925158,
+            "peak_kib": 2408
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.028945,
+            "peak_kib": 2600
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.123012,
+            "peak_kib": 2088
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 1.156859,
+            "peak_kib": 2536
+          }
+        ],
+        "turn": [
+          {
+            "exit": 0,
+            "elapsed_ms": 33.226027,
+            "peak_kib": 10844,
+            "request_ms": 26.554837
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 31.130647,
+            "peak_kib": 10692,
+            "request_ms": 25.149295
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.391261,
+            "peak_kib": 9672,
+            "request_ms": 20.095894
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.562749,
+            "peak_kib": 10708,
+            "request_ms": 22.685117
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 56.25392,
+            "peak_kib": 10108,
+            "request_ms": 51.039115
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 38.018375,
+            "peak_kib": 10788,
+            "request_ms": 32.455821
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 38.642166,
+            "peak_kib": 9672,
+            "request_ms": 33.880851
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.022319,
+            "peak_kib": 9428,
+            "request_ms": 23.820951
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.610583,
+            "peak_kib": 9804,
+            "request_ms": 20.947372
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.01189,
+            "peak_kib": 10936,
+            "request_ms": 20.749868
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 29.312981,
+            "peak_kib": 9592,
+            "request_ms": 23.234039
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 23.285769,
+            "peak_kib": 11040,
+            "request_ms": 18.789934
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.200951,
+            "peak_kib": 10768,
+            "request_ms": 20.532902
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.650639,
+            "peak_kib": 9776,
+            "request_ms": 22.659939
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.082499,
+            "peak_kib": 10944,
+            "request_ms": 22.773164
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 28.733591,
+            "peak_kib": 9720,
+            "request_ms": 21.881414
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.882107,
+            "peak_kib": 9540,
+            "request_ms": 21.343696
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.505089,
+            "peak_kib": 9988,
+            "request_ms": 22.022525
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.004026,
+            "peak_kib": 9648,
+            "request_ms": 21.09267
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.966626,
+            "peak_kib": 9652,
+            "request_ms": 22.078195
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.868433,
+            "peak_kib": 9732,
+            "request_ms": 23.136678
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.087606,
+            "peak_kib": 10828,
+            "request_ms": 20.938955
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.335748,
+            "peak_kib": 10892,
+            "request_ms": 20.620095
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.268653,
+            "peak_kib": 10860,
+            "request_ms": 19.887581
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.653657,
+            "peak_kib": 9680,
+            "request_ms": 19.288117
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.992123,
+            "peak_kib": 10972,
+            "request_ms": 21.558802
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.076225,
+            "peak_kib": 9956,
+            "request_ms": 19.862295
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.567702,
+            "peak_kib": 10696,
+            "request_ms": 21.873518
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.371653,
+            "peak_kib": 9524,
+            "request_ms": 19.886399
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.792628,
+            "peak_kib": 9592,
+            "request_ms": 20.259527
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 25.5589,
+            "peak_kib": 9820,
+            "request_ms": 20.609578
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 27.076388,
+            "peak_kib": 10892,
+            "request_ms": 18.656675
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 26.931663,
+            "peak_kib": 10904,
+            "request_ms": 20.924289
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 36.621629,
+            "peak_kib": 10892,
+            "request_ms": 31.626673
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 23.999411,
+            "peak_kib": 10796,
+            "request_ms": 19.387265
+          },
+          {
+            "exit": 0,
+            "elapsed_ms": 24.541559,
+            "peak_kib": 10980,
+            "request_ms": 20.279927
+          }
+        ]
+      }
+    },
+    "cpu": {
+      "before": [
+        [
+          1119,
+          0,
+          80,
+          0,
+          0
+        ],
+        [
+          943,
+          715,
+          80,
+          1,
+          0
+        ],
+        [
+          1538,
+          0,
+          81,
+          0,
+          0
+        ],
+        [
+          1662,
+          487,
+          79,
+          0,
+          0
+        ],
+        [
+          1347,
+          1029,
+          80,
+          1,
+          0
+        ],
+        [
+          1109,
+          0,
+          81,
+          0,
+          0
+        ],
+        [
+          1094,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1562,
+          0,
+          80,
+          0,
+          0
+        ],
+        [
+          1492,
+          294,
+          81,
+          0,
+          0
+        ],
+        [
+          1552,
+          153,
+          80,
+          0,
+          0
+        ],
+        [
+          1477,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1413,
+          1087,
+          81,
+          1,
+          0
+        ],
+        [
+          1511,
+          1132,
+          80,
+          0,
+          1
+        ],
+        [
+          1115,
+          0,
+          81,
+          0,
+          0
+        ],
+        [
+          1221,
+          0,
+          80,
+          0,
+          0
+        ],
+        [
+          972,
+          789,
+          83,
+          1,
+          0
+        ],
+        [
+          970,
+          729,
+          80,
+          1,
+          0
+        ],
+        [
+          1280,
+          830,
+          84,
+          1,
+          0
+        ],
+        [
+          1569,
+          1147,
+          80,
+          1,
+          0
+        ],
+        [
+          1168,
+          0,
+          80,
+          0,
+          0
+        ],
+        [
+          1708,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1746,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1340,
+          902,
+          84,
+          0,
+          0
+        ],
+        [
+          2056,
+          1611,
+          84,
+          0,
+          0
+        ],
+        [
+          1671,
+          1171,
+          80,
+          1,
+          0
+        ],
+        [
+          1121,
+          833,
+          80,
+          1,
+          0
+        ],
+        [
+          1171,
+          0,
+          81,
+          0,
+          0
+        ],
+        [
+          1287,
+          612,
+          80,
+          0,
+          0
+        ],
+        [
+          1756,
+          1434,
+          80,
+          0,
+          0
+        ],
+        [
+          1046,
+          775,
+          80,
+          1,
+          0
+        ],
+        [
+          895,
+          662,
+          82,
+          1,
+          0
+        ],
+        [
+          1004,
+          718,
+          81,
+          1,
+          0
+        ],
+        [
+          1007,
+          0,
+          81,
+          0,
+          0
+        ],
+        [
+          951,
+          700,
+          82,
+          1,
+          0
+        ],
+        [
+          929,
+          705,
+          84,
+          1,
+          0
+        ],
+        [
+          1694,
+          981,
+          80,
+          0,
+          1
+        ],
+        [
+          1586,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          964,
+          732,
+          83,
+          1,
+          0
+        ],
+        [
+          880,
+          677,
+          82,
+          1,
+          0
+        ],
+        [
+          1009,
+          759,
+          80,
+          1,
+          0
+        ],
+        [
+          898,
+          0,
+          79,
+          0,
+          0
+        ],
+        [
+          1094,
+          0,
+          80,
+          0,
+          0
+        ],
+        [
+          1316,
+          996,
+          82,
+          1,
+          0
+        ],
+        [
+          975,
+          0,
+          80,
+          0,
+          0
+        ],
+        [
+          1146,
+          692,
+          82,
+          0,
+          0
+        ],
+        [
+          1018,
+          757,
+          81,
+          1,
+          0
+        ],
+        [
+          1078,
+          593,
+          82,
+          0,
+          0
+        ],
+        [
+          814,
+          641,
+          81,
+          1,
+          0
+        ],
+        [
+          1115,
+          665,
+          80,
+          0,
+          1
+        ],
+        [
+          2147,
+          1383,
+          82,
+          1,
+          0
+        ],
+        [
+          1369,
+          795,
+          82,
+          1,
+          0
+        ],
+        [
+          1208,
+          953,
+          82,
+          1,
+          0
+        ],
+        [
+          1124,
+          916,
+          83,
+          1,
+          0
+        ],
+        [
+          1236,
+          858,
+          83,
+          1,
+          0
+        ],
+        [
+          1197,
+          417,
+          82,
+          0,
+          0
+        ],
+        [
+          928,
+          709,
+          81,
+          1,
+          0
+        ],
+        [
+          1046,
+          507,
+          80,
+          0,
+          0
+        ],
+        [
+          1436,
+          920,
+          80,
+          0,
+          0
+        ],
+        [
+          1238,
+          832,
+          83,
+          1,
+          0
+        ],
+        [
+          1091,
+          663,
+          85,
+          1,
+          0
+        ],
+        [
+          1034,
+          729,
+          79,
+          1,
+          0
+        ],
+        [
+          1722,
+          1311,
+          79,
+          1,
+          0
+        ],
+        [
+          1286,
+          840,
+          82,
+          1,
+          0
+        ],
+        [
+          1326,
+          936,
+          84,
+          1,
+          0
+        ],
+        [
+          1121,
+          890,
+          82,
+          1,
+          0
+        ],
+        [
+          979,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1317,
+          300,
+          80,
+          0,
+          1
+        ],
+        [
+          1126,
+          809,
+          84,
+          1,
+          0
+        ],
+        [
+          1030,
+          737,
+          81,
+          1,
+          0
+        ],
+        [
+          1261,
+          1009,
+          85,
+          1,
+          0
+        ],
+        [
+          1129,
+          808,
+          81,
+          0,
+          0
+        ],
+        [
+          1052,
+          737,
+          83,
+          1,
+          0
+        ],
+        [
+          1708,
+          1221,
+          82,
+          0,
+          0
+        ],
+        [
+          1883,
+          1340,
+          85,
+          1,
+          0
+        ],
+        [
+          1571,
+          1090,
+          79,
+          0,
+          0
+        ],
+        [
+          2241,
+          1746,
+          82,
+          0,
+          0
+        ],
+        [
+          1436,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1463,
+          880,
+          81,
+          1,
+          0
+        ],
+        [
+          1098,
+          755,
+          80,
+          0,
+          0
+        ],
+        [
+          936,
+          0,
+          81,
+          0,
+          0
+        ],
+        [
+          876,
+          611,
+          80,
+          1,
+          0
+        ],
+        [
+          1123,
+          0,
+          81,
+          0,
+          0
+        ],
+        [
+          1672,
+          1231,
+          83,
+          1,
+          0
+        ],
+        [
+          1528,
+          181,
+          82,
+          0,
+          1
+        ],
+        [
+          1778,
+          0,
+          79,
+          0,
+          0
+        ],
+        [
+          1012,
+          726,
+          82,
+          1,
+          0
+        ],
+        [
+          952,
+          687,
+          81,
+          1,
+          0
+        ],
+        [
+          1253,
+          0,
+          80,
+          0,
+          0
+        ],
+        [
+          1959,
+          417,
+          82,
+          0,
+          0
+        ],
+        [
+          1383,
+          0,
+          81,
+          0,
+          0
+        ],
+        [
+          1051,
+          731,
+          80,
+          1,
+          0
+        ],
+        [
+          928,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1147,
+          0,
+          81,
+          0,
+          0
+        ],
+        [
+          945,
+          726,
+          81,
+          1,
+          0
+        ],
+        [
+          845,
+          640,
+          82,
+          1,
+          0
+        ],
+        [
+          1510,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1390,
+          896,
+          81,
+          1,
+          0
+        ],
+        [
+          1448,
+          1005,
+          81,
+          0,
+          0
+        ],
+        [
+          1283,
+          697,
+          82,
+          0,
+          0
+        ],
+        [
+          787,
+          626,
+          81,
+          1,
+          0
+        ],
+        [
+          786,
+          615,
+          81,
+          1,
+          0
+        ],
+        [
+          1256,
+          844,
+          82,
+          1,
+          0
+        ],
+        [
+          1501,
+          448,
+          82,
+          0,
+          0
+        ],
+        [
+          1268,
+          812,
+          80,
+          1,
+          0
+        ],
+        [
+          1438,
+          1111,
+          83,
+          1,
+          0
+        ],
+        [
+          1275,
+          966,
+          81,
+          1,
+          0
+        ],
+        [
+          1354,
+          1068,
+          79,
+          1,
+          0
+        ],
+        [
+          1708,
+          1266,
+          82,
+          1,
+          0
+        ],
+        [
+          2341,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1768,
+          1249,
+          83,
+          1,
+          0
+        ],
+        [
+          1886,
+          1057,
+          82,
+          0,
+          0
+        ],
+        [
+          1977,
+          459,
+          82,
+          0,
+          1
+        ],
+        [
+          2279,
+          0,
+          80,
+          0,
+          0
+        ],
+        [
+          1407,
+          938,
+          84,
+          1,
+          0
+        ],
+        [
+          1284,
+          871,
+          81,
+          1,
+          0
+        ],
+        [
+          1445,
+          823,
+          80,
+          1,
+          0
+        ],
+        [
+          1219,
+          381,
+          83,
+          0,
+          0
+        ],
+        [
+          1968,
+          1450,
+          82,
+          0,
+          0
+        ],
+        [
+          1210,
+          815,
+          83,
+          1,
+          0
+        ],
+        [
+          1188,
+          807,
+          80,
+          0,
+          0
+        ],
+        [
+          1146,
+          806,
+          82,
+          1,
+          0
+        ],
+        [
+          904,
+          651,
+          83,
+          1,
+          0
+        ],
+        [
+          1014,
+          263,
+          81,
+          0,
+          0
+        ],
+        [
+          1735,
+          715,
+          82,
+          0,
+          0
+        ],
+        [
+          1747,
+          1108,
+          83,
+          0,
+          0
+        ],
+        [
+          1106,
+          740,
+          83,
+          1,
+          0
+        ],
+        [
+          965,
+          712,
+          83,
+          1,
+          0
+        ],
+        [
+          1186,
+          870,
+          81,
+          1,
+          0
+        ],
+        [
+          2152,
+          1377,
+          82,
+          0,
+          1
+        ],
+        [
+          1764,
+          1225,
+          81,
+          1,
+          0
+        ],
+        [
+          1311,
+          0,
+          79,
+          0,
+          0
+        ],
+        [
+          1667,
+          1176,
+          84,
+          0,
+          0
+        ],
+        [
+          1307,
+          872,
+          81,
+          1,
+          0
+        ],
+        [
+          1546,
+          0,
+          81,
+          0,
+          0
+        ],
+        [
+          1500,
+          905,
+          80,
+          1,
+          0
+        ],
+        [
+          1349,
+          845,
+          80,
+          1,
+          0
+        ],
+        [
+          1130,
+          758,
+          80,
+          1,
+          0
+        ],
+        [
+          1442,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1859,
+          1402,
+          83,
+          1,
+          0
+        ],
+        [
+          1175,
+          845,
+          83,
+          0,
+          0
+        ],
+        [
+          2102,
+          1562,
+          82,
+          1,
+          0
+        ],
+        [
+          1123,
+          788,
+          83,
+          1,
+          0
+        ],
+        [
+          1095,
+          783,
+          80,
+          0,
+          0
+        ],
+        [
+          1690,
+          1170,
+          81,
+          1,
+          1
+        ],
+        [
+          1522,
+          972,
+          81,
+          1,
+          0
+        ],
+        [
+          1694,
+          1146,
+          82,
+          1,
+          0
+        ],
+        [
+          2275,
+          292,
+          81,
+          0,
+          1
+        ],
+        [
+          1180,
+          0,
+          81,
+          0,
+          0
+        ],
+        [
+          1673,
+          0,
+          81,
+          0,
+          0
+        ],
+        [
+          1046,
+          792,
+          80,
+          1,
+          0
+        ],
+        [
+          1159,
+          707,
+          84,
+          0,
+          0
+        ],
+        [
+          1778,
+          970,
+          81,
+          0,
+          0
+        ],
+        [
+          1449,
+          1074,
+          80,
+          1,
+          0
+        ],
+        [
+          1358,
+          1055,
+          80,
+          0,
+          0
+        ],
+        [
+          1576,
+          0,
+          84,
+          0,
+          0
+        ],
+        [
+          1051,
+          785,
+          81,
+          1,
+          0
+        ],
+        [
+          999,
+          744,
+          81,
+          1,
+          0
+        ],
+        [
+          998,
+          763,
+          82,
+          1,
+          0
+        ],
+        [
+          1165,
+          893,
+          79,
+          1,
+          0
+        ],
+        [
+          1158,
+          873,
+          82,
+          1,
+          0
+        ],
+        [
+          1262,
+          986,
+          81,
+          1,
+          0
+        ],
+        [
+          1375,
+          982,
+          82,
+          1,
+          0
+        ],
+        [
+          1332,
+          901,
+          81,
+          1,
+          0
+        ],
+        [
+          974,
+          736,
+          81,
+          1,
+          0
+        ],
+        [
+          943,
+          720,
+          82,
+          1,
+          0
+        ],
+        [
+          1675,
+          627,
+          81,
+          0,
+          0
+        ],
+        [
+          1158,
+          0,
+          84,
+          0,
+          0
+        ],
+        [
+          1684,
+          1178,
+          80,
+          1,
+          0
+        ],
+        [
+          1082,
+          799,
+          81,
+          1,
+          0
+        ],
+        [
+          1170,
+          0,
+          81,
+          0,
+          0
+        ],
+        [
+          1202,
+          872,
+          80,
+          1,
+          0
+        ],
+        [
+          1685,
+          1189,
+          84,
+          1,
+          0
+        ],
+        [
+          1887,
+          1455,
+          83,
+          1,
+          0
+        ],
+        [
+          958,
+          697,
+          81,
+          1,
+          0
+        ],
+        [
+          900,
+          0,
+          80,
+          0,
+          0
+        ],
+        [
+          896,
+          691,
+          82,
+          1,
+          0
+        ],
+        [
+          866,
+          671,
+          80,
+          1,
+          0
+        ],
+        [
+          1970,
+          949,
+          81,
+          0,
+          0
+        ],
+        [
+          1199,
+          831,
+          82,
+          1,
+          0
+        ],
+        [
+          1095,
+          809,
+          82,
+          1,
+          1
+        ],
+        [
+          961,
+          724,
+          82,
+          1,
+          0
+        ],
+        [
+          1532,
+          1108,
+          83,
+          1,
+          0
+        ],
+        [
+          1091,
+          798,
+          81,
+          1,
+          0
+        ],
+        [
+          920,
+          688,
+          80,
+          1,
+          0
+        ],
+        [
+          1930,
+          1665,
+          81,
+          1,
+          0
+        ],
+        [
+          1197,
+          834,
+          81,
+          1,
+          0
+        ],
+        [
+          1118,
+          849,
+          83,
+          1,
+          0
+        ],
+        [
+          1054,
+          811,
+          81,
+          0,
+          0
+        ],
+        [
+          975,
+          760,
+          80,
+          1,
+          0
+        ],
+        [
+          1268,
+          905,
+          81,
+          1,
+          0
+        ],
+        [
+          1384,
+          1021,
+          82,
+          1,
+          0
+        ],
+        [
+          1068,
+          764,
+          83,
+          1,
+          0
+        ],
+        [
+          983,
+          731,
+          84,
+          1,
+          0
+        ],
+        [
+          1231,
+          1012,
+          83,
+          1,
+          0
+        ],
+        [
+          896,
+          683,
+          81,
+          1,
+          0
+        ],
+        [
+          1246,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1427,
+          1070,
+          79,
+          1,
+          0
+        ],
+        [
+          1581,
+          1027,
+          82,
+          1,
+          0
+        ],
+        [
+          1103,
+          771,
+          81,
+          1,
+          0
+        ],
+        [
+          1296,
+          894,
+          80,
+          1,
+          0
+        ]
+      ],
+      "after": [
+        [
+          1084,
+          765,
+          84,
+          1,
+          0
+        ],
+        [
+          1090,
+          0,
+          85,
+          0,
+          0
+        ],
+        [
+          2045,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1534,
+          1106,
+          83,
+          1,
+          0
+        ],
+        [
+          1502,
+          1139,
+          84,
+          1,
+          0
+        ],
+        [
+          1562,
+          941,
+          83,
+          1,
+          0
+        ],
+        [
+          1074,
+          241,
+          85,
+          0,
+          0
+        ],
+        [
+          1227,
+          0,
+          86,
+          0,
+          0
+        ],
+        [
+          1233,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1354,
+          1018,
+          83,
+          1,
+          0
+        ],
+        [
+          1998,
+          975,
+          85,
+          0,
+          0
+        ],
+        [
+          1734,
+          1260,
+          84,
+          1,
+          0
+        ],
+        [
+          1750,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1592,
+          423,
+          83,
+          0,
+          0
+        ],
+        [
+          1028,
+          730,
+          82,
+          0,
+          0
+        ],
+        [
+          928,
+          718,
+          82,
+          1,
+          0
+        ],
+        [
+          829,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1481,
+          1085,
+          85,
+          1,
+          0
+        ],
+        [
+          1389,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1079,
+          796,
+          83,
+          1,
+          0
+        ],
+        [
+          1881,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1625,
+          1255,
+          85,
+          1,
+          0
+        ],
+        [
+          1899,
+          0,
+          85,
+          0,
+          0
+        ],
+        [
+          2263,
+          1462,
+          84,
+          0,
+          0
+        ],
+        [
+          1347,
+          883,
+          84,
+          1,
+          0
+        ],
+        [
+          1158,
+          831,
+          83,
+          1,
+          0
+        ],
+        [
+          1111,
+          793,
+          85,
+          1,
+          0
+        ],
+        [
+          1010,
+          764,
+          82,
+          1,
+          0
+        ],
+        [
+          2345,
+          1088,
+          86,
+          0,
+          0
+        ],
+        [
+          1310,
+          972,
+          84,
+          1,
+          0
+        ],
+        [
+          939,
+          0,
+          84,
+          0,
+          0
+        ],
+        [
+          1023,
+          758,
+          82,
+          1,
+          0
+        ],
+        [
+          1324,
+          826,
+          85,
+          1,
+          0
+        ],
+        [
+          984,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          920,
+          696,
+          85,
+          1,
+          0
+        ],
+        [
+          1595,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1444,
+          1101,
+          85,
+          1,
+          0
+        ],
+        [
+          1134,
+          830,
+          83,
+          1,
+          0
+        ],
+        [
+          1012,
+          754,
+          82,
+          1,
+          0
+        ],
+        [
+          1361,
+          320,
+          84,
+          0,
+          0
+        ],
+        [
+          913,
+          0,
+          85,
+          0,
+          0
+        ],
+        [
+          1465,
+          1165,
+          83,
+          1,
+          0
+        ],
+        [
+          1508,
+          1057,
+          85,
+          1,
+          1
+        ],
+        [
+          1081,
+          801,
+          82,
+          1,
+          0
+        ],
+        [
+          983,
+          733,
+          82,
+          1,
+          0
+        ],
+        [
+          956,
+          0,
+          84,
+          0,
+          0
+        ],
+        [
+          1228,
+          1029,
+          83,
+          1,
+          0
+        ],
+        [
+          859,
+          670,
+          82,
+          1,
+          0
+        ],
+        [
+          1362,
+          1070,
+          84,
+          1,
+          0
+        ],
+        [
+          1979,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          959,
+          504,
+          83,
+          0,
+          0
+        ],
+        [
+          1135,
+          923,
+          85,
+          1,
+          0
+        ],
+        [
+          1196,
+          988,
+          83,
+          1,
+          1
+        ],
+        [
+          1043,
+          826,
+          82,
+          1,
+          0
+        ],
+        [
+          999,
+          0,
+          85,
+          0,
+          0
+        ],
+        [
+          911,
+          658,
+          85,
+          1,
+          0
+        ],
+        [
+          1445,
+          0,
+          84,
+          0,
+          0
+        ],
+        [
+          994,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1062,
+          749,
+          83,
+          1,
+          0
+        ],
+        [
+          1113,
+          809,
+          83,
+          1,
+          0
+        ],
+        [
+          1152,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1485,
+          588,
+          84,
+          0,
+          0
+        ],
+        [
+          1152,
+          234,
+          82,
+          0,
+          1
+        ],
+        [
+          1335,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1034,
+          727,
+          84,
+          1,
+          0
+        ],
+        [
+          899,
+          659,
+          85,
+          1,
+          0
+        ],
+        [
+          1145,
+          0,
+          85,
+          0,
+          0
+        ],
+        [
+          1414,
+          816,
+          84,
+          1,
+          0
+        ],
+        [
+          881,
+          659,
+          83,
+          1,
+          0
+        ],
+        [
+          1032,
+          802,
+          84,
+          1,
+          0
+        ],
+        [
+          2393,
+          1723,
+          83,
+          0,
+          0
+        ],
+        [
+          1172,
+          807,
+          82,
+          0,
+          0
+        ],
+        [
+          1549,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          2841,
+          2086,
+          84,
+          1,
+          0
+        ],
+        [
+          1080,
+          730,
+          85,
+          1,
+          0
+        ],
+        [
+          1137,
+          0,
+          85,
+          0,
+          0
+        ],
+        [
+          1551,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1422,
+          0,
+          86,
+          0,
+          0
+        ],
+        [
+          1095,
+          690,
+          83,
+          1,
+          0
+        ],
+        [
+          951,
+          646,
+          81,
+          1,
+          0
+        ],
+        [
+          1344,
+          1047,
+          83,
+          1,
+          0
+        ],
+        [
+          1089,
+          733,
+          84,
+          1,
+          0
+        ],
+        [
+          1267,
+          0,
+          84,
+          0,
+          0
+        ],
+        [
+          1395,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1824,
+          760,
+          82,
+          0,
+          1
+        ],
+        [
+          1265,
+          789,
+          82,
+          1,
+          0
+        ],
+        [
+          965,
+          670,
+          81,
+          1,
+          0
+        ],
+        [
+          1044,
+          755,
+          81,
+          1,
+          0
+        ],
+        [
+          1949,
+          1335,
+          81,
+          0,
+          0
+        ],
+        [
+          1189,
+          561,
+          83,
+          0,
+          0
+        ],
+        [
+          888,
+          650,
+          82,
+          1,
+          0
+        ],
+        [
+          916,
+          676,
+          84,
+          1,
+          0
+        ],
+        [
+          1024,
+          750,
+          82,
+          1,
+          0
+        ],
+        [
+          912,
+          685,
+          83,
+          1,
+          0
+        ],
+        [
+          788,
+          611,
+          82,
+          1,
+          0
+        ],
+        [
+          994,
+          660,
+          83,
+          0,
+          0
+        ],
+        [
+          1208,
+          636,
+          82,
+          0,
+          0
+        ],
+        [
+          1179,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1128,
+          799,
+          84,
+          1,
+          0
+        ],
+        [
+          913,
+          721,
+          81,
+          1,
+          0
+        ],
+        [
+          1002,
+          688,
+          83,
+          1,
+          0
+        ],
+        [
+          1047,
+          0,
+          84,
+          0,
+          0
+        ],
+        [
+          1605,
+          0,
+          84,
+          0,
+          0
+        ],
+        [
+          1882,
+          1266,
+          83,
+          1,
+          0
+        ],
+        [
+          1655,
+          754,
+          83,
+          0,
+          0
+        ],
+        [
+          1547,
+          1193,
+          83,
+          1,
+          0
+        ],
+        [
+          1056,
+          729,
+          84,
+          1,
+          0
+        ],
+        [
+          1528,
+          1221,
+          84,
+          0,
+          0
+        ],
+        [
+          2583,
+          1384,
+          83,
+          0,
+          0
+        ],
+        [
+          2645,
+          1147,
+          83,
+          0,
+          0
+        ],
+        [
+          1546,
+          940,
+          84,
+          1,
+          0
+        ],
+        [
+          1307,
+          880,
+          83,
+          1,
+          0
+        ],
+        [
+          2793,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1802,
+          1168,
+          84,
+          0,
+          1
+        ],
+        [
+          1388,
+          944,
+          83,
+          1,
+          0
+        ],
+        [
+          1437,
+          838,
+          84,
+          0,
+          0
+        ],
+        [
+          1660,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          2522,
+          1165,
+          83,
+          0,
+          0
+        ],
+        [
+          1248,
+          801,
+          83,
+          1,
+          0
+        ],
+        [
+          1069,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1004,
+          728,
+          84,
+          1,
+          0
+        ],
+        [
+          937,
+          671,
+          86,
+          1,
+          0
+        ],
+        [
+          1324,
+          834,
+          81,
+          1,
+          0
+        ],
+        [
+          1118,
+          768,
+          87,
+          1,
+          0
+        ],
+        [
+          1155,
+          790,
+          85,
+          1,
+          0
+        ],
+        [
+          1188,
+          883,
+          84,
+          1,
+          1
+        ],
+        [
+          1002,
+          728,
+          82,
+          1,
+          0
+        ],
+        [
+          1174,
+          787,
+          84,
+          1,
+          0
+        ],
+        [
+          1828,
+          1189,
+          85,
+          0,
+          0
+        ],
+        [
+          2270,
+          993,
+          82,
+          0,
+          0
+        ],
+        [
+          1595,
+          973,
+          85,
+          1,
+          0
+        ],
+        [
+          1528,
+          1044,
+          85,
+          1,
+          0
+        ],
+        [
+          1624,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1554,
+          918,
+          83,
+          1,
+          0
+        ],
+        [
+          2000,
+          1315,
+          85,
+          0,
+          0
+        ],
+        [
+          1846,
+          1086,
+          84,
+          1,
+          0
+        ],
+        [
+          1225,
+          858,
+          84,
+          1,
+          0
+        ],
+        [
+          1439,
+          957,
+          82,
+          1,
+          0
+        ],
+        [
+          1608,
+          971,
+          84,
+          1,
+          0
+        ],
+        [
+          1318,
+          858,
+          83,
+          1,
+          0
+        ],
+        [
+          1833,
+          1098,
+          86,
+          1,
+          0
+        ],
+        [
+          1192,
+          811,
+          82,
+          1,
+          0
+        ],
+        [
+          1133,
+          809,
+          81,
+          1,
+          0
+        ],
+        [
+          1393,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1796,
+          1226,
+          81,
+          1,
+          0
+        ],
+        [
+          1430,
+          868,
+          82,
+          1,
+          0
+        ],
+        [
+          1655,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1303,
+          970,
+          83,
+          1,
+          0
+        ],
+        [
+          1657,
+          672,
+          84,
+          0,
+          0
+        ],
+        [
+          1382,
+          0,
+          84,
+          0,
+          0
+        ],
+        [
+          1234,
+          873,
+          84,
+          1,
+          0
+        ],
+        [
+          1125,
+          0,
+          85,
+          0,
+          0
+        ],
+        [
+          1078,
+          801,
+          83,
+          1,
+          0
+        ],
+        [
+          993,
+          733,
+          84,
+          1,
+          0
+        ],
+        [
+          1185,
+          871,
+          83,
+          1,
+          0
+        ],
+        [
+          1089,
+          821,
+          84,
+          1,
+          0
+        ],
+        [
+          1104,
+          853,
+          83,
+          1,
+          0
+        ],
+        [
+          1010,
+          760,
+          83,
+          1,
+          0
+        ],
+        [
+          1885,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1427,
+          986,
+          84,
+          1,
+          0
+        ],
+        [
+          1545,
+          1083,
+          82,
+          0,
+          0
+        ],
+        [
+          1830,
+          471,
+          84,
+          0,
+          0
+        ],
+        [
+          1116,
+          228,
+          84,
+          0,
+          0
+        ],
+        [
+          1037,
+          768,
+          83,
+          1,
+          0
+        ],
+        [
+          1932,
+          1339,
+          84,
+          1,
+          0
+        ],
+        [
+          1502,
+          904,
+          82,
+          1,
+          0
+        ],
+        [
+          1086,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1318,
+          961,
+          84,
+          1,
+          0
+        ],
+        [
+          1026,
+          598,
+          82,
+          0,
+          0
+        ],
+        [
+          1074,
+          816,
+          84,
+          1,
+          0
+        ],
+        [
+          1778,
+          149,
+          85,
+          0,
+          1
+        ],
+        [
+          2126,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1552,
+          450,
+          82,
+          0,
+          0
+        ],
+        [
+          1059,
+          775,
+          84,
+          1,
+          0
+        ],
+        [
+          1345,
+          1012,
+          85,
+          1,
+          1
+        ],
+        [
+          961,
+          711,
+          82,
+          1,
+          0
+        ],
+        [
+          895,
+          700,
+          85,
+          1,
+          0
+        ],
+        [
+          1797,
+          0,
+          86,
+          0,
+          0
+        ],
+        [
+          997,
+          744,
+          84,
+          1,
+          0
+        ],
+        [
+          907,
+          697,
+          84,
+          1,
+          0
+        ],
+        [
+          975,
+          771,
+          83,
+          0,
+          0
+        ],
+        [
+          1133,
+          875,
+          82,
+          1,
+          0
+        ],
+        [
+          958,
+          717,
+          84,
+          1,
+          0
+        ],
+        [
+          1004,
+          792,
+          83,
+          1,
+          0
+        ],
+        [
+          2772,
+          0,
+          85,
+          0,
+          0
+        ],
+        [
+          1690,
+          1174,
+          84,
+          1,
+          0
+        ],
+        [
+          1387,
+          1067,
+          84,
+          1,
+          0
+        ],
+        [
+          1978,
+          1453,
+          82,
+          1,
+          0
+        ],
+        [
+          1502,
+          157,
+          84,
+          0,
+          0
+        ],
+        [
+          1150,
+          825,
+          83,
+          0,
+          0
+        ],
+        [
+          1336,
+          0,
+          82,
+          0,
+          0
+        ],
+        [
+          1080,
+          781,
+          82,
+          1,
+          0
+        ],
+        [
+          1122,
+          773,
+          84,
+          1,
+          0
+        ],
+        [
+          1079,
+          772,
+          86,
+          1,
+          0
+        ],
+        [
+          1151,
+          972,
+          84,
+          1,
+          0
+        ],
+        [
+          878,
+          655,
+          82,
+          1,
+          0
+        ],
+        [
+          2095,
+          1111,
+          84,
+          0,
+          0
+        ],
+        [
+          2103,
+          1398,
+          82,
+          1,
+          0
+        ],
+        [
+          1455,
+          0,
+          83,
+          0,
+          0
+        ],
+        [
+          1595,
+          1187,
+          82,
+          1,
+          0
+        ]
+      ]
+    }
+  },
+  "experiments": {
+    "initial": {
+      "proxy": {
+        "proxy1": {
+          "after": [
+            48.893,
+            48.887,
+            49.247,
+            46.55,
+            46.083,
+            45.347,
+            46.783,
+            46.4,
+            55.49
+          ],
+          "before": [
+            51.01,
+            52.627,
+            53.15,
+            51.327,
+            51.073,
+            48.94,
+            53.207,
+            51.917,
+            51.913
+          ]
+        },
+        "proxy13": {
+          "after": [
+            13.247,
+            13.103,
+            14.297,
+            20.313,
+            13.273,
+            13.56,
+            13.59,
+            13.36,
+            13.67
+          ],
+          "before": [
+            24.627,
+            24.247,
+            27.893,
+            25.783,
+            25.467,
+            24.67,
+            23.46,
+            28.29,
+            26.583
+          ]
+        },
+        "proxy4096": {
+          "after": [
+            7.087,
+            7.063,
+            7.907,
+            7.083,
+            6.723,
+            7.253,
+            8.71,
+            10.75,
+            7.49
+          ],
+          "before": [
+            15.807,
+            16.79,
+            25.767,
+            15.217,
+            15.04,
+            14.887,
+            18.06,
+            17.297,
+            15.79
+          ]
+        },
+        "proxy9000": {
+          "after": [
+            6.797,
+            6.767,
+            7.553,
+            7.157,
+            6.75,
+            6.483,
+            6.62,
+            6.903,
+            7.5
+          ],
+          "before": [
+            14.96,
+            16.967,
+            15.38,
+            14.86,
+            16.733,
+            20.683,
+            15.077,
+            15.15,
+            20.933
+          ]
+        }
+      },
+      "codec": {
+        "bed4": {
+          "after": [
+            0.10657,
+            0.10457,
+            0.10781,
+            0.10362,
+            0.10046,
+            0.10808,
+            0.10101,
+            0.10306,
+            0.1055
+          ],
+          "before": [
+            0.09513,
+            0.09719,
+            0.09546,
+            0.10991,
+            0.09037,
+            0.11214,
+            0.09389,
+            0.09592,
+            0.09781
+          ]
+        },
+        "bed256": {
+          "after": [
+            0.51147,
+            0.59521,
+            0.51123,
+            0.71826,
+            0.47998,
+            0.54419,
+            0.48877,
+            0.49194,
+            0.52124
+          ],
+          "before": [
+            3.1001,
+            3.18164,
+            3.44629,
+            3.5752,
+            3.50269,
+            3.54956,
+            3.11182,
+            3.32056,
+            3.44653
+          ]
+        },
+        "bed65536": {
+          "after": [
+            104.625,
+            122.1875,
+            104.375,
+            150.5625,
+            99.3125,
+            115.9375,
+            97.3125,
+            122.8125,
+            103.625
+          ],
+          "before": [
+            864.125,
+            906.25,
+            961.375,
+            905.1875,
+            868.125,
+            959.0,
+            800.625,
+            830.5,
+            807.6875
+          ]
+        },
+        "jwt": {
+          "after": [
+            0.43537,
+            0.4153,
+            0.43137,
+            0.41567,
+            0.39757,
+            0.47543,
+            0.41893,
+            0.41233,
+            0.4361
+          ],
+          "before": [
+            0.46683,
+            0.4949,
+            0.46573,
+            0.4678,
+            0.51453,
+            0.4635,
+            0.41487,
+            0.4609,
+            0.44537
+          ]
+        },
+        "key12": {
+          "after": [
+            0.00217,
+            0.00205,
+            0.00196,
+            0.00183,
+            0.00285,
+            0.00183,
+            0.00183,
+            0.00183,
+            0.0019
+          ],
+          "before": [
+            0.00955,
+            0.01027,
+            0.00967,
+            0.01451,
+            0.01118,
+            0.00949,
+            0.01568,
+            0.01092,
+            0.01029
+          ]
+        },
+        "key128": {
+          "after": [
+            0.00626,
+            0.00564,
+            0.00536,
+            0.00462,
+            0.00732,
+            0.00556,
+            0.00572,
+            0.00559,
+            0.00434
+          ],
+          "before": [
+            0.05522,
+            0.0586,
+            0.05785,
+            0.05147,
+            0.06137,
+            0.0517,
+            0.05204,
+            0.05397,
+            0.055
+          ]
+        },
+        "key320": {
+          "after": [
+            0.15856,
+            0.15724,
+            0.15159,
+            0.15739,
+            0.15297,
+            0.15271,
+            0.16131,
+            0.15839,
+            0.1535
+          ],
+          "before": [
+            0.17819,
+            0.18024,
+            0.18907,
+            0.17824,
+            0.24201,
+            0.18507,
+            0.17683,
+            0.18623,
+            0.1838
+          ]
+        }
+      }
+    },
+    "initial-sse": {
+      "sse1": {
+        "after": [
+          108.18,
+          112.832,
+          111.206,
+          106.574,
+          110.694,
+          111.35,
+          120.194,
+          111.144,
+          120.426
+        ],
+        "before": [
+          88.83,
+          100.054,
+          101.27,
+          89.148,
+          87.868,
+          96.068,
+          98.196,
+          90.228,
+          94.716
+        ]
+      },
+      "sse13": {
+        "after": [
+          10.618,
+          10.294,
+          12.554,
+          15.554,
+          10.964,
+          15.252,
+          11.69,
+          10.01,
+          11.936
+        ],
+        "before": [
+          76.342,
+          75.762,
+          79.544,
+          74.104,
+          73.316,
+          84.196,
+          75.846,
+          73.274,
+          71.062
+        ]
+      },
+      "sse4096": {
+        "after": [
+          1.07,
+          1.034,
+          1.096,
+          1.506,
+          1.232,
+          1.372,
+          1.312,
+          1.056,
+          4.626
+        ],
+        "before": [
+          79.564,
+          78.648,
+          73.064,
+          67.742,
+          73.816,
+          83.836,
+          74.8,
+          74.586,
+          71.45
+        ]
+      },
+      "sse9000": {
+        "after": [
+          1.122,
+          1.058,
+          1.03,
+          1.7,
+          1.166,
+          1.306,
+          1.266,
+          1.178,
+          1.812
+        ],
+        "before": [
+          89.874,
+          75.608,
+          77.444,
+          75.328,
+          103.336,
+          72.55,
+          74.436,
+          74.594,
+          73.428
+        ]
+      }
+    },
+    "initial-arm": {
+      "arm32": {
+        "proxy1": {
+          "after": [
+            738.313,
+            709.893,
+            717.237,
+            677.907,
+            783.707,
+            724.043,
+            709.847,
+            784.273,
+            787.143
+          ],
+          "before": [
+            731.36,
+            743.81,
+            706.207,
+            733.677,
+            739.257,
+            715.52,
+            755.14,
+            1305.727,
+            824.21
+          ]
+        },
+        "proxy13": {
+          "after": [
+            400.737,
+            355.153,
+            364.317,
+            376.46,
+            357.86,
+            355.38,
+            364.683,
+            375.167,
+            423.32
+          ],
+          "before": [
+            330.85,
+            341.93,
+            356.627,
+            324.053,
+            327.317,
+            339.817,
+            364.76,
+            520.59,
+            361.307
+          ]
+        },
+        "proxy4096": {
+          "after": [
+            206.89,
+            189.273,
+            196.087,
+            202.043,
+            199.35,
+            205.51,
+            201.427,
+            185.583,
+            211.29
+          ],
+          "before": [
+            286.207,
+            299.203,
+            312.6,
+            316.587,
+            307.883,
+            284.453,
+            392.323,
+            381.627,
+            340.943
+          ]
+        },
+        "proxy9000": {
+          "after": [
+            153.33,
+            175.043,
+            145.33,
+            151.1,
+            156.437,
+            164.4,
+            168.443,
+            150.26,
+            169.583
+          ],
+          "before": [
+            326.873,
+            296.59,
+            299.01,
+            288.32,
+            332.927,
+            292.527,
+            406.667,
+            347.157,
+            341.17
+          ]
+        }
+      },
+      "arm64": {
+        "proxy1": {
+          "after": [
+            655.203,
+            668.983,
+            666.34,
+            656.67,
+            706.343,
+            652.797,
+            668.92,
+            1798.117,
+            1040.07
+          ],
+          "before": [
+            686.38,
+            669.903,
+            686.923,
+            672.533,
+            671.373,
+            715.97,
+            693.807,
+            705.42,
+            952.827
+          ]
+        },
+        "proxy13": {
+          "after": [
+            354.17,
+            317.347,
+            341.323,
+            325.857,
+            405.46,
+            324.427,
+            319.61,
+            412.9,
+            467.317
+          ],
+          "before": [
+            325.5,
+            331.06,
+            326.227,
+            358.243,
+            319.623,
+            356.697,
+            332.37,
+            354.703,
+            493.187
+          ]
+        },
+        "proxy4096": {
+          "after": [
+            173.4,
+            171.527,
+            193.823,
+            166.847,
+            161.577,
+            199.993,
+            162.573,
+            230.757,
+            234.427
+          ],
+          "before": [
+            297.617,
+            315.073,
+            291.883,
+            296.843,
+            302.82,
+            306.68,
+            349.857,
+            433.957,
+            401.287
+          ]
+        },
+        "proxy9000": {
+          "after": [
+            166.423,
+            141.09,
+            141.513,
+            139.867,
+            144.98,
+            139.463,
+            146.95,
+            189.95,
+            197.873
+          ],
+          "before": [
+            292.607,
+            293.673,
+            317.34,
+            293.797,
+            296.69,
+            346.05,
+            324.81,
+            474.767,
+            492.58
+          ]
+        }
+      }
+    },
+    "short-arm": {
+      "arm32": {
+        "proxy1": {
+          "after": [
+            747.167,
+            743.16,
+            754.317,
+            791.693,
+            764.89,
+            823.973,
+            1301.433,
+            771.027,
+            754.813
+          ],
+          "before": [
+            758.273,
+            742.683,
+            758.707,
+            761.753,
+            748.963,
+            737.583,
+            836.723,
+            767.313,
+            804.3
+          ]
+        },
+        "proxy13": {
+          "after": [
+            347.62,
+            338.147,
+            338.597,
+            331.76,
+            348.063,
+            463.613,
+            545.417,
+            326.03,
+            382.283
+          ],
+          "before": [
+            362.897,
+            378.13,
+            355.687,
+            354.98,
+            351.16,
+            397.747,
+            358.717,
+            353.76,
+            338.157
+          ]
+        },
+        "proxy4096": {
+          "after": [
+            216.03,
+            208.637,
+            193.717,
+            219.027,
+            203.467,
+            332.75,
+            325.263,
+            217.27,
+            206.307
+          ],
+          "before": [
+            323.363,
+            311.547,
+            292.09,
+            340.393,
+            327.24,
+            317.107,
+            358.463,
+            311.353,
+            381.193
+          ]
+        },
+        "proxy9000": {
+          "after": [
+            167.16,
+            161.407,
+            160.713,
+            163.203,
+            179.803,
+            291.94,
+            210.687,
+            186.847,
+            194.967
+          ],
+          "before": [
+            298.657,
+            312.527,
+            314.843,
+            311.42,
+            303.203,
+            326.287,
+            327.883,
+            313.22,
+            329.077
+          ]
+        }
+      },
+      "arm64": {
+        "proxy1": {
+          "after": [
+            701.987,
+            778.35,
+            736.313,
+            723.87,
+            666.477,
+            669.713,
+            776.243,
+            752.783,
+            691.837
+          ],
+          "before": [
+            674.667,
+            953.1,
+            684.743,
+            670.77,
+            669.6,
+            669.253,
+            1025.453,
+            864.51,
+            698.113
+          ]
+        },
+        "proxy13": {
+          "after": [
+            291.963,
+            342.163,
+            318.737,
+            306.35,
+            288.65,
+            330.44,
+            390.903,
+            299.813,
+            317.893
+          ],
+          "before": [
+            324.853,
+            527.5,
+            358.067,
+            346.803,
+            322.223,
+            338.393,
+            443.79,
+            354.213,
+            347.92
+          ]
+        },
+        "proxy4096": {
+          "after": [
+            176.15,
+            201.66,
+            178.37,
+            192.627,
+            187.747,
+            173.04,
+            250.04,
+            173.187,
+            171.083
+          ],
+          "before": [
+            287.387,
+            399.367,
+            298.173,
+            314.93,
+            286.843,
+            301.207,
+            356.477,
+            354.833,
+            308.097
+          ]
+        },
+        "proxy9000": {
+          "after": [
+            136.03,
+            153.2,
+            131.413,
+            132.99,
+            132.453,
+            155.797,
+            525.753,
+            138.76,
+            138.01
+          ],
+          "before": [
+            380.573,
+            402.203,
+            289.757,
+            318.697,
+            312.79,
+            305.78,
+            383.56,
+            371.943,
+            322.537
+          ]
+        }
+      }
+    }
+  },
+  "windows": {
+    "median_us": {
+      "proxy1": {
+        "after": 126.667,
+        "before": 130.0
+      },
+      "proxy13": {
+        "after": 40.0,
+        "before": 63.333
+      },
+      "proxy4096": {
+        "after": 20.0,
+        "before": 40.0
+      },
+      "proxy9000": {
+        "after": 13.333,
+        "before": 36.667
+      }
+    },
+    "samples_us": {
+      "proxy1": {
+        "after": [
+          140.0,
+          130.0,
+          126.667,
+          100.0,
+          93.333,
+          193.333,
+          123.333,
+          110.0,
+          136.667
+        ],
+        "before": [
+          120.0,
+          110.0,
+          130.0,
+          130.0,
+          123.333,
+          203.333,
+          143.333,
+          150.0,
+          153.333
+        ]
+      },
+      "proxy13": {
+        "after": [
+          50.0,
+          36.667,
+          36.667,
+          33.333,
+          33.333,
+          66.667,
+          53.333,
+          40.0,
+          40.0
+        ],
+        "before": [
+          66.667,
+          43.333,
+          43.333,
+          66.667,
+          53.333,
+          70.0,
+          63.333,
+          56.667,
+          63.333
+        ]
+      },
+      "proxy4096": {
+        "after": [
+          20.0,
+          20.0,
+          13.333,
+          13.333,
+          13.333,
+          30.0,
+          23.333,
+          20.0,
+          20.0
+        ],
+        "before": [
+          40.0,
+          36.667,
+          36.667,
+          40.0,
+          33.333,
+          46.667,
+          50.0,
+          40.0,
+          46.667
+        ]
+      },
+      "proxy9000": {
+        "after": [
+          16.667,
+          10.0,
+          13.333,
+          10.0,
+          10.0,
+          30.0,
+          20.0,
+          13.333,
+          13.333
+        ],
+        "before": [
+          36.667,
+          33.333,
+          43.333,
+          33.333,
+          33.333,
+          46.667,
+          50.0,
+          36.667,
+          46.667
+        ]
+      }
+    }
+  },
+  "arm32": {
+    "median_us": {
+      "proxy1": {
+        "after": 694.793,
+        "before": 727.257
+      },
+      "proxy13": {
+        "after": 328.737,
+        "before": 338.533
+      },
+      "proxy4096": {
+        "after": 191.47,
+        "before": 301.163
+      },
+      "proxy9000": {
+        "after": 155.263,
+        "before": 306.027
+      }
+    },
+    "samples_us": {
+      "proxy1": {
+        "after": [
+          723.837,
+          701.543,
+          724.507,
+          701.6,
+          686.263,
+          678.447,
+          690.553,
+          694.793,
+          693.713
+        ],
+        "before": [
+          732.92,
+          714.597,
+          788.693,
+          739.267,
+          712.027,
+          708.963,
+          724.527,
+          729.403,
+          727.257
+        ]
+      },
+      "proxy13": {
+        "after": [
+          338.747,
+          309.617,
+          372.663,
+          315.673,
+          328.737,
+          343.123,
+          313.067,
+          330.21,
+          320.447
+        ],
+        "before": [
+          338.73,
+          327.58,
+          351.407,
+          337.117,
+          330.513,
+          339.877,
+          338.533,
+          340.18,
+          326.88
+        ]
+      },
+      "proxy4096": {
+        "after": [
+          201.393,
+          191.3,
+          197.373,
+          191.47,
+          189.187,
+          195.9,
+          192.61,
+          190.447,
+          191.087
+        ],
+        "before": [
+          295.54,
+          296.0,
+          315.61,
+          301.54,
+          328.217,
+          301.163,
+          307.363,
+          285.383,
+          296.167
+        ]
+      },
+      "proxy9000": {
+        "after": [
+          159.753,
+          158.45,
+          162.307,
+          152.283,
+          159.94,
+          150.49,
+          149.563,
+          151.597,
+          155.263
+        ],
+        "before": [
+          299.27,
+          316.473,
+          314.043,
+          305.957,
+          313.937,
+          306.027,
+          306.75,
+          287.11,
+          292.19
+        ]
+      }
+    }
+  },
+  "arm64": {
+    "median_us": {
+      "proxy1": {
+        "after": 711.113,
+        "before": 770.433
+      },
+      "proxy13": {
+        "after": 322.007,
+        "before": 380.297
+      },
+      "proxy4096": {
+        "after": 188.05,
+        "before": 349.71
+      },
+      "proxy9000": {
+        "after": 140.36,
+        "before": 328.87
+      }
+    },
+    "samples_us": {
+      "proxy1": {
+        "after": [
+          1160.343,
+          861.29,
+          776.457,
+          684.033,
+          711.113,
+          775.05,
+          682.367,
+          682.447,
+          694.053
+        ],
+        "before": [
+          1063.873,
+          908.25,
+          787.71,
+          852.16,
+          770.433,
+          673.06,
+          707.99,
+          725.877,
+          764.8
+        ]
+      },
+      "proxy13": {
+        "after": [
+          845.06,
+          346.887,
+          376.753,
+          308.533,
+          312.073,
+          325.053,
+          322.007,
+          308.013,
+          314.83
+        ],
+        "before": [
+          399.147,
+          453.663,
+          380.297,
+          443.357,
+          356.547,
+          349.74,
+          327.337,
+          348.097,
+          624.187
+        ]
+      },
+      "proxy4096": {
+        "after": [
+          315.613,
+          201.82,
+          208.777,
+          198.757,
+          173.04,
+          172.553,
+          169.027,
+          172.717,
+          188.05
+        ],
+        "before": [
+          457.103,
+          455.697,
+          349.71,
+          407.83,
+          306.217,
+          321.053,
+          302.59,
+          296.447,
+          480.813
+        ]
+      },
+      "proxy9000": {
+        "after": [
+          221.84,
+          187.45,
+          144.39,
+          130.113,
+          137.947,
+          140.36,
+          136.8,
+          149.853,
+          134.563
+        ],
+        "before": [
+          377.587,
+          368.943,
+          328.87,
+          334.497,
+          318.5,
+          297.77,
+          320.077,
+          295.143,
+          525.54
+        ]
+      }
+    }
+  },
+  "proxy": {
+    "median_us": {
+      "proxy1": {
+        "after": 49.483,
+        "before": 53.0
+      },
+      "proxy13": {
+        "after": 16.337,
+        "before": 25.563
+      },
+      "proxy4096": {
+        "after": 7.937,
+        "before": 16.33
+      },
+      "proxy9000": {
+        "after": 7.38,
+        "before": 16.973
+      }
+    },
+    "samples_us": {
+      "proxy1": {
+        "after": [
+          48.697,
+          47.91,
+          49.577,
+          49.483,
+          46.843,
+          54.897,
+          52.66,
+          58.543,
+          45.787
+        ],
+        "before": [
+          54.977,
+          50.483,
+          53.0,
+          47.58,
+          58.48,
+          54.87,
+          51.683,
+          52.157,
+          61.747
+        ]
+      },
+      "proxy13": {
+        "after": [
+          14.277,
+          16.653,
+          13.22,
+          15.233,
+          16.623,
+          23.0,
+          16.337,
+          13.927,
+          17.107
+        ],
+        "before": [
+          27.103,
+          27.287,
+          24.66,
+          25.563,
+          24.0,
+          24.967,
+          24.76,
+          31.013,
+          30.593
+        ]
+      },
+      "proxy4096": {
+        "after": [
+          7.14,
+          6.917,
+          6.763,
+          8.333,
+          11.447,
+          7.937,
+          12.8,
+          8.313,
+          7.073
+        ],
+        "before": [
+          15.743,
+          15.053,
+          15.33,
+          19.317,
+          18.147,
+          16.33,
+          22.337,
+          18.197,
+          15.687
+        ]
+      },
+      "proxy9000": {
+        "after": [
+          6.813,
+          6.093,
+          7.727,
+          9.593,
+          8.447,
+          7.38,
+          8.877,
+          7.173,
+          6.663
+        ],
+        "before": [
+          15.193,
+          15.247,
+          24.257,
+          23.94,
+          16.547,
+          16.423,
+          18.45,
+          16.973,
+          18.003
+        ]
+      }
+    }
+  },
+  "codec": {
+    "median_us": {
+      "bed4": {
+        "after": 0.08306,
+        "before": 0.0974
+      },
+      "bed256": {
+        "after": 0.52173,
+        "before": 3.26221
+      },
+      "bed65536": {
+        "after": 111.0625,
+        "before": 899.8125
+      },
+      "jwt": {
+        "after": 0.4376,
+        "before": 0.45267
+      },
+      "key12": {
+        "after": 0.00183,
+        "before": 0.00966
+      },
+      "key128": {
+        "after": 0.00534,
+        "before": 0.05431
+      },
+      "key320": {
+        "after": 0.1576,
+        "before": 0.18069
+      }
+    },
+    "samples_us": {
+      "bed4": {
+        "after": [
+          0.0847,
+          0.08651,
+          0.08019,
+          0.08306,
+          0.08176,
+          0.08777,
+          0.08553,
+          0.08012,
+          0.08284
+        ],
+        "before": [
+          0.0966,
+          0.10049,
+          0.09958,
+          0.09885,
+          0.09509,
+          0.09616,
+          0.09901,
+          0.09446,
+          0.0974
+        ]
+      },
+      "bed256": {
+        "after": [
+          0.52173,
+          0.48706,
+          0.479,
+          0.70288,
+          0.52246,
+          0.58228,
+          0.47803,
+          0.65015,
+          0.50073
+        ],
+        "before": [
+          3.60181,
+          3.24414,
+          3.10327,
+          3.37183,
+          3.46191,
+          3.03223,
+          3.29614,
+          3.05737,
+          3.26221
+        ]
+      },
+      "bed65536": {
+        "after": [
+          154.125,
+          107.5,
+          109.4375,
+          111.0625,
+          105.625,
+          149.4375,
+          101.0,
+          140.5625,
+          112.8125
+        ],
+        "before": [
+          899.8125,
+          918.6875,
+          869.125,
+          917.6875,
+          862.375,
+          866.9375,
+          972.0,
+          907.1875,
+          853.0625
+        ]
+      },
+      "jwt": {
+        "after": [
+          0.45677,
+          0.40227,
+          0.4575,
+          0.4376,
+          0.3941,
+          0.42787,
+          0.4801,
+          0.65833,
+          0.42903
+        ],
+        "before": [
+          0.43983,
+          0.45337,
+          0.4648,
+          0.45063,
+          0.4655,
+          0.45143,
+          0.435,
+          0.4695,
+          0.45267
+        ]
+      },
+      "key12": {
+        "after": [
+          0.00182,
+          0.00183,
+          0.00183,
+          0.00183,
+          0.00183,
+          0.00191,
+          0.00225,
+          0.00345,
+          0.00183
+        ],
+        "before": [
+          0.01309,
+          0.00983,
+          0.01222,
+          0.00949,
+          0.00979,
+          0.00954,
+          0.00966,
+          0.00954,
+          0.00954
+        ]
+      },
+      "key128": {
+        "after": [
+          0.00605,
+          0.00534,
+          0.00571,
+          0.00517,
+          0.0046,
+          0.00609,
+          0.00498,
+          0.00573,
+          0.00475
+        ],
+        "before": [
+          0.05373,
+          0.06071,
+          0.05178,
+          0.0578,
+          0.05314,
+          0.05431,
+          0.0588,
+          0.05555,
+          0.05387
+        ]
+      },
+      "key320": {
+        "after": [
+          0.1619,
+          0.1576,
+          0.15587,
+          0.16246,
+          0.15313,
+          0.15795,
+          0.15701,
+          0.15308,
+          0.15907
+        ],
+        "before": [
+          0.18069,
+          0.18785,
+          0.1736,
+          0.18309,
+          0.17762,
+          0.18152,
+          0.17853,
+          0.1803,
+          0.18079
+        ]
+      }
+    }
+  },
+  "sse": {
+    "median_us": {
+      "sse1": {
+        "after": 47.31,
+        "before": 93.868
+      },
+      "sse13": {
+        "after": 9.96,
+        "before": 77.426
+      },
+      "sse4096": {
+        "after": 1.424,
+        "before": 74.328
+      },
+      "sse9000": {
+        "after": 1.148,
+        "before": 73.874
+      }
+    },
+    "samples_us": {
+      "sse1": {
+        "after": [
+          47.31,
+          43.8,
+          46.122,
+          46.858,
+          54.142,
+          44.744,
+          47.41,
+          47.678,
+          47.428
+        ],
+        "before": [
+          87.796,
+          82.908,
+          96.196,
+          93.868,
+          94.114,
+          89.176,
+          86.996,
+          99.476,
+          94.058
+        ]
+      },
+      "sse13": {
+        "after": [
+          8.438,
+          10.27,
+          9.738,
+          11.81,
+          10.026,
+          9.96,
+          9.85,
+          9.902,
+          11.89
+        ],
+        "before": [
+          67.0,
+          77.426,
+          83.708,
+          80.64,
+          76.966,
+          77.958,
+          76.996,
+          71.634,
+          78.398
+        ]
+      },
+      "sse4096": {
+        "after": [
+          0.982,
+          1.312,
+          1.038,
+          1.424,
+          1.048,
+          1.608,
+          1.454,
+          1.572,
+          1.56
+        ],
+        "before": [
+          69.552,
+          74.328,
+          75.42,
+          71.188,
+          72.19,
+          76.592,
+          74.342,
+          77.382,
+          68.594
+        ]
+      },
+      "sse9000": {
+        "after": [
+          1.03,
+          1.35,
+          1.592,
+          1.148,
+          1.022,
+          1.1,
+          1.5,
+          1.04,
+          1.184
+        ],
+        "before": [
+          67.9,
+          72.408,
+          70.904,
+          77.972,
+          74.208,
+          73.582,
+          76.904,
+          79.988,
+          73.874
+        ]
+      }
+    }
+  }
+}

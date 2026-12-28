@@ -25,6 +25,12 @@ python3 -B tools/integration/claw_reopen.py build/claw/before >build/claw/reopen
 
 ## P1 完整 CLI 和跨架构扩展
 
+桌面专用 Release 需要 GCC 13、LLD、qemu-x86_64 和 binutils。PanGu 对象使用 -Oz，仅 CLI 采用 LLD 安全折叠和两轮独立 Markdown 会话采集的函数顺序。每次从无排序链接开始，核验排序后的符号。私有 curl 使用 -Oz 和双任务 LTO，保留压缩与网络协议，系统工具不变。按相同复制方式重复部署时同步记录映射 RSS 和峰值，不把副本替代正式 strip 输出。使用 profile_product.py 的 --mapping-diagnostic 在 500 ms 空闲后单独采集 smaps，按设备和 inode 识别程序映射，写时复制页与匿名页可能重叠。正式计时不加这个选项。
+
+Linux Release 的 LLD 链接启用 `-O2` 合并可共享字符串的公共后缀。编译参数仍为 `-Oz`，安全折叠与布局采集不变。桌面专用包从校验过的 curl 8.23.0 压缩包独立解压，沿用 ARM Linux 的 `boards/curl-linux-lazy-init.patch`。HTTP 通用随机数使用系统 getrandom，失败时回到原库。OpenSSL 3 在首次使用 TLS 或其密码接口时初始化，网络库及其依赖仍全部计入运行闭包。系统 libcurl、其他平台和 SDK 使用方不依赖该补丁。新增 `python3 -B tools/integration/boards/curl_tls_probe.py native --curl build/p1race/prefix/bin/curl` 校验本地 CA、默认不受信、主机名、TLS 1.2 与 OpenSSL 配置限制。HTTP 首次请求数据不能外推 HTTPS 连接。
+
+Ubuntu 24.04 专用包的私有 libcurl 静态链接 Zstd、Brotli 解码器、libpsl、libidn2 和用到的 libunistring 对象。归档符号对外隐藏。依赖更新需要重建私有库，保留对应版本源码、重链接材料及安装包内的许可。check_idn.py 通过本机服务器验证 IDNA、公共后缀 Cookie 拒绝、合法父域 Cookie 和 Brotli。check_private_curl.py 用安装目录运行完整一轮并核验实际加载路径。完整闭包统计仍含私有库及传递依赖。主程序保留静态 Codex 请求编码器。更新 Zstd 时需重建两者。构建脚本检查 ELF 依赖、符号和真实 HTTP(S) 解码、损坏响应及证书拒绝，安装包保留 Zstd 许可。复测见[本地归档](../../docs/measurements/p1-tui-idle-local.json)。
+
 在已准备好上面的两个参考构建、Pi 差分目录、libgit2 源码、Buildroot 的 curl 8.23.0 缓存和 Ubuntu 开发依赖后，从项目根执行。脚本只在 build 目录组装 Release。保留默认服务、SQLite、TUI 和 SDK，使用按需加载的私有 libcurl/OpenSSL/SQLite、静态 libgit2、静态链接用到的小型系统库 libuv/utf8proc/yaml/expat 和 C++ 运行库部分、静态 libgcc、按节回收和 RELR；通用发行配置仍使用动态系统库。libgit2 只服务 PanGu 内存 ignore 匹配，因此该专用依赖构建不含未消费的 Git 网络传输/NTLM；这不是删除 PanGu 产品能力。私有 libcurl 与系统 curl 的通用协议集合不同。PanGu 使用的 HTTP(S)、HTTP/2、WebSocket、代理、TLS、GSSAPI、IDN 和压缩保留。系统 curl 工具不替换，第三方插件依赖其他 libcurl 协议时需独立验证。此构建未替换通用发行配置。静态进入主程序的 yaml/expat/uv/utf8proc 不再随发行版共享库自动获得运行时安全更新，发布必须用固定依赖版本重建。完整闭包统计必须把按需加载的 libcurl、SQLite 及其传递依赖计入，lazy 只降低启动闭包和未使用路径内存，不能算作删除运行依赖。
 
 ```bash

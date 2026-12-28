@@ -1,4 +1,4 @@
-"""Validate the patched ARM libcurl against a local TLS server with a test CA."""
+"""Validate the packaged Linux libcurl against a local TLS server with a test CA."""
 import argparse
 from contextlib import ExitStack
 import http.server
@@ -54,6 +54,40 @@ def tls_server(tmp):
     thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
     thread.start()
     return server
+
+
+def native_probe(binary):
+    """Check the actual packaged transport, including OpenSSL config loading."""
+    with ExitStack() as stack:
+        tmp = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        server = tls_server(tmp)
+        stack.callback(server.server_close)
+        stack.callback(server.shutdown)
+        conf = tmp / 'openssl.cnf'
+        # TLS 1.2 with an ECDSA-only policy cannot use the RSA test identity.
+        conf.write_text('openssl_conf=init\n[init]\nssl_conf=policy\n[policy]\n'
+                        'system_default=limits\n[limits]\n'
+                        'CipherString=ECDHE-ECDSA-AES256-GCM-SHA384\n')
+        results = {}
+        for case, code in [('trusted', 0), ('untrusted', 60), ('host-mismatch', 60),
+                           ('tls12', 0), ('config', 35)]:
+            host = '10.0.2.3' if case == 'host-mismatch' else '10.0.2.2'
+            args = [binary, '-q', '-sS', '--noproxy', '*', '--max-time', '10',
+                    '--connect-to', f'{host}:443:127.0.0.1:{server.server_port}',
+                    f'https://{host}/']
+            if case != 'untrusted':
+                args.extend(['--cacert', tmp / 'ca.pem'])
+            if case in ('tls12', 'config'):
+                args.extend(['--tls-max', '1.2'])
+            env = dict(PATH=os.environ['PATH'], HOME=str(tmp),
+                       LD_LIBRARY_PATH=str(binary.parent.parent / 'lib'))
+            if case == 'config':
+                env['OPENSSL_CONF'] = str(conf)
+            result = sp.run(args, env=env, capture_output=True, timeout=12)
+            if result.returncode != code or (not code and result.stdout != b'pangu-tls-probe\n'):
+                raise RuntimeError(case, result.returncode, result.stderr)
+            results[case] = result.returncode
+        print(json.dumps(results))
 
 
 def probe(arch):
@@ -121,6 +155,12 @@ def probe(arch):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('arch', choices=('arm32', 'arm64'))
+    parser.add_argument('arch', choices=('arm32', 'arm64', 'native'))
+    parser.add_argument('--curl', type=Path)
     args = parser.parse_args()
-    probe(args.arch)
+    if args.arch == 'native':
+        if not args.curl:
+            parser.error('native requires --curl')
+        native_probe(args.curl.resolve(strict=True))
+    else:
+        probe(args.arch)

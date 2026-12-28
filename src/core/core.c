@@ -80,15 +80,36 @@ size_t pangu_core_message_count(const pangu_core *c) { return c ? c->count : 0; 
 const pangu_message *pangu_core_message_at(const pangu_core *c, size_t i) {
     return c && i < c->count ? c->messages[i] : NULL;
 }
-pangu_status pangu_core_append_internal(pangu_core *c, const pangu_message *m) {
-    return pangu_core_append_snapshot(c,m,(pangu_slice){0});
+pangu_status pangu_core_with_system_prompt(const pangu_core *source,
+    pangu_slice prompt, pangu_message_view_fn visit, void *ctx) {
+    if (!source || !visit || !valid(prompt) ||
+        source->count >= SIZE_MAX / sizeof(pangu_message *)) return PANGU_INVALID;
+    pangu_core view = {.memory = source->memory};
+    /* Some event-only slices have no allocator of their own. */
+    if (!view.memory.alloc) view.memory = (pangu_allocator){NULL, allocate, release};
+    size_t bytes = (source->count + 1) * sizeof(*view.messages);
+    view.messages = view.memory.alloc(view.memory.ctx, bytes);
+    if (!view.messages) return PANGU_NOMEM;
+    pangu_content text = {.kind = PANGU_TEXT, .data = prompt};
+    pangu_message system = {.role = PANGU_SYSTEM, .content = &text, .content_count = 1};
+    view.messages[view.count++] = &system;
+    for (size_t i = 0; i < source->count; ++i)
+        if (source->messages[i]->role != PANGU_SYSTEM)
+            view.messages[view.count++] = source->messages[i];
+    pangu_status status = visit(ctx, &view);
+    view.memory.free(view.memory.ctx, view.messages);
+    return status;
 }
-pangu_status pangu_core_append_snapshot(pangu_core *c, const pangu_message *m, pangu_slice cached) {
+pangu_status pangu_core_append_internal(pangu_core *c, const pangu_message *m) {
+    return pangu_core_append_snapshot(c,m,(pangu_slice){0},0);
+}
+pangu_status pangu_message_copy_internal(pangu_allocator memory, const pangu_message *m,
+                                         pangu_slice cached, int known_prefix, pangu_message **out) {
 #ifdef PANGU_CORE_TEXT_ONLY
     if (m && (m->role==PANGU_TOOL_RESULT || m->tools_added_count ||
               m->tools_removed_count || m->stop_reason==PANGU_TOOL_USE)) return PANGU_INVALID;
 #endif
-    if (!c || !m || (m->content_count && !m->content) ||
+    if (!m || (m->content_count && !m->content) ||
         (unsigned)m->role > PANGU_CUSTOM || (unsigned)m->stop_reason > PANGU_DEFERRED)
         return PANGU_INVALID;
     uint32_t allowed=m->role==PANGU_SYSTEM?60u:m->role==PANGU_USER?32u:
@@ -136,7 +157,7 @@ pangu_status pangu_core_append_snapshot(pangu_core *c, const pangu_message *m, p
         for (size_t j = 0; j < sizeof(f)/sizeof(f[0]); ++j)
             if (!valid(f[j]) || !add_size(&bytes, f[j].len)) return PANGU_INVALID;
     }
-    pangu_message *owned = c->memory.alloc(c->memory.ctx, bytes);
+    pangu_message *owned = memory.alloc(memory.ctx, bytes);
     if (!owned) return PANGU_NOMEM;
     *owned = *m;
     pangu_content *blocks = (pangu_content *)(owned + 1);
@@ -171,13 +192,12 @@ pangu_status pangu_core_append_snapshot(pangu_core *c, const pangu_message *m, p
     for (size_t i = 0; i < m->content_count; ++i) {
         blocks[i] = m->content[i];
 #define COPY(field) blocks[i].field = copy_slice(m->content[i].field, &cursor)
-        /* Reused snapshot storage may already contain a cumulative prefix.
-         * Compare every byte before skipping a write: providers can rewrite
-         * earlier text or change the layout between calls. */
+        /* Only an uninterrupted chain of explicit appends establishes a
+         * prefix. Every ordinary snapshot may rewrite any previous byte. */
         pangu_slice data=m->content[i].data;
-        if (i==0 && cached.len>=16384 && cached.len<=data.len &&
-            data.len-cached.len<=cached.len/8 && cached.data==cursor &&
-            !memcmp(cursor,data.data,cached.len)) {
+        if (i==0 && cached.len && cached.len<=data.len && cached.data==cursor &&
+            (known_prefix || (cached.len>=16384 && data.len-cached.len<=cached.len/8 &&
+                              !memcmp(cursor,data.data,cached.len)))) {
             blocks[i].data=(pangu_slice){cursor,data.len};
             COUNT_PAYLOAD(data.len-cached.len);
             memcpy(cursor+cached.len,data.data+cached.len,data.len-cached.len);
@@ -189,6 +209,15 @@ pangu_status pangu_core_append_snapshot(pangu_core *c, const pangu_message *m, p
         COPY(mime_type); COPY(id); COPY(name); COPY(signature); COPY(tool_namespace); COPY(arguments_error);
 #undef COPY
     }
+    *out = owned;
+    return PANGU_OK;
+}
+
+pangu_status pangu_core_append_snapshot(pangu_core *c, const pangu_message *m, pangu_slice cached, int known_prefix) {
+    if (!c) return PANGU_INVALID;
+    pangu_message *owned;
+    pangu_status status = pangu_message_copy_internal(c->memory, m, cached, known_prefix, &owned);
+    if (status != PANGU_OK) return status;
     if (c->count == c->capacity ||
         (c->share_index && !c->share_index(c,c->count+1))) {
         size_t next = c->count < c->capacity ? c->capacity :

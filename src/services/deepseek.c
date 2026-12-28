@@ -14,10 +14,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../byte-search.h"
 #include <uv.h>
 #include <yyjson.h>
 #define SL(s) ((pangu_slice){s, sizeof(s) - 1})
-int pg_chat_append(buffer *b, const char *p, size_t n) {
+int pg_chat_reserve(buffer *b, size_t n) {
   if (n > SIZE_MAX - b->len - 1)
     return 0;
   size_t required = b->len + n + 1;
@@ -36,6 +37,10 @@ int pg_chat_append(buffer *b, const char *p, size_t n) {
     b->data = q;
     b->capacity = capacity;
   }
+  return 1;
+}
+int pg_chat_append(buffer *b, const char *p, size_t n) {
+  if ((b->len>=b->capacity || n>=b->capacity-b->len) && !pg_chat_reserve(b,n)) return 0;
   if (n)
     memcpy(b->data + b->len, p, n);
   b->len += n;
@@ -256,6 +261,18 @@ static pangu_status payload(pangu_core *owner, int deepseek, int subscription, c
         const char *role = msg->role == PANGU_USER          ? "user"
                            : msg->role == PANGU_ASSISTANT   ? "assistant"
                                                             : "system";
+        /* The request (including a projected history) outlives yyjson_mut_write.
+         * Borrow single text blocks, preserving embedded NULs and empty content.
+         * Mixed messages still need concatenation and provider-specific fields. */
+        if (msg->content_count == 1 && msg->content[0].kind == PANGU_TEXT &&
+            !(azure && msg->role == PANGU_ASSISTANT && is(m->id,"deepseek-v4-pro"))) {
+          pangu_slice value = msg->content[0].data;
+          yyjson_mut_val *item = yyjson_mut_obj(d);
+          ok = item && yyjson_mut_obj_add_str(d, item, "role", role) &&
+               yyjson_mut_obj_add_strn(d, item, "content", value.data ? value.data : "", value.len) &&
+               yyjson_mut_arr_append(messages, item);
+          continue;
+        }
         yyjson_mut_val *o = yyjson_mut_obj(d), *calls = yyjson_mut_arr(d);
         buffer content = {0}, thinking = {0};
         size_t nc = 0;
@@ -411,7 +428,13 @@ pangu_status pg_chat_emit(stream_state *s, pangu_assistant_kind kind,
              kind == PANGU_ASSISTANT_THINKING_END)
       e.content = s->view[index].data;
   }
-  s->status = s->sink(s->sink_ctx, &s->message, &e);
+  /* Native text/thinking deltas follow pg_chat_append. A closing event
+   * may replace the whole block, as may an external Pi snapshot. */
+  if (!index && (kind == PANGU_ASSISTANT_TEXT_DELTA ||
+                 kind == PANGU_ASSISTANT_THINKING_DELTA))
+    s->status = pg_chat_forward_append(s->sink, s->sink_ctx, &s->message, &e);
+  else
+    s->status = s->sink(s->sink_ctx, &s->message, &e);
   return s->status;
 }
 block *pg_chat_new_block(stream_state *s, pangu_content_kind kind,
@@ -714,17 +737,43 @@ static size_t body(char *p, size_t a, size_t b, void *ctx) {
     s->status=st;
     return s->status ? 0 : n;
   }
-  for (size_t i = 0; i < n && !s->status && !s->done; i++) {
+  /* Keep CRLF state across curl callbacks. Bound scans between cancellation
+   * checks, including unterminated lines. */
+  for (size_t i = 0; i < n && !s->status && !s->done;) {
     if (pangu_core_is_cancelled(s->owner)) {
       s->status = PANGU_CANCELLED;
       break;
     }
-    if (s->after_cr && p[i]=='\n') { s->after_cr=0; continue; }
-    s->after_cr = p[i]=='\r';
-    if (s->after_cr || p[i]=='\n')
+    if (s->after_cr) {
+      s->after_cr = 0;
+      if (p[i]=='\n') { ++i; continue; }
+    }
+    if (p[i]=='\n' || p[i]=='\r') {
+      s->after_cr = p[i++]=='\r';
       line(s);
-    else if (!pg_chat_append(&s->line, p + i, 1))
+      continue;
+    }
+    if (n-i==1) {
+      if (s->line.capacity-s->line.len>1) {
+        s->line.data[s->line.len++]=p[i];
+        s->line.data[s->line.len]=0;
+      } else if (!pg_chat_append(&s->line,p+i,1)) s->status=PANGU_NOMEM;
+      break;
+    }
+    size_t span = n-i > 256 ? 256 : n-i;
+    const char *lf = memchr(p+i,'\n',span);
+    size_t run = lf ? (size_t)(lf-(p+i)) : span;
+    const char *cr = memchr(p+i,'\r',run);
+    if (cr) run = (size_t)(cr-(p+i));
+    if (run && !pg_chat_append(&s->line,p+i,run)) {
       s->status = PANGU_NOMEM;
+      break;
+    }
+    i += run;
+    if (run < span) {
+      s->after_cr = p[i++]=='\r';
+      line(s);
+    }
   }
   return s->status ? 0 : n;
 }
@@ -1042,8 +1091,7 @@ pangu_status pg_chat_completions(const pg_deepseek_config *cfg, int deepseek,
   int bearer=s.anthropic && defaults->bearer;
   int oauth=0;
   if (!copilot && !gateway && !bearer && s.anthropic && key.len>=10) {
-    for (size_t i=0;i<=key.len-10;i++)
-      if (!memcmp(key.data+i,"sk-ant-oat",10)) { oauth=1; break; }
+    oauth=pg_find_bytes(key.data,key.len,"sk-ant-oat",10)!=SIZE_MAX;
   }
   const char *prefix = gateway ? "cf-aig-authorization: Bearer " :
                        azure_responses ? "api-key: " : s.gemini && !vertex_adc ? "x-goog-api-key: " : s.anthropic && !oauth && !bearer && !copilot ? "x-api-key: " : "Authorization: Bearer ";

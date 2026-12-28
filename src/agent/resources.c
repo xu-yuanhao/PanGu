@@ -229,20 +229,29 @@ static int active_tools_match(const pg_resource_binding *b,
   }
   return 1;
 }
-static pangu_status request_view(pg_agent_resources_run *r, pangu_core *owner,
-                                 const pangu_core *input, pangu_core **out) {
-  pangu_status z = pangu_core_create(NULL, out);
-  if (z != PANGU_OK)
-    return z;
-  /* Automatic compaction uses its own Core and source-owned summary prompt.
-   * Only the actual session driver receives the conversational system prompt.
-   */
-  if (owner != r->session->running) {
-    for (size_t i = 0; z == PANGU_OK && i < pangu_core_message_count(input);
-         i++)
-      z = pangu_core_append(*out, pangu_core_message_at(input, i));
-    return z;
-  }
+typedef struct {
+  pg_agent_resources_run *run;
+  pangu_core *owner;
+  pangu_model_sink sink;
+  pangu_model_event_sink event_sink;
+  void *data;
+} resource_request;
+
+static pangu_status dispatch_request(void *ctx, const pangu_core *input) {
+  resource_request *req = ctx;
+  const pangu_loop_config *cfg = &req->run->original;
+  void *user = cfg->has_request_ctx ? cfg->request_ctx : cfg->ctx;
+  if (req->event_sink)
+    return cfg->request_events(user, req->owner, input, req->event_sink, req->data);
+  return cfg->request(user, req->owner, input, req->sink, req->data);
+}
+
+static pangu_status request_view(resource_request *req, const pangu_core *input) {
+  pg_agent_resources_run *r = req->run;
+  pangu_core *owner = req->owner;
+  /* Automatic compaction already has its own summary prompt. */
+  if (owner != r->session->running)
+    return dispatch_request(req, input);
   pg_resource_binding dynamic = {0};
   pangu_slice prompt = r->binding.prompt;
   if (!active_tools_match(&r->binding, owner)) {
@@ -269,44 +278,21 @@ static pangu_status request_view(pg_agent_resources_run *r, pangu_core *owner,
       return bz == PG_NOMEM ? PANGU_NOMEM : PANGU_INVALID;
     prompt = dynamic.prompt;
   }
-  pangu_content text = {.kind = PANGU_TEXT, .data = prompt};
-  pangu_message system = {
-      .role = PANGU_SYSTEM, .content = &text, .content_count = 1};
-  z = pangu_core_append(*out, &system);
+  pangu_status z = pangu_core_with_system_prompt(input, prompt, dispatch_request, req);
   pg_resource_binding_release(&dynamic);
-  for (size_t i = 0; z == PANGU_OK && i < pangu_core_message_count(input);
-       i++) {
-    const pangu_message *m = pangu_core_message_at(input, i);
-    if (m->role != PANGU_SYSTEM)
-      z = pangu_core_append(*out, m);
-  }
   return z;
 }
 static pangu_status request(void *ctx, pangu_core *owner,
                             const pangu_core *input, pangu_model_sink sink,
                             void *data) {
-  pg_agent_resources_run *r = ctx;
-  pangu_core *view = NULL;
-  pangu_status z = request_view(r, owner, input, &view);
-  if (z == PANGU_OK)
-    z = r->original.request(
-        r->original.has_request_ctx ? r->original.request_ctx : r->original.ctx,
-        owner, view, sink, data);
-  pangu_core_destroy(view);
-  return z;
+  resource_request req = {.run=ctx, .owner=owner, .sink=sink, .data=data};
+  return request_view(&req, input);
 }
 static pangu_status events(void *ctx, pangu_core *owner,
                            const pangu_core *input, pangu_model_event_sink sink,
                            void *data) {
-  pg_agent_resources_run *r = ctx;
-  pangu_core *view = NULL;
-  pangu_status z = request_view(r, owner, input, &view);
-  if (z == PANGU_OK)
-    z = r->original.request_events(
-        r->original.has_request_ctx ? r->original.request_ctx : r->original.ctx,
-        owner, view, sink, data);
-  pangu_core_destroy(view);
-  return z;
+  resource_request req = {.run=ctx, .owner=owner, .event_sink=sink, .data=data};
+  return request_view(&req, input);
 }
 void pg_agent_resources_release(pg_agent_resources_run *r) {
   if (!r)

@@ -129,17 +129,18 @@ pg_session_status pg_session_enqueue_input(pangu_session *s,
     pangu_core_destroy(candidate);
     return c == PANGU_NOMEM ? PG_SESSION_NOMEM : PG_SESSION_INVALID;
   }
-  pangu_core *raw = NULL, *one = NULL;
+  pangu_core *raw = NULL;
+  const pangu_message *one = NULL;
   z = pg_queues_clone(s->raw_queues, &raw);
   if (z == PG_SESSION_OK)
     z = pg_input_copy(original, &one);
   if (z == PG_SESSION_OK) {
-    c = pangu_core_enqueue(raw, kind, pangu_core_message_at(one, 0));
+    c = pangu_core_enqueue(raw, kind, one);
     z = c == PANGU_OK      ? PG_SESSION_OK
         : c == PANGU_NOMEM ? PG_SESSION_NOMEM
                            : PG_SESSION_INVALID;
   }
-  pangu_core_destroy(one);
+  pangu_shared_drop(one);
   if (z != PG_SESSION_OK) {
     pangu_core_destroy(raw);
     pangu_core_destroy(candidate);

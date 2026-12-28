@@ -1,5 +1,5 @@
 /* Pi d5b3de22 ai/utils/validation.ts (MIT): serialized JSON Schema path.
- * JSON ownership/encoding: yyjson; all schema decisions: Valijson bridge. */
+ * JSON ownership/encoding: yyjson; strict validation: pg_schema_check. */
 #include <pangu/services/schema.h>
 #include <pangu/core/state.h>
 #include <yyjson.h>

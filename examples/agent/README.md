@@ -261,7 +261,7 @@ persistence are not ported wholesale. Source references are read-only.
 | SQLite | system 3.54.0, sqlite.org | public domain | `pangu_agent` private `SQLite3::SQLite3` (old CMake alias fallback) |
 | libuv | system 1.52.1, libuv.org | MIT | `pangu_agent` private `PkgConfig::PG_AGENT_UV`; actual file IO/fsync/rename |
 | utf8proc | system 2.12.0, github.com/JuliaStrings/utf8proc | MIT/Unicode | `pangu_agent` private `PkgConfig::PG_AGENT_UTF8PROC`; actual Unicode estimation |
-| production Schema | Valijson 1.1.3 + picojson 1.3.0, sources fixed by services vendor/README | BSD-2-Clause | real CLI `PanGu::services_schema` C++17 bridge only |
+| production Schema | yyjson 0.12.0 + PCRE2-8 >=10.42 | MIT and PCRE2 BSD notices | C17 PanGu::services_schema |
 | DeepSeek/files | libcurl 8.23.0 + existing yyjson/libuv | curl license/MIT | real CLI `PanGu::services_deepseek` + `PanGu::services_tools` |
 | services host | PanGu S01 | project + upstream notices | `pangu_agent_app` public `PanGu::services` |
 | optional TUI | PanGu U01–U03 | project + upstream notices | CLI `PanGu::tui_plugin`, transitive utf8proc/libuv |

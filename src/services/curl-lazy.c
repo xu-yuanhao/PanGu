@@ -52,6 +52,7 @@ struct curl_api {
 
 static struct curl_api api;
 static int ready;
+static pg_crc32_fn curl_crc32;
 
 static int load_curl(void) {
   static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -78,6 +79,10 @@ static int load_curl(void) {
       if (missing)
         dlclose(library);
       else {
+        /* Optional zlib in the pinned curl dependency tree. */
+        void *crc = dlsym(library, "crc32_z");
+        _Static_assert(sizeof(curl_crc32) == sizeof(crc), "POSIX function pointer size");
+        if (crc) memcpy(&curl_crc32, &crc, sizeof(crc));
         ready = 1;
         ok = 1;
       }
@@ -85,6 +90,10 @@ static int load_curl(void) {
   }
   pthread_mutex_unlock(&lock);
   return ok;
+}
+
+pg_crc32_fn pg_curl_crc32(void) {
+  return load_curl() ? curl_crc32 : NULL;
 }
 
 void pg_lazy_curl_easy_cleanup(CURL *curl) {

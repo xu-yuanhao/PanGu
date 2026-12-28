@@ -4,6 +4,22 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <utf8proc.h>
+
+size_t pg_prompt_key_len(const char *key, size_t len) {
+  if (len <= 64) return len;
+  /* A complete ASCII prefix is already 64 scalars. memcpy permits unaligned keys. */
+  size_t n = 0;
+  while (n < 64) {
+    uint64_t word;
+    memcpy(&word,key+n,sizeof word);
+    if (word & UINT64_C(0x8080808080808080)) break;
+    n += sizeof word;
+  }
+  for (size_t count = n; count < 64 && n < len; ++count)
+    n += (size_t)utf8proc_utf8class[(unsigned char)key[n]];
+  return n;
+}
 #define SL(s) ((pangu_slice){s,sizeof(s)-1})
 
 static int same(pangu_slice a, pangu_slice b) {
@@ -118,11 +134,7 @@ static int codex_fields(yyjson_mut_doc *d,yyjson_mut_val *root,yyjson_val *v) {
     return 0;
   pangu_slice session=get(v,"sessionId");
   if (session.len && !same(get(v,"cacheRetention"),SL("none"))) {
-    size_t n=0,chars=0;
-    while (n<session.len) {
-      if (((unsigned char)session.data[n]&0xc0)!=0x80 && ++chars>64) break;
-      ++n;
-    }
+    size_t n=pg_prompt_key_len(session.data,session.len);
     return field(d,root,"prompt_cache_key",(pangu_slice){session.data,n});
   }
   return 1;

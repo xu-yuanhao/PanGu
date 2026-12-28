@@ -1,6 +1,8 @@
 """Real PTY regression: Core streaming/tool result, cancellation, editing,
 fragmented paste, SIGWINCH, signal/normal shutdown and terminal restoration."""
 import errno
+import fcntl
+import struct
 import os
 import pty
 import select
@@ -97,6 +99,15 @@ for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
     term = Terminal(alt=True)
     try:
         term.until(b'Deterministic demo')
+        # No stdin traffic may be needed to wake the idle reader on resize.
+        for _ in range(32):
+            if not select.select([term.master], [], [], .1)[0]:
+                break
+            term.output.extend(os.read(term.master, 65536))
+        term.cursor = len(term.output)
+        fcntl.ioctl(term.slave, termios.TIOCSWINSZ, struct.pack("HHHH", 37, 97, 0, 0))
+        term.proc.send_signal(signal.SIGWINCH)
+        term.until(b"\x1b[H\x1b[2J")
         term.close(sig)
     finally:
         term.kill()
@@ -112,6 +123,14 @@ term = Terminal(alt=True)
 try:
     term.until(b'\x1b[?1049h')
     term.until(b'Deterministic demo')
+    # A burst may share a paint, but each key must still undo separately.
+    term.send(b'z')
+    term.until(b'> z')
+    term.send(b'AB !9')
+    term.until(b'> zAB !9')
+    term.send(b'\x1aX')
+    term.until(b'> zAB !X')
+    term.send(b'\x15')
     term.send(b'\x1b[102;6u')
     term.until(b'Transcript search:')
     term.send(b'x' * 112 + b'\x15demo')

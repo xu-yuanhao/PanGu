@@ -12,6 +12,7 @@
 #include <pangu/tui/keys.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "input_internal.h"
 #include <string.h>
 #include <utf8proc.h>
 #include <uv.h>
@@ -33,6 +34,8 @@ typedef struct key_input {
 } key_input;
 struct pangu_tui_chat {
   uv_mutex_t mutex;
+  uv_cond_t wake;
+  int notified;
   pangu_tui_terminal *terminal;
   pangu_tui_editor *editor;
   pangu_tui_submit_fn submit;
@@ -1423,7 +1426,7 @@ static int enqueue_locked(pangu_tui_chat *c, const char *s, size_t n,
   return 1;
 }
 static void feed_locked(pangu_tui_chat *c, const uint8_t *d, size_t n,
-                        int paste, int submission_busy) {
+                        int paste, int submission_busy, int more_text) {
   if (!n && !paste) {
     c->quit = c->cancel = 1;
     return;
@@ -1436,6 +1439,16 @@ static void feed_locked(pangu_tui_chat *c, const uint8_t *d, size_t n,
       render(c);
     }
     return;
+  }
+  pg_edit_action action;
+  if (!paste && n == 1 && d[0] >= 32 && d[0] < 127 &&
+      !c->menu && !c->picker_on && !c->tsearch) {
+    action = pg_editor_key(c->editor, d, n);
+    if (more_text && c->alt && !c->busy && action == PG_EDIT_CHANGED &&
+        !pg_editor_search_query(c->editor, NULL, NULL))
+      return;
+    erase(c);
+    goto finish_edit;
   }
   erase(c);
   /* Completion menu keys, Pi editor autocomplete mode: Up/Down wrap the
@@ -1654,7 +1667,6 @@ static void feed_locked(pangu_tui_chat *c, const uint8_t *d, size_t n,
       return;
     }
   }
-  pg_edit_action action;
   if (paste) {
     if (c->menu)
       menu_close(c);
@@ -1687,6 +1699,7 @@ static void feed_locked(pangu_tui_chat *c, const uint8_t *d, size_t n,
     c->completion = 1;
     c->completion_explicit = 0;
   }
+finish_edit:
   if (action == PG_EDIT_ERROR)
     append(
         c, "Input rejected (invalid UTF-8/control or allocation failure)",
@@ -1838,11 +1851,34 @@ pangu_tui_status pangu_tui_chat_import_history(pangu_tui_chat *c,
   pg_editor_destroy(h.editor);
   return st;
 }
-void pangu_tui_chat_feed(pangu_tui_chat *c, const uint8_t *d, size_t n,
-                         int paste) {
+/* Latch input across the owner poll-to-wait gap. Mailboxes retain the
+ * individual events, so multiple wakeups may safely coalesce. */
+static void notify_owner(pangu_tui_chat *c) {
+  if (!c->notified) {
+    c->notified = 1;
+    uv_cond_signal(&c->wake);
+  }
+}
+
+void pg_tui_chat_wait(pangu_tui_chat *c, int drain_commands) {
+  uv_mutex_lock(&c->mutex);
+  int ready = (drain_commands || c->submit) && c->head && !c->busy && !c->overlay && !c->approval_id;
+  if (!c->quit && !c->notified && !ready) {
+    /* Hosts can publish extension state without sending a terminal key.
+     * Retain the active cadence for provider progress and modal replies. */
+    uint64_t ms = c->busy || c->approval_id || c->overlay ? 10 : 100;
+    uv_cond_timedwait(&c->wake, &c->mutex, ms * 1000000);
+  }
+  c->notified = 0;
+  uv_mutex_unlock(&c->mutex);
+}
+
+static void feed(pangu_tui_chat *c, const uint8_t *d, size_t n, int paste,
+                 int more_text) {
   if (!c || (!d && n))
     return;
   uv_mutex_lock(&c->mutex);
+  notify_owner(c);
   if (c->approval_id) {
     if (!paste && !n) {
       c->approval_choice = 3;
@@ -1890,8 +1926,12 @@ void pangu_tui_chat_feed(pangu_tui_chat *c, const uint8_t *d, size_t n,
       c->quit = c->cancel = 1;
     }
   } else
-    feed_locked(c, d, n, paste, c->busy);
+    feed_locked(c, d, n, paste, c->busy, more_text);
   uv_mutex_unlock(&c->mutex);
+}
+void pangu_tui_chat_feed(pangu_tui_chat *c, const uint8_t *d, size_t n,
+                         int paste) {
+  feed(c, d, n, paste, 0);
 }
 static void input(void *ctx, const uint8_t *d, size_t n) {
 #ifdef _WIN32
@@ -1906,8 +1946,14 @@ static void input(void *ctx, const uint8_t *d, size_t n) {
   if (n >= 12 && !memcmp(d, "\x1b[200~", 6) &&
       !memcmp(d + n - 6, "\x1b[201~", 6))
     pangu_tui_chat_feed(ctx, d + 6, n - 12, 1);
-  else
-    pangu_tui_chat_feed(ctx, d, n, 0);
+  else {
+    int more_text = 0;
+#ifndef _WIN32
+    pangu_tui_chat *c = ctx;
+    more_text = n == 1 && pg_terminal_more_text(c->terminal);
+#endif
+    feed(ctx, d, n, 0, more_text);
+  }
 }
 static void resize(void *ctx) {
   pangu_tui_chat *c = ctx;
@@ -1936,8 +1982,14 @@ pangu_tui_chat *pangu_tui_chat_create(void) {
     free(c);
     return NULL;
   }
+  if (uv_cond_init(&c->wake)) {
+    uv_mutex_destroy(&c->mutex);
+    free(c);
+    return NULL;
+  }
   c->editor = pg_editor_create();
   if (!c->editor) {
+    uv_cond_destroy(&c->wake);
     uv_mutex_destroy(&c->mutex);
     free(c);
     return NULL;
@@ -1977,6 +2029,7 @@ void pangu_tui_chat_destroy(pangu_tui_chat *c) {
   picker_clear(c);
   pg_tui_completion_result_free(c->menu);
   pg_editor_destroy(c->editor);
+  uv_cond_destroy(&c->wake);
   uv_mutex_destroy(&c->mutex);
   free(c);
 }
@@ -2017,6 +2070,7 @@ void pangu_tui_chat_stop(pangu_tui_chat *c) {
   uv_mutex_lock(&c->mutex);
   c->started = 0;
   c->quit = 1;
+  notify_owner(c);
   c->alt = 0;
   if (c->approval_id) c->approval_choice = 3;
   if (c->menu) menu_close(c);
@@ -2029,6 +2083,7 @@ void pangu_tui_chat_request_quit(pangu_tui_chat *c) {
   if (!c)
     return;
   uv_mutex_lock(&c->mutex);
+  notify_owner(c);
   c->quit = c->cancel = 1;
   if (c->approval_id) c->approval_choice = 3;
   uv_mutex_unlock(&c->mutex);
@@ -2089,6 +2144,7 @@ pangu_tui_status pangu_tui_chat_inject(pangu_tui_chat *c, const char *s,
   if (!c || (!s && n))
     return PANGU_TUI_INVALID;
   uv_mutex_lock(&c->mutex);
+  notify_owner(c);
   if (!c->started || c->approval_id || c->picker_on) {
     uv_mutex_unlock(&c->mutex);
     return PANGU_TUI_INVALID;
@@ -2212,7 +2268,7 @@ void pangu_tui_chat_poll(pangu_tui_chat *c) {
       c->keys_head = key->next;
       if (!c->keys_head)
         c->keys_tail = NULL;
-      feed_locked(c, key->data, key->length, key->paste, key->busy);
+      feed_locked(c, key->data, key->length, key->paste, key->busy, 0);
       free(key);
     }
     if (!c->completion)
@@ -2246,7 +2302,7 @@ pangu_tui_status pangu_tui_chat_run(pangu_tui_chat *c) {
     return PANGU_TUI_INVALID;
   while (!pangu_tui_chat_quitting(c)) {
     pangu_tui_chat_poll(c);
-    uv_sleep(10);
+    pg_tui_chat_wait(c, 0);
   }
   return pangu_tui_terminal_result(c->terminal);
 }

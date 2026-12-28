@@ -8,6 +8,7 @@
 #include <time.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../byte-search.h"
 #include <uv.h>
 #define INDIVIDUAL "https://api.individual.githubcopilot.com"
 
@@ -18,11 +19,10 @@ static int host_ok(const char *host) {
 }
 static pg_status endpoint(buffer *url, pangu_slice access, pangu_slice enterprise, int exchange) {
   if (!exchange && access.len) {
-    for (size_t i=0; i+9<=access.len; ++i) {
-      if (memcmp(access.data+i,"proxy-ep=",9)) continue;
+    size_t i=pg_find_bytes(access.data,access.len,"proxy-ep=",9);
+    if (i!=SIZE_MAX && i+9<access.len && access.data[i+9]!=';') {
       size_t start=i+9, end=start;
       while (end<access.len && access.data[end]!=';') ++end;
-      if (start==end) break;
       if (end-start>253) return PG_INVALID;
       char host[254];
       memcpy(host,access.data+start,end-start);

@@ -49,6 +49,30 @@ static pangu_status model(void *ctx,pangu_core *owner,const pangu_core *input,pa
     }
     return status;
 }
+/* Same cumulative input and lifecycle as model(), through the optional
+ * provider event API. The legacy workload stays the default. */
+static pangu_status append_model(void *ctx,pangu_core *owner,const pangu_core *input,
+                                 pangu_model_event_sink sink,void *target) {
+    (void)owner; (void)input; workload *w=ctx;
+    pangu_content text={.kind=PANGU_TEXT};
+    pangu_message reply={.role=PANGU_ASSISTANT,.content=&text,.content_count=1,.stop_reason=PANGU_PENDING};
+    pangu_assistant_event e={.kind=PANGU_ASSISTANT_START};
+    pangu_status status=sink(target,&reply,&e);
+    text.data.data=w->text;
+    for (size_t i=1;status==PANGU_OK && i<=w->chunks;++i) {
+        text.data.len=i*w->bytes;
+        if (i==w->chunks) {
+            reply.stop_reason=PANGU_STOP;
+            e=(pangu_assistant_event){.kind=PANGU_ASSISTANT_DONE,.reason=PANGU_STOP};
+            status=sink(target,&reply,&e);
+        } else {
+            e=(pangu_assistant_event){.kind=PANGU_ASSISTANT_TEXT_DELTA,
+                .delta={w->text+(i-1)*w->bytes,w->bytes}};
+            status=pangu_model_emit_append(sink,target,&reply,&e);
+        }
+    }
+    return status;
+}
 static size_t number(const char *s) {
     char *end=NULL; unsigned long long n=strtoull(s,&end,10);
     return !s[0] || *end || n>10000000?0:(size_t)n;
@@ -76,6 +100,7 @@ int main(int argc,char **argv) {
     pangu_content text={.kind=PANGU_TEXT,.data={"profile",7}};
     pangu_message prompt={.role=PANGU_USER,.content=&text,.content_count=1};
     pangu_loop_config config={.ctx=&w,.request=model,.event=event};
+    if (getenv("PANGU_PROFILE_APPEND")) config.request_events=append_model;
     for (size_t turn=0;!failed && turn<turns;++turn) for (size_t i=0;!failed && i<instances;++i)
         failed=pangu_core_run(cores[i],&prompt,1,&config)!=PANGU_OK;
     size_t messages=0,total_bytes=0;

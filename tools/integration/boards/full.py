@@ -80,12 +80,12 @@ def credential():
     raise ValueError('usable DeepSeek credential required')
 
 
-def trial(arch, index, cases, server):
+def trial(arch, index, cases, server, startup_io=False, image=None):
     base = ROOT/'build/p1full'/arch
     server.steps = {}
     with tempfile.TemporaryDirectory(dir=base) as tmp:
         disk = Path(tmp)/'test.img'
-        subprocess.run(['cp','--sparse=always',base/'full.ext2',disk],check=True)
+        subprocess.run(['cp','--sparse=always',image if image is not None else base/'full.ext2',disk],check=True)
         start = time.monotonic()
         vm = subprocess.Popen(command(arch,256,disk),stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT)
@@ -135,7 +135,8 @@ def trial(arch, index, cases, server):
             expect(rb'^DROPPED\r?$')
             failed = []
             for case in cases:
-                send(f'measure {case} {server.server_port}; echo DONE-$?'.encode())
+                extra = ' ' + arch if startup_io else ''
+                send(f'measure {case} {server.server_port}{extra}; echo DONE-$?'.encode())
                 if case.startswith('live'):
                     expect(rb'^KEY_READY\r?$')
                     send(credential())
@@ -169,15 +170,20 @@ if __name__=='__main__':
     parser.add_argument('arch',choices=ARCH)
     parser.add_argument('--cases',nargs='+',choices=CASES,default=CASES)
     parser.add_argument('--trials',type=int,default=3)
+    parser.add_argument('--startup-io',action='store_true',
+                        help='diagnostic only: sample disk counters before TUI readiness')
+    parser.add_argument('--image', type=Path, help='copy a previous full.ext2 for paired trials')
     parser.add_argument('--first',type=int,default=1)
     parser.add_argument("--interactive", action="store_true",
                         help="boot a disposable full-product guest without injecting credentials")
     args = parser.parse_args()
+    if args.startup_io and any(case not in ('tui','warm-tui') for case in args.cases):
+        parser.error('--startup-io requires --cases tui warm-tui or a subset')
     if args.interactive:
         base = ROOT / "build/p1full" / args.arch
         with tempfile.TemporaryDirectory(dir=base) as tmp:
             disk = Path(tmp) / "guest.img"
-            subprocess.run(["cp", "--sparse=always", base / "full.ext2", disk], check=True)
+            subprocess.run(["cp", "--sparse=always", args.image if args.image is not None else base / "full.ext2", disk], check=True)
             subprocess.run(command(args.arch, 256, disk), check=True)
         raise SystemExit(0)
     if not __debug__:
@@ -187,5 +193,5 @@ if __name__=='__main__':
     with http.server.ThreadingHTTPServer(('127.0.0.1',0),Fixture) as httpd:
         threading.Thread(target=httpd.serve_forever,daemon=True).start()
         for number in range(args.first,args.first+args.trials):
-            trial(args.arch,number,args.cases,httpd)
+            trial(args.arch,number,args.cases,httpd,args.startup_io,args.image)
         httpd.shutdown()

@@ -173,8 +173,14 @@ static uint64_t xxh64_merge(uint64_t acc, uint64_t lane) {
   return acc * prime1 + prime4;
 }
 static uint64_t read64le(const unsigned char *p) {
-  uint64_t v = 0;
+  uint64_t v;
+#if defined(_WIN32) || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+  /* Disk lanes may be unaligned. memcpy also avoids aliasing the payload. */
+  memcpy(&v, p, sizeof v);
+#else
+  v = 0;
   for (int i = 0; i < 8; i++) v |= (uint64_t)p[i] << (8 * i);
+#endif
   return v;
 }
 static uint32_t read32le(const unsigned char *p) {
@@ -229,6 +235,7 @@ static uint64_t xxh64(const void *input, size_t len) {
 typedef struct {
   char *path, *log_path;
   int fd, manifest_fd;
+  unsigned repair_slots;
   uint64_t offset, last_hash, sequence;
 } json_store;
 
@@ -337,6 +344,7 @@ static int write_frame(int fd, pangu_slice data, uint64_t offset,
   return 0;
 }
 #define MANIFEST_SLOT_LEN 128u
+#define MANIFEST_FIELDS_LEN 40u
 #define MANIFEST_LEN (2u * MANIFEST_SLOT_LEN)
 #define MANIFEST_MAGIC "PGJ3SLT1"
 
@@ -344,10 +352,7 @@ static void put64le(char *out, uint64_t value) {
   for (unsigned i = 0; i < 8; i++) out[i] = (char)(value >> (8*i));
 }
 static uint64_t get64le(const char *in) {
-  uint64_t value = 0;
-  for (unsigned i = 0; i < 8; i++)
-    value |= (uint64_t)(unsigned char)in[i] << (8*i);
-  return value;
+  return read64le((const unsigned char *)in);
 }
 static int decode_manifest_slot(const char slot[MANIFEST_SLOT_LEN],
                                 uint64_t *sequence, uint64_t *offset,
@@ -357,14 +362,14 @@ static int decode_manifest_slot(const char slot[MANIFEST_SLOT_LEN],
   uint64_t h = get64le(slot + 24), check = get64le(slot + 32);
   if (!seq || !end || end % FRAME_ALIGN || xxh64(slot, 32) != check)
     return -1;
-  for (size_t i = 40; i < MANIFEST_SLOT_LEN; i++)
+  for (size_t i = MANIFEST_FIELDS_LEN; i < MANIFEST_SLOT_LEN; i++)
     if (slot[i]) return -1;
   *sequence = seq;
   *offset = end;
   *hash = h;
   return 0;
 }
-static pg_session_status read_manifest(int fd, uint64_t *sequence,
+static pg_session_status read_manifest(int fd, unsigned *repair, uint64_t *sequence,
                                        uint64_t *offset, uint64_t *hash) {
   uv_fs_t r;
   int n = uv_fs_fstat(NULL, &r, fd, NULL);
@@ -381,6 +386,9 @@ static pg_session_status read_manifest(int fd, uint64_t *sequence,
       !decode_manifest_slot(manifest + MANIFEST_SLOT_LEN,
                             seq + 1, end + 1, h + 1)};
   if (!valid[0] && !valid[1]) return PG_SESSION_CORRUPT;
+  /* A torn slot may contain nonzero padding. Repair that slot in full
+   * when it is next published, without mutating the file during open. */
+  *repair = (!valid[0] ? 1u : 0u) | (!valid[1] ? 2u : 0u);
   int newest = valid[1] && (!valid[0] || seq[1] > seq[0]);
   *sequence = seq[newest];
   *offset = end[newest];
@@ -395,15 +403,18 @@ static pg_session_status read_manifest(int fd, uint64_t *sequence,
  * platform follow-up as directory ordering was in the prior replacement
  * journal; process-crash visibility is required by the storage contract. */
 static int write_manifest_slot(int fd, uint64_t sequence, uint64_t offset,
-                               uint64_t hash) {
+                               uint64_t hash, unsigned repair) {
   char slot[MANIFEST_SLOT_LEN] = {0};
   memcpy(slot, MANIFEST_MAGIC, 8);
   put64le(slot + 8, sequence);
   put64le(slot + 16, offset);
   put64le(slot + 24, hash);
   put64le(slot + 32, xxh64(slot, 32));
-  return write_at(fd, slot, sizeof slot,
-                  (sequence & 1u) * MANIFEST_SLOT_LEN);
+  /* Creation zero-fills both slots via ftruncate. Validated padding is
+   * invariant under serialized writers, including short prefix writes. */
+  unsigned index = (unsigned)(sequence & 1u);
+  size_t n = (repair & (1u << index)) ? sizeof slot : MANIFEST_FIELDS_LEN;
+  return write_at(fd, slot, n, index * MANIFEST_SLOT_LEN);
 }
 static pg_session_status create_manifest(const char *path, uint64_t offset,
                                          uint64_t hash, int *fd_out,
@@ -417,7 +428,7 @@ static pg_session_status create_manifest(const char *path, uint64_t offset,
   }
   int rc = uv_fs_ftruncate(NULL, &r, fd, MANIFEST_LEN, NULL);
   uv_fs_req_cleanup(&r);
-  if (!rc) rc = write_manifest_slot(fd, 1, offset, hash);
+  if (!rc) rc = write_manifest_slot(fd, 1, offset, hash, 0);
   if (!rc) rc = syncdata(fd);
   if (rc) {
     closefd(fd);
@@ -431,33 +442,59 @@ static pg_session_status create_manifest(const char *path, uint64_t offset,
 }
 static int parse_frame_header(const char head[FRAME_HEAD_LEN], uint64_t *len,
                               uint64_t *hash) {
-  unsigned long long n = 0, h = 0;
-  char canonical[FRAME_HEAD_LEN + 1];
-  char terminated[FRAME_HEAD_LEN + 1];
-  memcpy(terminated, head, FRAME_HEAD_LEN);
-  terminated[FRAME_HEAD_LEN] = 0;
-  if (sscanf(terminated, "#PGJ3 %llx %llx", &n, &h) != 2 ||
-      frame_header(canonical, n, h) < 0 ||
-      memcmp(head, canonical, FRAME_HEAD_LEN))
-    return -1;
-  *len = n;
-  *hash = h;
+  /* Accept exactly the lowercase, zero-padded wire representation. */
+  if (memcmp(head, "#PGJ3 ", 6) || head[22] != ' ' || head[39] != '\n') return -1;
+  uint64_t fields[2] = {0};
+  for (unsigned k = 0; k < 2; k++) {
+    for (unsigned i = 0; i < 16; i++) {
+      unsigned c = (unsigned char)head[6 + 17*k + i];
+      if (c - '0' <= 9) c -= '0';
+      else if (c - 'a' <= 5) c = c - 'a' + 10;
+      else return -1;
+      fields[k] = (fields[k] << 4) | c;
+    }
+  }
+  *len = fields[0];
+  *hash = fields[1];
   return 0;
 }
-static pg_session_status journal_replay(int fd, uint64_t committed,
+/* Prefetch only committed bytes. If a speculative read hits EOF or an I/O
+ * error, retry just the required range to preserve per-frame diagnostics. */
+typedef struct {
+  uint64_t begin, end;
+  char data[4096];
+} replay_window;
+
+static int replay_header(int fd, replay_window *w, uint64_t pos, uint64_t committed,
+                         const char **head) {
+  if (pos + FRAME_HEAD_LEN > w->end) {
+    size_t n = committed - pos < sizeof w->data ? (size_t)(committed - pos) : sizeof w->data;
+    if (read_exact(fd, w->data, n, pos)) {
+      n = FRAME_HEAD_LEN;
+      int rc = read_exact(fd, w->data, n, pos);
+      if (rc) return rc;
+    }
+    w->begin = pos;
+    w->end = pos + n;
+  }
+  *head = w->data + (size_t)(pos - w->begin);
+  return 0;
+}
+static pg_session_status journal_replay(replay_window *window, int fd, uint64_t committed,
                                         uint64_t expected_hash,
                                         pg_storage_receive receive, void *ctx,
                                         pg_session_diagnostic *diag) {
   if (!committed || committed > INT64_MAX) return PG_SESSION_CORRUPT;
   uint64_t pos = 0, last_hash = 0, frame = 0;
+  window->end = 0;
   while (pos < committed) {
     frame++;
     if (committed - pos < FRAME_OVERHEAD) {
       if (diag) diag->line = frame;
       return PG_SESSION_CORRUPT;
     }
-    char head[FRAME_HEAD_LEN];
-    int rc = read_exact(fd, head, sizeof head, pos);
+    const char *head;
+    int rc = replay_header(fd, window, pos, committed, &head);
     if (rc == -1) return PG_SESSION_IO;
     if (rc) {
       if (diag) diag->line = frame;
@@ -469,16 +506,21 @@ static pg_session_status journal_replay(int fd, uint64_t committed,
       if (diag) diag->line = frame;
       return PG_SESSION_CORRUPT;
     }
-    char *payload = malloc((size_t)len);
-    if (!payload) return PG_SESSION_NOMEM;
-    rc = read_exact(fd, payload, (size_t)len, pos + FRAME_HEAD_LEN);
-    if (rc == -1) {
-      free(payload);
-      return PG_SESSION_IO;
+    /* Read the adjacent commit marker with the payload. The receiver
+     * still sees only the LF-terminated revision, never sector padding. */
+    if (len > SIZE_MAX - FRAME_TAIL_LEN) return PG_SESSION_NOMEM;
+    size_t bytes = (size_t)len + FRAME_TAIL_LEN;
+    char *extra = NULL;
+    const char *payload = head + FRAME_HEAD_LEN;
+    if (raw > window->end) {
+      size_t buffered = (size_t)(window->end - pos - FRAME_HEAD_LEN);
+      extra = malloc(bytes);
+      if (!extra) return PG_SESSION_NOMEM;
+      memcpy(extra, payload, buffered);
+      rc = read_exact(fd, extra + buffered, bytes - buffered, window->end);
+      payload = extra;
     }
-    char tail[FRAME_TAIL_LEN];
-    if (!rc) rc = read_exact(fd, tail, sizeof tail,
-                             pos + FRAME_HEAD_LEN + len);
+    const char *tail = payload + len;
     pg_session_status z = PG_SESSION_CORRUPT;
     if (rc == -1) z = PG_SESSION_IO;
     else if (rc && diag) diag->line = frame;
@@ -487,7 +529,7 @@ static pg_session_status journal_replay(int fd, uint64_t committed,
              !memchr(payload, '\n', (size_t)len - 1) &&
              xxh64(payload, (size_t)len) == hash)
       z = receive(ctx, (pangu_slice){payload, (size_t)len});
-    free(payload);
+    free(extra);
     if (z != PG_SESSION_OK) {
       if (z == PG_SESSION_CORRUPT && diag && !diag->line) diag->line = frame;
       return z;
@@ -583,7 +625,7 @@ static pg_session_status journal_open(void *ctx, const pg_session_options *o,
                                                : PG_SESSION_IO;
       store->manifest_fd = -1;
     } else {
-      status = read_manifest(store->manifest_fd, &store->sequence,
+      status = read_manifest(store->manifest_fd, &store->repair_slots, &store->sequence,
                              &store->offset, &store->last_hash);
     }
     if (status == PG_SESSION_OK) {
@@ -597,9 +639,15 @@ static pg_session_status journal_open(void *ctx, const pg_session_options *o,
       }
     }
   }
-  if (status == PG_SESSION_OK)
-    status = journal_replay(store->fd, store->offset, store->last_hash,
-                            receive, target, diag);
+  if (status == PG_SESSION_OK) {
+    replay_window *window = malloc(sizeof *window);
+    if (!window) status = PG_SESSION_NOMEM;
+    else {
+      status = journal_replay(window, store->fd, store->offset, store->last_hash,
+                              receive, target, diag);
+      free(window);
+    }
+  }
   if (status == PG_SESSION_OK && !o->read_only) {
     /* Discard only bytes after the committed frame boundary. They are either
      * a torn tail or a complete transaction whose manifest never adopted. */
@@ -626,8 +674,9 @@ static pg_session_status journal_append(void *handle, pangu_slice data) {
   if (s->fd < 0) return PG_SESSION_READ_ONLY;
   uint64_t end = 0, hash = 0, sequence = s->sequence + 1;
   if (!sequence || write_frame(s->fd, data, s->offset, &hash, &end) ||
-      write_manifest_slot(s->manifest_fd, sequence, end, hash))
+      write_manifest_slot(s->manifest_fd, sequence, end, hash, s->repair_slots))
     return PG_SESSION_IO;
+  s->repair_slots &= ~(1u << (sequence & 1u));
   s->offset = end;
   s->last_hash = hash;
   s->sequence = sequence;

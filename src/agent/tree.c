@@ -18,8 +18,8 @@ static char *dup_slice(pangu_slice s) {
 void pg_tree_clear(pg_tree *t) {
   if (t->edited_label) free(t->nodes[t->edited_label-1].label);
   for (size_t i = t->borrowed; i < t->count; i++) {
-    pangu_core_destroy(t->nodes[i].value);
-    pangu_core_destroy(t->nodes[i].input);
+    pangu_shared_drop(t->nodes[i].value);
+    pangu_shared_drop(t->nodes[i].input);
     free(t->nodes[i].label);
     free(t->nodes[i].model_provider);
     free(t->nodes[i].model_id);
@@ -33,23 +33,19 @@ static pg_session_status append_node(pg_tree *t, pg_entry_kind kind,
                                      int retain) {
   if (t->count >= SIZE_MAX / sizeof(*t->nodes))
     return PG_SESSION_NOMEM;
-  pangu_core *c = NULL;
+  const pangu_message *owned = NULL;
   if (m) {
-    pangu_status z = pangu_core_create_shared(&c);
+    pangu_status z = retain ? pangu_shared_pin(m) : pangu_shared_copy(m, &owned);
     if (z != PANGU_OK)
-      return PG_SESSION_NOMEM;
-    z = retain ? pangu_core_retain_shared(c, m) : pangu_core_append(c, m);
-    if (z != PANGU_OK) {
-      pangu_core_destroy(c);
       return z == PANGU_NOMEM ? PG_SESSION_NOMEM : PG_SESSION_INVALID;
-    }
+    if (retain) owned = m;
   }
   if (t->count == t->capacity) {
     const size_t limit = SIZE_MAX / sizeof(*t->nodes);
     size_t cap = !t->capacity ? 8 : t->capacity > limit/2 ? limit : t->capacity*2;
     pg_tree_node *nodes = malloc(cap * sizeof(*nodes));
     if (!nodes) {
-      pangu_core_destroy(c);
+      pangu_shared_drop(owned);
       return PG_SESSION_NOMEM;
     }
     if (t->count) memcpy(nodes,t->nodes,t->count*sizeof(*nodes));
@@ -58,7 +54,7 @@ static pg_session_status append_node(pg_tree *t, pg_entry_kind kind,
     t->nodes = nodes;
     t->capacity = cap;
   }
-  t->nodes[t->count++] = (pg_tree_node){.parent=t->leaf, .first_kept=kept, .kind=kind, .value=c};
+  t->nodes[t->count++] = (pg_tree_node){.parent=t->leaf, .first_kept=kept, .kind=kind, .value=owned};
   t->leaf = t->count;
   return PG_SESSION_OK;
 }
@@ -154,13 +150,12 @@ yyjson_mut_val *pg_tree_encode(yyjson_mut_doc *d, const pg_tree *t) {
         return NULL;
     }
     if (n->value) {
-      yyjson_mut_val *m =
-          pg_encode_message(d, pangu_core_message_at(n->value, 0));
+      yyjson_mut_val *m = pg_encode_message(d, n->value);
       if (!m || !yyjson_mut_obj_add_val(d, v, "message", m))
         return NULL;
     }
     if (n->input) {
-      pangu_slice raw = pangu_core_message_at(n->input, 0)->content[0].data;
+      pangu_slice raw = n->input->content[0].data;
       if (!yyjson_mut_obj_add_strncpy(d, v, "original_input",
                                        raw.data ? raw.data : "", raw.len))
         return NULL;
@@ -217,7 +212,7 @@ pg_session_status pg_tree_project(const pg_tree *t, pangu_core **out,
         z = PG_SESSION_CORRUPT;
         break;
       }
-      z = add(c, ids, id, pangu_core_message_at(n->value, 0));
+      z = add(c, ids, id, n->value);
       continue;
     }
     if (n->kind == PG_ENTRY_ROUTE || n->kind == PG_ENTRY_MODEL || n->kind == PG_ENTRY_THINKING) {
@@ -311,7 +306,7 @@ pg_session_status pg_tree_project(const pg_tree *t, pangu_core **out,
     for (size_t i = 0; i < pangu_core_message_count(next); i++)
       ids[i] = 0;
     if (n->value)
-      z = add(next, ids, id, pangu_core_message_at(n->value, 0));
+      z = add(next, ids, id, n->value);
     for (size_t i = 0; i < kept && z == PG_SESSION_OK; i++)
       z = add(next, ids, oldids[i], pangu_core_message_at(c, cut + i));
     free(oldids);
@@ -440,7 +435,7 @@ pg_session_status pg_tree_decode(yyjson_val *v, pg_tree *t) {
     }
     yyjson_val *raw = yyjson_obj_get(node, "original_input");
     if (z == PG_SESSION_OK && raw) {
-      const pangu_message *stored = pangu_core_message_at(t->nodes[i].value, 0);
+      const pangu_message *stored = t->nodes[i].value;
       if (!yyjson_is_str(raw) || k != PG_ENTRY_MESSAGE || !stored ||
           stored->role != PANGU_USER)
         z = PG_SESSION_CORRUPT;
@@ -448,7 +443,7 @@ pg_session_status pg_tree_decode(yyjson_val *v, pg_tree *t) {
         pangu_content text = {.kind=PANGU_TEXT,
                               .data={yyjson_get_str(raw), yyjson_get_len(raw)}};
         pangu_message original = {.role=PANGU_USER, .content=&text, .content_count=1};
-        z = pg_input_copy(&original, &t->nodes[i].input);
+        z = pg_node_set_input(&t->nodes[i], &original);
       }
     }
     if (z != PG_SESSION_OK)
@@ -465,7 +460,7 @@ pg_session_status pg_tree_decode(yyjson_val *v, pg_tree *t) {
         z = PG_SESSION_CORRUPT;
         break;
       }
-      const pangu_message *message = pangu_core_message_at(entry->value, 0);
+      const pangu_message *message = entry->value;
       if (entry->kind == PG_ENTRY_OMISSION && message) {
         z = PG_SESSION_CORRUPT;
         break;
@@ -512,7 +507,7 @@ pg_session_status pg_session_entry_at(const pangu_session *s, size_t i,
     return PG_SESSION_NOT_FOUND;
   const pg_tree_node *n = &s->tree.nodes[i];
   *out = (pg_session_entry){i + 1, n->parent, n->first_kept, n->kind,
-                            pangu_core_message_at(n->value, 0)};
+                            n->value};
   return PG_SESSION_OK;
 }
 static pg_session_status mutation(pangu_session *s) {
@@ -673,7 +668,7 @@ pangu_usage pg_session_usage(const pangu_session *s) {
   if (!s || s->closed)
     return sum;
   for (size_t i = 0; i < s->tree.count; i++) {
-    const pangu_message *m = pangu_core_message_at(s->tree.nodes[i].value, 0);
+    const pangu_message *m = s->tree.nodes[i].value;
     if (!m)
       continue;
 #define TOTAL(f) sum.f += m->usage.f
@@ -903,7 +898,7 @@ pg_session_model pg_session_model_state(const pangu_session *s) {
     }
     const pg_tree_node *n = &s->tree.nodes[cur - 1];
     if (s->catalog.resolve && !response.model_id.len && n->kind == PG_ENTRY_MESSAGE) {
-      const pangu_message *m = pangu_core_message_at(n->value, 0);
+      const pangu_message *m = n->value;
       if (m && m->role == PANGU_ASSISTANT && m->provider.len && m->model.len &&
           m->stop_reason != PANGU_ERROR && m->stop_reason != PANGU_ABORTED &&
           m->stop_reason != PANGU_PENDING && !virtual_api(&s->catalog, m->api))
@@ -1178,13 +1173,12 @@ pg_session_status pg_session_fork_with_storage(
     const pg_tree_node *n = &src->tree.nodes[old_id - 1];
     uint64_t mapped_kept = n->first_kept ? id_map[n->first_kept] : 0;
     z = pg_tree_append(&dst->draft_tree, n->kind,
-                       pangu_core_message_at(n->value, 0), mapped_kept);
+                       n->value, mapped_kept);
     if (z == PG_SESSION_OK) {
       size_t idx = dst->draft_tree.count - 1;
       id_map[old_id] = idx + 1;
       if (n->input)
-        z = pg_input_copy(pangu_core_message_at(n->input, 0),
-                          &dst->draft_tree.nodes[idx].input);
+        z = pg_node_set_input(&dst->draft_tree.nodes[idx], n->input);
       if (z == PG_SESSION_OK)
         z = copy_node_meta(n, &dst->draft_tree.nodes[idx]);
     }

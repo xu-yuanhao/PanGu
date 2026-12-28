@@ -126,20 +126,24 @@ def run(name, binary, server, mode, probe=False):
         return row
 
 
-def lazy_curl_closure(binary):
+def lazy_curl_closure(binary, server):
     """Measure the actual libcurl provider selected by a network run.
 
-    Timed runs must not carry loader diagnostics, so use one failing loopback
-    connection solely to force the lazy provider load and inspect LD_DEBUG.
+    Keep LD_DEBUG outside timed runs. Use the same local success fixture to
+    avoid triggering connection retries against a closed port.
     The provider and its shared-library dependencies remain part of the full
     runtime closure even though they are correctly absent at process startup.
     """
     with tempfile.TemporaryDirectory(dir=BASE) as wd:
-        env, args = setup('pangu', Path(wd), 'http://127.0.0.1:1/v1')
+        server.calls = []
+        server.proof = 'OK_' + os.urandom(8).hex()
+        env, args = setup('pangu', Path(wd), f'http://127.0.0.1:{server.server_port}/v1')
         env['LD_DEBUG'] = 'libs'
         probe = subprocess.run([binary, *args], cwd=wd, env=env,
                                stdin=subprocess.DEVNULL, capture_output=True,
-                               text=True, timeout=30)
+                               text=True, timeout=30, check=True)
+        if len(server.calls) != 1 or server.proof not in probe.stdout:
+            raise ValueError('lazy curl probe did not complete the local turn')
         found = re.findall(r'calling init: (/\S*libcurl[.]so[.]4(?:[.]\d+)*)\s',
                            probe.stderr)
         if not found:
@@ -221,7 +225,7 @@ def compare(names):
             item = result[name]
             item['exec_curl'] = used
             if name == 'pangu' and 'PANGU_SERVICES_CURL_LAZY:BOOL=ON' in cache:
-                for path in lazy_curl_closure(STAGE/name):
+                for path in lazy_curl_closure(STAGE/name, server):
                     if path not in closure_paths[name]:
                         closure_paths[name].add(path)
                         size = path.stat().st_size

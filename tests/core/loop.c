@@ -211,6 +211,40 @@ static pangu_status pooled_model(void *ctx,pangu_core *owner,const pangu_core *r
     }
     return status;
 }
+static pangu_status append_events(void *ctx,pangu_core *owner,const pangu_core *request,
+                                  pangu_model_event_sink sink,void *target) {
+    (void)request;
+    stream_memory *f=ctx;
+    pangu_content text={.kind=PANGU_TEXT,.data={f->bytes,0}};
+    pangu_message m={.role=PANGU_ASSISTANT,.content=&text,.content_count=1,.stop_reason=PANGU_PENDING};
+    pangu_assistant_event e={.kind=PANGU_ASSISTANT_START};
+    pangu_status status=sink(target,&m,&e);
+    for (size_t i=1;!status && i<=96;i++) {
+        size_t old=text.data.len;
+        text.data.len+=1024;
+        e=(pangu_assistant_event){.kind=PANGU_ASSISTANT_TEXT_DELTA,.delta={f->bytes+old,1024}};
+        /* Ordinary delta events remain authoritative even when their length
+         * suggests a simple append. The spare may predate that rewrite. */
+        if (i==36 || i==75) {
+            f->bytes[1234]=(char)i;
+            status=sink(target,&m,&e);
+        } else {
+            if (i==47) m.response_id=S("shift");
+            status=pangu_model_emit_append(sink,target,&m,&e);
+        }
+        if (status) return status;
+        const pangu_message *saved=pangu_core_streaming_message(owner);
+        CHECK(saved && saved->content[0].data.len==text.data.len);
+        CHECK(!memcmp(saved->content[0].data.data,f->bytes,text.data.len));
+        f->bytes[0]='!';
+        CHECK(saved->content[0].data.data[0]=='x');
+        f->bytes[0]='x';
+    }
+    if (status) return status;
+    f->bytes[1234]='z';
+    e=(pangu_assistant_event){.kind=PANGU_ASSISTANT_DONE,.reason=PANGU_STOP};
+    return sink(target,&m,&e);
+}
 static void stream_allocation_regression(void) {
     stream_memory f={.size=1024*1024};f.bytes=malloc(f.size);CHECK(f.bytes);memset(f.bytes,'x',f.size);
     pangu_core_config alloc={.allocator={&f.mem,allocate,release}};pangu_core *owner=NULL;
@@ -220,6 +254,14 @@ static void stream_allocation_regression(void) {
     const pangu_message *reply=pangu_core_message_at(owner,1);
     CHECK(reply && reply->content[0].data.len==f.size && reply->content[0].data.data[0]=='a'+128%26);
     CHECK(f.mem.large<40); /* 128 cumulative snapshots must not allocate 128 large blocks. */
+    pangu_core_destroy(owner);CHECK(!f.mem.live);
+    memset(f.bytes,'x',f.size);
+    CHECK(pangu_core_create(&alloc,&owner)==PANGU_OK);
+    config.request=NULL;
+    config.request_events=append_events;
+    CHECK(pangu_core_run(owner,&prompt,1,&config)==PANGU_OK);
+    reply=pangu_core_message_at(owner,1);
+    CHECK(reply && reply->content[0].data.len==96*1024 && reply->content[0].data.data[1234]=='z');
     pangu_core_destroy(owner);CHECK(!f.mem.live);free(f.bytes);
 }
 typedef struct { int mode,events[16],n,trace; } failure_fixture;

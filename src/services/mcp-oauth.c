@@ -2,7 +2,7 @@
  * Owner-thread OAuth client with host-mediated browser and secure storage. */
 #include <pangu/services/mcp-oauth.h>
 #include "curl-lazy.h"
-#include "crypto-lazy.h"
+#include "base64url.h"
 #include <yyjson.h>
 #include <stdlib.h>
 #include <string.h>
@@ -319,25 +319,17 @@ static int param(buffer *b,const char *name,const char *value) {
   curl_free(encoded);
   return ok;
 }
-static void b64(char out[45],const unsigned char bytes[32]) {
-  EVP_EncodeBlock((unsigned char *)out,bytes,32);
-  out[43]=0;
-  for (int i=0;i<43;i++) {
-    if (out[i]=='+') out[i]='-';
-    if (out[i]=='/') out[i]='_';
-  }
-}
 static int login(auth *a,buffer *post) {
   unsigned char bytes[32];
   char verifier[45],challenge[45],state[45];
   buffer q={0},link={0};
   int ok=0;
   if (!a->cfg.browser || poll_auth(a) || RAND_bytes(bytes,32)!=1) return 0;
-  b64(verifier,bytes);
+  if (!pg_base64url(verifier,bytes,32)) goto done;
   if (!EVP_Digest(verifier,43,bytes,NULL,EVP_sha256(),NULL)) goto done;
-  b64(challenge,bytes);
+  if (!pg_base64url(challenge,bytes,32)) goto done;
   if (RAND_bytes(bytes,32)!=1) goto done;
-  b64(state,bytes);
+  if (!pg_base64url(state,bytes,32)) goto done;
   if (!param(&q,"response_type","code") || !param(&q,"client_id",a->client) ||
       !param(&q,"redirect_uri",a->redirect) || !param(&q,"state",state) ||
       !param(&q,"code_challenge",challenge) || !param(&q,"code_challenge_method","S256") ||

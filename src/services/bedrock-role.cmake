@@ -12,6 +12,23 @@ if(NOT EXPAT_FOUND)
 endif()
 if(NOT EXPAT_FOUND)
   find_package(LibXml2 2.9 QUIET)
+  if(LibXml2_FOUND)
+    # ICU-enabled libxml2 pulls in a C++ runtime even from C programs.
+    include(CheckCSourceCompiles)
+    include(CMakePushCheckState)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_LIBRARIES LibXml2::LibXml2)
+    unset(PG_XML_WITHOUT_ICU CACHE)
+    check_c_source_compiles("#include <libxml/xmlversion.h>
+      #ifdef LIBXML_ICU_ENABLED
+      #error ICU
+      #endif
+      int main(void) { return 0; }" PG_XML_WITHOUT_ICU)
+    cmake_pop_check_state()
+    if(NOT PG_XML_WITHOUT_ICU)
+      message(FATAL_ERROR "Bedrock STS needs Expat >=2.4 or libxml2 without ICU. To omit STS explicitly disable both XML packages.")
+    endif()
+  endif()
 endif()
 target_sources(pangu_services_deepseek PRIVATE bedrock-role.c)
 target_compile_definitions(pangu_services_deepseek PRIVATE PG_BEDROCK_ROLE)

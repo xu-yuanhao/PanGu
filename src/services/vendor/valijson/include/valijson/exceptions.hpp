@@ -1,6 +1,10 @@
 #pragma once
 
+#if VALIJSON_USE_EXCEPTIONS
+#include <stdexcept>
+#else
 #include <iostream>
+#endif
 #include <exception>
 
 namespace valijson {
@@ -11,8 +15,6 @@ namespace valijson {
 #endif
 
 #if VALIJSON_USE_EXCEPTIONS
-#include <stdexcept>
-
 VALIJSON_NORETURN inline void throwRuntimeError(const std::string& msg) {
   throw std::runtime_error(msg);
 }

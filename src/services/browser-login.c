@@ -2,7 +2,7 @@
  * Private loop per login. The caller owns the service lease until all handles close. */
 #include "chat-internal.h"
 #include "login-transport.h"
-#include "crypto-lazy.h"
+#include "base64url.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,26 +42,18 @@ typedef struct {
   char raw[16385];
 } peer;
 
-static void base64url(char *out,const unsigned char *bytes) {
-  EVP_EncodeBlock((unsigned char *)out,bytes,32);
-  out[43]=0;
-  for (;*out;++out) {
-    if (*out=='+') *out='-';
-    else if (*out=='/') *out='_';
-  }
-}
 static int generate(session *s) {
   unsigned char bytes[32];
   if (RAND_bytes(bytes,32)!=1) return 0;
-  base64url(s->verifier,bytes);
+  if (!pg_base64url(s->verifier,bytes,32)) { OPENSSL_cleanse(bytes,sizeof(bytes)); return 0; }
   OPENSSL_cleanse(bytes,sizeof(bytes));
   if (!EVP_Digest(s->verifier,43,bytes,NULL,EVP_sha256(),NULL)) return 0;
-  base64url(s->challenge,bytes);
+  if (!pg_base64url(s->challenge,bytes,32)) { OPENSSL_cleanse(bytes,sizeof(bytes)); return 0; }
   if (RAND_bytes(bytes,32)!=1) return 0;
-  base64url(s->state,bytes);
+  if (!pg_base64url(s->state,bytes,32)) { OPENSSL_cleanse(bytes,sizeof(bytes)); return 0; }
   if (s->id==DIRECT) {
     if (RAND_bytes(bytes,32)!=1) return 0;
-    base64url(s->nonce,bytes);
+    if (!pg_base64url(s->nonce,bytes,32)) { OPENSSL_cleanse(bytes,sizeof(bytes)); return 0; }
   }
   if (s->id==CLAUDE) strcpy(s->state,s->verifier);
   snprintf(s->path,sizeof(s->path),"%s%s",flows[s->id].path,s->id==ROUTER ? s->state : "");

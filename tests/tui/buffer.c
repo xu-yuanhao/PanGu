@@ -488,6 +488,11 @@ static void test_clock_and_large_paste(void) {
   CHECK(big.events == 1 && big.length == size &&
         big.checksum == size * (unsigned long)'x');
   CHECK(!pangu_tui_buffer_failed(b));
+  big = (large_paste){0};
+  const uint8_t chunk[] = "\x1b[200~a\0b\x1b[20";
+  pangu_tui_buffer_process(b, chunk, sizeof chunk - 1);
+  pangu_tui_buffer_process(b, (const uint8_t *)"1~", 2);
+  CHECK(big.events == 1 && big.length == 3 && big.checksum == 'a' + 'b');
   free(payload);
   pangu_tui_buffer_destroy(b);
 }

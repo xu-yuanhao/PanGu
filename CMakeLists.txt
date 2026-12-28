@@ -53,6 +53,16 @@ if(PANGU_BUILD_OVERFLOW)
     target_compile_options(pangu_overflow PRIVATE -Wall -Wextra -Wpedantic -Werror)
   endif()
 endif()
+# Probe the target libc, including when cross-compiling. Keep feature
+# macros local to byte-search consumers and out of installed SDKs.
+function(pangu_byte_search_sources)
+  include(CheckSymbolExists)
+  set(CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
+  check_symbol_exists(memmem "string.h" PANGU_HAVE_MEMMEM)
+  if(PANGU_HAVE_MEMMEM)
+    set_property(SOURCE ${ARGN} APPEND PROPERTY COMPILE_DEFINITIONS _GNU_SOURCE PG_HAVE_MEMMEM)
+  endif()
+endfunction()
 # TUI component; build file owned by the TUI role.
 option(PANGU_BUILD_TUI "Build the TUI component" OFF)
 if(PANGU_BUILD_TUI)
@@ -258,7 +268,7 @@ if(PANGU_BUILD_PROFILES AND TARGET pangu_agent_app)
     if(PANGU_STRACE_EXECUTABLE)
       add_test(NAME integration_jsonl_publish COMMAND ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/agent/jsonl_publish.py"
-        $<TARGET_FILE:pangu_agent_profile> "${CMAKE_CURRENT_BINARY_DIR}")
+        $<TARGET_FILE:pangu_agent_profile> "${CMAKE_CURRENT_BINARY_DIR}" --strace "${PANGU_STRACE_EXECUTABLE}")
       set_tests_properties(integration_jsonl_publish PROPERTIES LABELS integration TIMEOUT 30)
     endif()
   endif()
@@ -271,7 +281,6 @@ if(PANGU_BUILD_PROFILES AND TARGET pangu_agent_app)
 endif()
 
 if(PANGU_BUILD_AGENT AND BUILD_TESTING AND TARGET pangu_services_schema AND TARGET pangu_services_deepseek AND TARGET pangu_services_tools)
-  enable_language(CXX) # actual production JSON Schema bridge consumer
   add_executable(pangu_integration_product tests/integration/product.c)
   target_include_directories(pangu_integration_product PRIVATE deps/yyjson src/services)
   if(TARGET pangu_overflow)
@@ -305,7 +314,7 @@ if(TARGET pangu_services)
   # Read the actual link targets selected in the Services subdirectory, rather
   # than probing optional packages again or embedding its dependency paths.
   set(_pangu_services_static_links)
-  foreach(_service IN ITEMS pangu_services_deepseek pangu_services_tools pangu_services_mcp_oauth)
+  foreach(_service IN ITEMS pangu_services_deepseek pangu_services_tools pangu_services_mcp_oauth pangu_services_schema)
     if(TARGET ${_service})
       get_target_property(_type ${_service} TYPE)
       if(_type STREQUAL "STATIC_LIBRARY")
@@ -321,11 +330,14 @@ if(TARGET pangu_services)
       set(${flag} OFF)
     endif()
   endmacro()
+  _pangu_service_config_dependency(PANGU_CONFIG_SERVICES_REGEX PkgConfig::PG_SCHEMA_REGEX)
   _pangu_service_config_dependency(PANGU_CONFIG_SERVICES_UTF8PROC PkgConfig::PG_PATH_UTF8PROC)
   _pangu_service_config_dependency(PANGU_CONFIG_SERVICES_EXPAT EXPAT::EXPAT)
   _pangu_service_config_dependency(PANGU_CONFIG_SERVICES_XML2 LibXml2::LibXml2)
   _pangu_service_config_dependency(PANGU_CONFIG_SERVICES_OPENSSL OpenSSL::Crypto)
+  _pangu_service_config_dependency(PANGU_CONFIG_SERVICES_ZLIB ZLIB::ZLIB)
   _pangu_service_config_dependency(PANGU_CONFIG_SERVICES_ZSTD zstd::libzstd_shared)
+  _pangu_service_config_dependency(PANGU_CONFIG_SERVICES_ZSTD_STATIC zstd::libzstd_static)
   set(PANGU_CONFIG_SERVICES_CURL OFF)
   if(NOT PANGU_SERVICES_CURL_LAZY AND (TARGET pangu_services_deepseek OR TARGET pangu_services_mcp_http))
     set(PANGU_CONFIG_SERVICES_CURL ON)
@@ -341,6 +353,13 @@ if(TARGET pangu_services)
 endif()
 
 if(TARGET pangu_services_schema AND BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET pangu_agent_cli AND TARGET pangu_services_tools)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME integration_c_runtime COMMAND ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/c-runtime.py"
+      $<TARGET_FILE:pangu_agent_cli>)
+    set_tests_properties(integration_c_runtime PROPERTIES LABELS integration)
+  endif()
   if(PANGU_PI_DIFF_DIR AND TARGET pangu_services_schema_test)
     add_test(NAME integration_schema_diff COMMAND ${PANGU_NODE_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/schema-diff.mjs

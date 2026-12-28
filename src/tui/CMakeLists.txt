@@ -24,6 +24,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/PanGuSystemDependency.cmake")
 pangu_pkg_system_target(TUI_UTF8PROC libutf8proc libutf8proc.a utf8proc)
 pangu_pkg_system_target(TUI_UV libuv libuv.a uv)
 add_library(pangu_tui ${PANGU_TUI_SOURCES})
+pangu_byte_search_sources(src/tui/buffer.c src/tui/editor.c)
 target_link_libraries(pangu_tui PUBLIC PkgConfig::TUI_UTF8PROC PkgConfig::TUI_UV)
 if(APPLE)
   # Darwin hides SIGWINCH under strict POSIX feature selection.

@@ -9,7 +9,7 @@ extern "C" {
  * d5b3de22: raw mode, bracketed paste, Kitty keyboard protocol
  * negotiation with modifyOtherKeys fallback, and SIGWINCH resize. The
  * terminal is single-owner. POSIX installs temporary SIGWINCH/INT/TERM/HUP
- * handlers that set flags; reader dispatches resize/EOF on its thread. stop
+ * handlers that flag and wake the reader on Linux (flags elsewhere); reader dispatches resize/EOF on its thread. stop
  * joins the reader, restores saved modes and handlers. No API is signal-safe.
  * Handle fatal process termination externally; it cannot run normal cleanup. */
 

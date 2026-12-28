@@ -35,6 +35,12 @@
 **验收**　复用 C08 长历史负载，补充多分支、并发会话与持久写入。分别记录 Core 与会话额外峰值、复制字节、提交延迟。证明未改历史不再逐轮深拷贝，故障注入覆盖草稿、提交和通知边界。可见前缀、取消、审批和恢复顺序与参考一致。
 
 ## 当前交接
+- P1 [存储校验对照](measurements/p1-byte-search-local.json)。storage.c 和系统 libxxhash 0.8.2 的无对齐输入 0 至 4096 字节结果相同。32/256 B 的系统实现略慢，且引入额外动态库，未替换。保持帧格式、提交标记、校验与恢复路径。
+- R12/P1 [树节点持有与日志重开](measurements/p1-replay-catalog-local.json)。沿用 Pi d5b3de22 的分块读思路，PGJ3 只预读至清单提交边界，4 KiB 窗口外的大帧补读剩余字节。固定小写十六进制解析，保留逐帧校验、行号和同步。64 轮 strace 含初始校验，日志读取 260 → 34 次，含填充的读取量 113208 → 131950 B，129 次数据同步、128 次追加无历史回读。新旧 CLI 双向重开，输出和源文件校验通过。
+- tree.c 与 input_history.c 使用 Core 内部共享消息引用，替代每条消息持有独立 Core 与索引。外部消息经相同校验和深复制，输入正文相同可复用。回滚与清理逐引用释放，分支复制保持独立。对直接前版三次交替，2000 轮峰值 11304 → 7748 KiB，工作 57.94 → 39.61 ms，64 轮 JSONL / SQLite 峰值 2652 → 2544 / 4612 → 4488 KiB，写量不变。ASan、UBSan、泄漏检查 6/6，分配失败注入空队列 8、双队列 20 点通过。CLI 64 轮重开对前轮 0ad30fa2 为 3.247 → 2.111 ms、3692 → 3120 KiB，峰值未降足 20%。继续定位重开固定开销，保留原门槛。
+
+- R12/P1 [请求与日志复测](measurements/p1-layout-request-local.json)。默认会话的资源适配通过 pangu_core_with_system_prompt 借用不可变消息，动态提示词持有到同步提供者返回，自动压缩保留原输入。单文本请求在 yyjson 序列化完成前借用字节。JSONL v3 保留两槽布局、数据同步和回放校验，普通发布只写 40 B，重开识别到无效槽时完整修复 128 B。重开合读数据和提交标记。tests/agent/session.c 同时覆盖槽头和填充损坏，tests/core/messages.c 覆盖分配失败、嵌入零和取消返回。
+- Linux Release 117/117，补充两种槽损坏后 agent_session、core_messages 2/2。64 轮配对的第 1 至 64 次请求之间，wchar 中位数 244125 → 233037 B，write_bytes 均为 614400 B，已发布长度增量均为 161280 B。重开内容和文件不变，峰值 4128 → 3988 KiB，未达到脚本要求的 20% 降幅。未测掉电。下一组追踪长文本请求的 JSON 校验分配和会话回放，不削弱外部输入校验。
 
 - ABI 3 与 JSONL v3 同负载复测见 [Linux 会话成本](measurements/p1-v3-session-cost-2026-12-25.json)。Ubuntu 24.04 x86-64 容器、GCC 13.3 Release、三次交替中位数：memory 2000 轮 96.925→30.468 ms、峰值 16792→12056 KiB；SQLite 64 轮 wchar 2428461→335405 B、write_bytes 3407872→860160 B、耗时 105.700→43.264 ms、峰值 5056→4732 KiB；JSONL 64 轮 wchar 430848→147501 B、write_bytes 950272→655360 B、耗时 75.401→54.209 ms、峰值 3864→3388 KiB、最终文件对 216496→131840 B。memory 耗时与两种持久后端的 wchar 门槛均通过，持久耗时和峰值低于基线；耗时样本波动大，稳定收益以原始 wchar/write_bytes、RSS 和逐字节行为校验为准。JSONL v3 每次提交分别写数据帧和固定清单槽，syscw 129→257，但不再重写已提交载荷、创建替换文件或执行 rename/link/exchange。CLI、SDK 和第三方插件使用存储 ABI 3 的流式 open/receive、append、close。旧快照、v1/v2 记录及检查点拒绝打开，无迁移或兼容层。ARM32/ARM64 256 MiB 虚拟板确定性完整产品已按当前 curl/OpenSSL 延迟初始化构建复测，见 [ARM curl/OpenSSL 复测](measurements/p1-arm-curl-lazy-2026-12-25.json)；真实模型凭据仍缺失。Linux x86-64 竞品扩展对照已用 ABI 3 static 构建完成，结果见 Core 当前交接。
 

@@ -4,6 +4,8 @@
 #include <curl/curl.h>
 
 #ifdef PG_LAZY_CURL
+typedef unsigned long (*pg_crc32_fn)(unsigned long, const unsigned char *, size_t);
+pg_crc32_fn pg_curl_crc32(void);
 #ifndef PG_LAZY_CURL_IMPLEMENTATION
 void pg_lazy_curl_easy_cleanup(CURL *curl);
 char *pg_lazy_curl_easy_escape(CURL *handle, const char *string, int length);

@@ -4,10 +4,11 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Production JSON Schema draft-7 validator (Valijson). Suitable directly for
+/* Production JSON Schema draft-7 validator (C17, yyjson and PCRE2). Suitable directly for
  * pg_file_tools_config.validate or pangu_tool.validate; ctx is ignored. Strict
  * types, no coercion, external $ref fetching disabled. JSON/schema errors
- * return TOOL_ERROR, allocation failure NOMEM; no exception crosses C ABI.
+ * return TOOL_ERROR, allocation failure NOMEM. Evaluation is bounded to
+ * depth 256 and 1,000,000 schema/equality visits per call (TOOL_ERROR).
  * Input slices borrowed until synchronous return on caller thread; no retained
  * resources. */
 pangu_status pg_schema_validate(void *ctx, pangu_slice schema,
@@ -36,8 +37,8 @@ pangu_status pg_schema_normalize(void *ctx, pangu_slice schema,
 pangu_status pg_schema_normalize_tool(void *ctx, pangu_core *owner,
     const pangu_content *call, pangu_slice schema, pangu_slice args,
     pangu_arguments_sink sink, void *sink_ctx);
-/* Mature strict validator with detail-only sink (no value output).
- * Errors use dot paths and Valijson messages; callback lifetime as above.
+/* Strict validator with detail-only sink (no value output).
+ * Errors use dot paths and constraint details; callback lifetime as above.
  * Invalid schema returns INVALID (allowing optional-null probes to preserve
  * values when a standalone subschema cannot compile), invalid value TOOL_ERROR. */
 pangu_status pg_schema_check(pangu_slice schema, pangu_slice args,

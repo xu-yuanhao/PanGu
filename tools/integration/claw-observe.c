@@ -24,6 +24,7 @@ enum rss_group {
 };
 static struct {
   long total, group[RSS_GROUPS];
+  unsigned exe_offset;
 } rss_peak;
 static struct {
   long rss, pss;
@@ -113,6 +114,8 @@ static void sample_rss(pid_t pid) {
   char proc[64], line[512], path[256];
   long group[RSS_GROUPS] = {0}, total = 0;
   enum rss_group current = RSS_ANON;
+  unsigned exe_offset = 0;
+  int have_exe = 0;
   snprintf(proc, sizeof proc, "/proc/%d/smaps", pid);
   FILE *f = fopen(proc, "r");
   if (!f) return;
@@ -120,6 +123,11 @@ static void sample_rss(pid_t pid) {
     int header = rss_header(line, path, sizeof path);
     if (header) {
       current = rss_classify(header == 2 ? path : "");
+      /* Only the offset in the guest kernel's 64 KiB fault-around window. */
+      if (current == RSS_EXECUTABLE && !have_exe) {
+        exe_offset = (unsigned)(strtoul(line, NULL, 16) & 65535UL);
+        have_exe = 1;
+      }
       continue;
     }
     if (!strncmp(line, "Rss:", 4)) {
@@ -131,6 +139,7 @@ static void sample_rss(pid_t pid) {
   fclose(f);
   if (total > rss_peak.total) {
     rss_peak.total = total;
+    rss_peak.exe_offset = exe_offset;
     memcpy(rss_peak.group, group, sizeof group);
   }
   sample_tree(pid);
@@ -237,6 +246,7 @@ int main(int argc, char **argv) {
          rss_peak.group[RSS_STACK], file, rss_peak.group[RSS_SHMEM],
          tree_peak.rss, tree_peak.pss);
   for (int i = 0; i < RSS_GROUPS; ++i) printf(" %ld", rss_peak.group[i]);
+  printf(" %u", rss_peak.exe_offset);
   printf("\n");
 #endif
   printf("\nCLAW_OBSERVER %lld %lld %ld\n", start, end, usage.ru_maxrss);

@@ -3,16 +3,21 @@ project(PanGuInstalledServices LANGUAGES C)
 find_package(PanGuServices CONFIG REQUIRED)
 # An exported static archive must keep the dependency target, not a bare -l
 # name that can silently resolve to a different installation.
-foreach(service IN ITEMS services_deepseek services_tools services_mcp_oauth)
+foreach(service IN ITEMS services_deepseek services_tools services_mcp_oauth services_schema)
   if(TARGET PanGu::${service})
     get_target_property(service_type PanGu::${service} TYPE)
     if(service_type STREQUAL "STATIC_LIBRARY")
       get_target_property(link_deps PanGu::${service} INTERFACE_LINK_LIBRARIES)
-      if(NOT service STREQUAL "services_mcp_oauth" AND
+      if(service STREQUAL "services_schema")
+        if(NOT "$<LINK_ONLY:PkgConfig::PG_SCHEMA_REGEX>" IN_LIST link_deps OR
+            link_deps MATCHES "stdc[+][+]|libc[+][+]|LINK_ONLY:c[+][+]")
+          message(FATAL_ERROR "Unexpected C17 schema dependencies: ${link_deps}")
+        endif()
+      elseif(NOT service STREQUAL "services_mcp_oauth" AND
           NOT "$<LINK_ONLY:PkgConfig::PG_PATH_UTF8PROC>" IN_LIST link_deps)
         message(FATAL_ERROR "PanGu::${service} did not export its utf8proc target: ${link_deps}")
       endif()
-      foreach(bare IN ITEMS utf8proc xml2 crypto zstd)
+      foreach(bare IN ITEMS utf8proc xml2 crypto zstd pcre2-8)
         if(bare IN_LIST link_deps OR "$<LINK_ONLY:${bare}>" IN_LIST link_deps)
           message(FATAL_ERROR "PanGu::${service} exported bare library ${bare}")
         endif()

@@ -13,7 +13,7 @@ if [ ! -d "$sys" ]; then cp -a "$(readlink -f "$out/staging")" "$sys"; fi
 export PATH="$out/host/bin:/usr/bin:/bin"
 if [ "$arch" = arm32 ]; then triple=arm-linux; target=linux-armv4; else triple=aarch64-linux; target=linux-aarch64; fi
 export PKG_CONFIG_SYSROOT_DIR=$sys PKG_CONFIG_LIBDIR=$sys/usr/lib/pkgconfig
-export CC="$triple-gcc --sysroot=$sys" CXX="$triple-g++ --sysroot=$sys"
+export CC="$triple-gcc --sysroot=$sys"
 export CFLAGS="-Os -g0 -D_FILE_OFFSET_BITS=64"
 flags=(-DCMAKE_TOOLCHAIN_FILE="$out/host/share/buildroot/toolchainfile.cmake" -DCMAKE_SYSROOT="$sys" -DCMAKE_FIND_ROOT_PATH="$sys" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF)
 
@@ -54,12 +54,14 @@ if [ "${2:-}" != "--repack" ]; then
 mkdir -p "$b/ssl"
 cd "$b/ssl"
 tar xf "$HOME"/embedded/buildroot/dl/libopenssl/openssl-3.5.10.tar.gz --strip-components=1
-unset CC CXX
+unset CC
 ./Configure "$target" --prefix=/usr --openssldir=/etc/ssl --libdir=lib --cross-compile-prefix="$triple-" shared no-tests --sysroot="$sys"
 # The pinned ARM64 musl 1.2.5 guest accepts DT_RELR. GNU ld in this
 # cross toolchain ignores pack-relative-relocs, so use LLD for the link.
 ssl_link=()
-if [ -n "$relr_flags" ]; then ssl_link=("LDFLAGS=$relr_flags"); fi
+# The pinned musl loader uses GNU hash. Keep versioned exports intact,
+# but avoid shipping a second lookup table for the same OpenSSL symbols.
+if [ -n "$relr_flags" ]; then ssl_link=("LDFLAGS=$relr_flags,--hash-style=gnu"); fi
 make -j3 "${ssl_link[@]}" build_libs
 make -j3 "${ssl_link[@]}" DESTDIR="$sys" install_dev
 )
@@ -73,7 +75,6 @@ if [ ! -e "$sys/usr/lib/pkgconfig/yaml-0.1.pc" ]; then
  (mkdir -p "$b/yauto"; cd "$b/yauto"; "$base/libyaml/configure" --host="$triple" --prefix=/usr --disable-static; make -j2; make DESTDIR="$sys" install)
 fi
 if [ ! -e "$sys/usr/include/expat.h" ]; then build expat "$base/expat" -DEXPAT_BUILD_EXAMPLES=OFF -DEXPAT_BUILD_TESTS=OFF -DEXPAT_BUILD_TOOLS=OFF -DEXPAT_BUILD_DOCS=OFF; fi
-if [ ! -e "$sys/usr/include/zstd.h" ]; then build zstd "$base/zstd/build/cmake" -DZSTD_BUILD_STATIC=OFF -DZSTD_BUILD_SHARED=ON -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_TESTS=OFF; fi
 build git "$root/build/libgit2-src" -DBUILD_TESTS=OFF -DBUILD_CLI=OFF -DUSE_SSH=OFF -DUSE_HTTPS=OpenSSL -DUSE_BUNDLED_ZLIB=ON -DREGEX_BACKEND=regcomp -DUSE_NTLMCLIENT=ON
 # PanGu constrains transfers to HTTP(S) and WebSocket. Protocols unreachable
 # through the product remain out of the embedded libcurl attack surface and
@@ -85,9 +86,19 @@ curl_protocol_flags=(
   -DCURL_DISABLE_RTSP=ON -DCURL_DISABLE_SMTP=ON -DCURL_DISABLE_TELNET=ON
   -DCURL_DISABLE_TFTP=ON
 )
-cmake -S "$base/curl-embedded-source" -B "$b/tls" "${flags[@]}" "${curl_protocol_flags[@]}" -DCURL_USE_OPENSSL=ON -DCURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt -DCURL_CA_PATH=none -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_ZSTD=ON -DBUILD_CURL_EXE=ON -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF -DENABLE_CURL_MANUAL=OFF
-cmake --build "$b/tls" -j2
-DESTDIR="$sys" cmake --install "$b/tls"
+# Keep the decoder inside the lazy HTTP provider. Only used archive sections
+# are retained. Do not export Zstd symbols to the host or other plugins.
+cmake -S "$base/zstd/build/cmake" -B "$b/zstd-static" "${flags[@]}" \
+  -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DZSTD_BUILD_STATIC=ON -DZSTD_BUILD_SHARED=OFF \
+  -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_TESTS=OFF \
+  -DCMAKE_C_FLAGS_RELEASE="-Os -DNDEBUG -ffunction-sections -fdata-sections"
+cmake --build "$b/zstd-static" --target libzstd_static -j3
+DESTDIR="$sys" cmake --install "$b/zstd-static"
+curl_flags=("-DZSTD_LIBRARY=$b/zstd-static/lib/libzstd.a" "-DZSTD_INCLUDE_DIR=$base/zstd/lib"
+        "-DCMAKE_SHARED_LINKER_FLAGS=-ztext $relr_flags -Wl,--gc-sections,--exclude-libs,libzstd.a")
+cmake -S "$base/curl-embedded-source" -B "$b/tls-embedded" "${flags[@]}" "${curl_flags[@]}" "${curl_protocol_flags[@]}" -DCURL_USE_OPENSSL=ON -DCURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt -DCURL_CA_PATH=none -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_ZSTD=ON -DBUILD_CURL_EXE=ON -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DBUILD_LIBCURL_DOCS=OFF -DBUILD_MISC_DOCS=OFF -DENABLE_CURL_MANUAL=OFF
+cmake --build "$b/tls-embedded" -j2
+DESTDIR="$sys" cmake --install "$b/tls-embedded"
 fi
 
 # The ARM performance image follows the x86 static-release policy for small
@@ -122,11 +133,38 @@ if [ ! -e "$sys/usr/lib/libexpat.a" ]; then
   cp "$b/expat-static/libexpat.a" "$sys/usr/lib/libexpat.a"
 fi
 
-# Use the GCC driver's static C++/GCC runtime selection. Adding the archives
-# as explicit paths makes CMake emit libgcc_s as a separate shared dependency.
-exe_flags="-static-libstdc++ -static-libgcc -Wl,--gc-sections"
+# Schema needs only the UTF-enabled 8-bit C library. Also provision it
+# when repacking a sysroot built before the C17 validator migration.
+if [ ! -f "$sys/usr/lib/libpcre2-8.a" ]; then
+  if [ ! -f "$base/pcre2/CMakeLists.txt" ]; then
+    ( flock 9; python3 tools/integration/boards/full_deps.py pcre2 ) 9>"$base/sources.lock"
+  fi
+  cmake -S "$base/pcre2" -B "$b/pcre2" "${flags[@]}" -DBUILD_SHARED_LIBS=OFF -DPCRE2_BUILD_PCRE2GREP=OFF -DPCRE2_BUILD_TESTS=OFF -DPCRE2_SUPPORT_UNICODE=ON -DCMAKE_C_FLAGS_RELEASE="-Os -DNDEBUG -ffunction-sections -fdata-sections"
+  cmake --build "$b/pcre2" -j2
+  DESTDIR="$sys" cmake --install "$b/pcre2"
+fi
+exe_flags="-static-libgcc -Wl,--gc-sections"
+app_flags="-Os -DNDEBUG -ffunction-sections -fdata-sections"
+if [ "$arch" = arm32 ]; then
+  # Cortex-A9 supports Thumb-2 and interworking with the ARM system archives.
+  # Keep the existing shared providers and SDK ABI. Pack PIE relocations
+  # only for this pinned musl build with its 4 KiB kernel pages.
+  mkdir -p "$b/relr"
+  ln -sfn "$(command -v ld.lld)" "$b/relr/ld.lld"
+  relr_flags="-B$b/relr/ -fuse-ld=lld -Wl,-z,pack-relative-relocs,-z,max-page-size=4096"
+  app_flags+=" -mthumb"
+fi
 exe_flags+=" $relr_flags"
-cmake -S . -B "$b/app" "${flags[@]}" -DCMAKE_C_FLAGS_RELEASE="-Os -DNDEBUG -ffunction-sections -fdata-sections" -DCMAKE_CXX_FLAGS_RELEASE="-Os -DNDEBUG -ffunction-sections -fdata-sections" -DCMAKE_EXE_LINKER_FLAGS="$exe_flags" -DPANGU_BUILD_TUI=ON -DPANGU_BUILD_PROFILES=ON -DPANGU_BUILD_AGENT=ON -DPANGU_BUILD_SERVICES=ON -DPANGU_AGENT_SQLITE=ON -DPANGU_AGENT_SQLITE_LAZY=ON -DPANGU_SERVICES_CURL_LAZY=ON -DPANGU_SERVICES_CRYPTO_LAZY=ON -DPANGU_SERVICES_LAZY_GIT2=ON -DPANGU_STATIC_SYSTEM_LIBS=ON
+cmake -S . -B "$b/app" -UPANGU_CLI_SYMBOL_ORDER "${flags[@]}" -DCMAKE_C_FLAGS_RELEASE="$app_flags" -DCMAKE_EXE_LINKER_FLAGS="$exe_flags" -DPANGU_BUILD_TUI=ON -DPANGU_BUILD_PROFILES=ON -DPANGU_BUILD_AGENT=ON -DPANGU_BUILD_SERVICES=ON -DPANGU_AGENT_SQLITE=ON -DPANGU_AGENT_SQLITE_LAZY=ON -DPANGU_SERVICES_CURL_LAZY=ON -DPANGU_SERVICES_CRYPTO_LAZY=ON -DPANGU_SERVICES_LAZY_GIT2=ON -DPANGU_STATIC_SYSTEM_LIBS=ON -DPANGU_SERVICES_STATIC_ZSTD=ON
+# WSL clock steps can make a previous link newer than link.txt and cli.order.
+# Reuse object files but force both links even when mtimes run backwards.
+rm -f "$b/app/src/agent/pangu_agent_cli"
 cmake --build "$b/app" --target pangu_agent_budget pangu_agent_profile pangu_agent_cli -j3
+# Profile an independent two-turn local chat using the unstripped PIE.
+# Always start from the ordinary link, including incremental repacks.
+python3 -B tools/integration/boards/cli_layout.py "$b"
+cmake -S . -B "$b/app" -DPANGU_CLI_SYMBOL_ORDER:FILEPATH="$b/cli.order"
+rm -f "$b/app/src/agent/pangu_agent_cli"
+cmake --build "$b/app" --target pangu_agent_cli -j3
 "$triple-gcc" -O2 -Wall -Wextra -Werror tools/integration/boards/measure.c -o "$b/measure"
 PATH=/usr/sbin:$PATH python3 tools/integration/boards/full_image.py "$arch"

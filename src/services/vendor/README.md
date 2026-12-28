@@ -1,6 +1,19 @@
-# Schema bridge dependencies
+# Retired Schema bridge sources
 
-Unmodified upstream headers and LICENSE files only. No build-time network.
+These locally patched headers are retained for historical comparison only.
+They are neither built nor installed. See ../schema.c for the C17 implementation.
+
+The hashes below identify the upstream archives. The original licenses are retained.
+No build-time network is needed.
+
+The former implementation used the exception-enabled Valijson bridge. Its parser does not use standard
+streams. Only the aborting fallback in exceptions.hpp includes iostream for cerr.
+picojson includes istream and ostream for its stream overloads. This avoids
+initializing global cin/cout for every CLI invocation. Valijson empty arrays and objects and the
+picojson stream error string use function-local statics. Their storage lives for
+the process lifetime, and unused containers need no pre-main allocation.
+The ARMv7 null storage
+initialization fix is retained. Recheck these changes on dependency updates.
 
 - Valijson v1.1.3: https://github.com/tristanpenman/valijson/tree/v1.1.3
   BSD-2-Clause. Archive SHA-256:
@@ -12,17 +25,6 @@ Unmodified upstream headers and LICENSE files only. No build-time network.
   Download: https://codeload.github.com/kazuho/picojson/tar.gz/refs/tags/v1.3.0
   Build uses PICOJSON_USE_INT64 as required by Valijson's adapter.
 
-Actual consumer: `pangu_services_schema` only, C++17 with public C ABI.
-`pangu_services`, Core and other modules do not link C++ unless their actual
-consumer selects this validator. Central dependency catalog is owned by the
-integration role; these source-local vendored headers are staged here within
-services ownership for immediate reproducible integration.
-
-The C17 `schema-normalize.c` consumer now uses yyjson 0.12.0 (MIT, existing
-Core JSON implementation) for owned argument cloning, JSON serialization and
-numeric parsing. The strict schema engine remains this single Valijson bridge;
-normalization does not implement a second JSON or JSON Schema validator.
-`services_tools` selects this consumer for its default file/execution validators
-and therefore now publicly links `services_schema`. Custom normalizing callbacks
-can be supplied through the file/execution configuration. TypeBox 1.3.27 is only
-an opt-in source-test dependency; no Node runtime is linked or shipped.
+The current `schema-normalize.c` uses yyjson 0.12.0 for cloning,
+serialization and numeric parsing. The strict engine is `pg_schema_check`
+in `schema.c`. TypeBox 1.3.27 is only an opt-in source-test dependency.

@@ -3,7 +3,9 @@
  * bytes; one codepoint per non-escape character event. */
 #include <pangu/tui/buffer.h>
 #include <stdlib.h>
+#include "input_internal.h"
 #include <string.h>
+#include "../byte-search.h"
 
 #define ESC 0x1b
 #define BRACKETED_PASTE_START "\x1b[200~"
@@ -15,6 +17,7 @@ struct pangu_tui_buffer {
   uint8_t *pending;
   size_t pending_capacity;
   int failed;
+  int more_text;
   size_t pending_len;
   uint8_t *paste;
   size_t paste_capacity;
@@ -317,7 +320,13 @@ static int extract_complete(pangu_tui_buffer *b, const uint8_t *data,
       b->pending_len = n - pos;
       return 1;
     }
+    /* Only defer a frame if the next key is already complete. Bound the
+     * distance between paints even for a large unbracketed paste. */
+    b->more_text = len == 1 && pos + 1 < n && (pos + 1) % 32 &&
+                   data[pos] >= 32 && data[pos] < 127 &&
+                   data[pos + 1] >= 32 && data[pos + 1] < 127;
     emit_data(b, data + pos, len);
+    b->more_text = 0;
     pos += len;
   }
   return 0;
@@ -328,14 +337,7 @@ static int extract_complete(pangu_tui_buffer *b, const uint8_t *data,
 /* ------------------------------------------------------------------ */
 
 static size_t paste_find(const uint8_t *haystack, size_t n, const char *needle) {
-  size_t needle_len = strlen(needle);
-  if (needle_len > n)
-    return SIZE_MAX;
-  for (size_t i = 0; i <= n - needle_len; ++i) {
-    if (memcmp(haystack + i, needle, needle_len) == 0)
-      return i;
-  }
-  return SIZE_MAX;
+  return pg_find_bytes(haystack, n, needle, strlen(needle));
 }
 
 static void paste_emit(pangu_tui_buffer *b, const uint8_t *data, size_t n);
@@ -436,18 +438,24 @@ void pangu_tui_buffer_process(pangu_tui_buffer *buffer, const uint8_t *data,
     return;
   }
   size_t total = buffer->pending_len + len;
-  uint8_t *combined = malloc(total);
-  if (!combined) {
-    buffer->failed = 1;
-    return;
+  /* paste_consume copies the entire chunk before dispatching callbacks. */
+  if (buffer->paste_mode && !buffer->pending_len) {
+    buffer->emitting = 1;
+    paste_consume(buffer, data, len);
+  } else {
+    uint8_t *combined = malloc(total);
+    if (!combined) {
+      buffer->failed = 1;
+      return;
+    }
+    if (buffer->pending_len)
+      memcpy(combined, buffer->pending, buffer->pending_len);
+    memcpy(combined + buffer->pending_len, data, len);
+    buffer->pending_len = 0;
+    buffer->emitting = 1;
+    paste_emit(buffer, combined, total);
+    free(combined);
   }
-  if (buffer->pending_len)
-    memcpy(combined, buffer->pending, buffer->pending_len);
-  memcpy(combined + buffer->pending_len, data, len);
-  buffer->pending_len = 0;
-  buffer->emitting = 1;
-  paste_emit(buffer, combined, total);
-  free(combined);
 
   if (buffer->pending_len > 0) {
     if (is_control_string(buffer->pending, buffer->pending_len) &&
@@ -515,3 +523,5 @@ void pangu_tui_buffer_clear(pangu_tui_buffer *buffer) {
 int pangu_tui_buffer_failed(const pangu_tui_buffer *b) {
   return b ? b->failed : 1;
 }
+
+int pg_buffer_more_text(const pangu_tui_buffer *b) { return b->more_text; }

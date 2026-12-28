@@ -461,6 +461,13 @@ static void large_journal_recovery(void) {
   assert(pg_session_open(&o,&s,&diag)==PG_SESSION_OK && s);
   assert(pg_session_sequence(s)==6);
   pg_session_destroy(s);
+  /* A leading space parses to the same length but violates the wire format. */
+  f=fopen(side,"r+b");
+  assert(f && !fseek(f,6,SEEK_SET) && fgetc(f)=='0');
+  assert(!fseek(f,6,SEEK_SET) && fputc(' ',f)!=EOF && !fclose(f));
+  assert(pg_session_open(&o,&s,&diag)==PG_SESSION_CORRUPT && !s && diag.line==1);
+  f=fopen(side,"r+b");
+  assert(f && !fseek(f,6,SEEK_SET) && fputc('0',f)!=EOF && !fclose(f));
   f=fopen(side,"r+b");
   assert(f && !fseek(f,40,SEEK_SET));
   assert(fputc('!',f)!=EOF && !fclose(f));
@@ -469,7 +476,7 @@ static void large_journal_recovery(void) {
   remove_journal_pair(path);
 }
 
-static void manifest_slots(void) {
+static void manifest_slots(long damaged_byte) {
   const char *path="slots.jsonl";
   remove_journal_pair(path);
   pg_session_options o={S("slots.jsonl"),PG_STORE_JSONL,1,0};
@@ -502,8 +509,10 @@ static void manifest_slots(void) {
   assert(pg_session_open(&o,&s,NULL)==PG_SESSION_CORRUPT && !s);
   f=fopen(path,"wb");
   assert(f && fwrite(saved,1,sizeof saved,f)==sizeof saved && !fclose(f));
+  /* A replacement must repair the whole invalid slot, including padding
+   * outside the ordinary 40-byte publication write. */
   f=fopen(path,"r+b");
-  assert(f && !fseek(f,128,SEEK_SET) && fputc('!',f)!=EOF && !fclose(f));
+  assert(f && !fseek(f,damaged_byte,SEEK_SET) && fputc('!',f)!=EOF && !fclose(f));
   o.read_only=0;
   assert(pg_session_open(&o,&s,NULL)==PG_SESSION_OK);
   assert(pg_session_sequence(s)==1);
@@ -524,7 +533,8 @@ static void manifest_slots(void) {
 }
 
 int main(void) {
-  manifest_slots();
+  manifest_slots(128);
+  manifest_slots(255);
   large_journal_recovery();
   journal_bytes(4096);
   /* Non-page-aligned records spanning both sides of the writeback split. */

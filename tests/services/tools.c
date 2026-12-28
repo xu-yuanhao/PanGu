@@ -269,6 +269,8 @@ int main(int argc, char **argv) {
   strcpy(many+at, "\n\n[Showing lines 1-2000 of 2002. Use offset=2001 to continue.]");
   CHECK(invoke(tools, c, "read", "{\"path\":\"many.txt\"}", many) == PANGU_OK);
   free(many);
+  CHECK(invoke(tools, c, "edit", "{\"path\":\"overlap.txt\",\"edits\":[{\"oldText\":\"aaa\",\"newText\":\"x\"}]}", "") == PANGU_TOOL_ERROR);
+  CHECK(invoke(tools, c, "read", "{\"path\":\"overlap.txt\"}", "aaaa") == PANGU_OK);
   CHECK(invoke(tools, c, "edit", "{\"path\":\"duplicate.txt\",\"edits\":[{\"oldText\":\"alpha\",\"newText\":\"x\"}]}", "") == PANGU_TOOL_ERROR);
   CHECK(invoke(tools, c, "read", "{\"path\":\"duplicate.txt\"}", "alpha alpha") == PANGU_OK);
   CHECK(invoke(tools, c, "edit", "{\"path\":\"crlf.txt\",\"edits\":[{\"oldText\":\"alpha\\nbeta\",\"newText\":\"ALPHA\\nBETA\"}]}", "Successfully replaced blocks") == PANGU_OK);

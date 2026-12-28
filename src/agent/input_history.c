@@ -7,10 +7,18 @@ static pg_session_status mapped(pangu_status z) {
          : z == PANGU_NOMEM ? PG_SESSION_NOMEM
                             : PG_SESSION_INVALID;
 }
-pg_session_status pg_input_copy(const pangu_message *m, pangu_core **out) {
+pg_session_status pg_input_copy(const pangu_message *m, const pangu_message **out) {
   *out = NULL;
   if (m && (m->role != PANGU_USER || (m->content_count && !m->content)))
     return PG_SESSION_INVALID;
+  /* Preserve the text-only projection. A lone block already has the
+   * required contiguous bytes, including embedded NULs. */
+  if (m && m->content_count == 1 && m->content[0].kind == PANGU_TEXT) {
+    pangu_content text = {.kind=PANGU_TEXT, .data=m->content[0].data};
+    if (!text.data.len) text.data.data = NULL;
+    pangu_message raw = {.role=PANGU_USER, .content=&text, .content_count=1};
+    return mapped(pangu_shared_copy(&raw, out));
+  }
   size_t len = 0;
   for (size_t i = 0; m && i < m->content_count; i++) {
     const pangu_content *c = &m->content[i];
@@ -34,14 +42,8 @@ pg_session_status pg_input_copy(const pangu_message *m, pangu_core **out) {
   pangu_content c = {.kind = PANGU_TEXT, .data = {text, len}};
   pangu_message raw = {
       .role = PANGU_USER, .content = m ? &c : NULL, .content_count = m ? 1 : 0};
-  pg_session_status z = mapped(pangu_core_create(NULL, out));
-  if (z == PG_SESSION_OK)
-    z = mapped(pangu_core_append(*out, &raw));
+  pg_session_status z = mapped(pangu_shared_copy(&raw, out));
   free(text);
-  if (z != PG_SESSION_OK) {
-    pangu_core_destroy(*out);
-    *out = NULL;
-  }
   return z;
 }
 pg_session_status pg_input_attach(pangu_session *s,
@@ -80,7 +82,14 @@ pg_session_status pg_input_attach(pangu_session *s,
   if (!raw || !raw->content_count)
     return PG_SESSION_OK;
   pg_tree_node *node = &s->draft_tree.nodes[s->draft_tree.count - 1];
-  const pangu_message *stored = pangu_core_message_at(node->value, 0);
+  return pg_node_set_input(node, raw);
+}
+
+/* Attach once, before publishing the node. The original can share a
+ * message only when its complete text survives the prompt transform. */
+pg_session_status pg_node_set_input(pg_tree_node *node, const pangu_message *raw) {
+  const pangu_message *stored = node->value;
+  if (!raw || !raw->content_count || !raw->content || node->input) return PG_SESSION_INVALID;
   pangu_slice text = raw->content[0].data;
   if (stored && raw->content_count == 1 &&
       raw->content[0].kind == PANGU_TEXT && stored->content_count == 1 &&
@@ -88,13 +97,8 @@ pg_session_status pg_input_attach(pangu_session *s,
       text.len && stored->content[0].data.len == text.len &&
       stored->content[0].data.data && text.data &&
       !memcmp(stored->content[0].data.data, text.data, text.len)) {
-    pg_session_status z = mapped(pangu_core_create_shared(&node->input));
-    if (z == PG_SESSION_OK)
-      z = mapped(pangu_core_retain_shared(node->input, stored));
-    if (z != PG_SESSION_OK) {
-      pangu_core_destroy(node->input);
-      node->input = NULL;
-    }
+    pg_session_status z = mapped(pangu_shared_pin(stored));
+    if (z == PG_SESSION_OK) node->input = stored;
     return z;
   }
   return pg_input_copy(raw, &node->input);
@@ -153,13 +157,13 @@ pg_session_status pg_session_run_inputs(pangu_session *s,
       break;
     }
     z = mapped(pangu_core_append(expected, &prompts[i]));
-    pangu_core *one = NULL;
+    const pangu_message *one = NULL;
     if (z == PG_SESSION_OK)
       z = pg_input_copy(originals[i].role == PANGU_USER ? &originals[i] : NULL,
                         &one);
     if (z == PG_SESSION_OK)
-      z = mapped(pangu_core_append(raw, pangu_core_message_at(one, 0)));
-    pangu_core_destroy(one);
+      z = mapped(pangu_core_append(raw, one));
+    pangu_shared_drop(one);
   }
   if (z == PG_SESSION_OK) {
     s->input_expected = expected;
@@ -196,8 +200,7 @@ pg_session_status pg_session_input_history(const pangu_session *s,
       z = PG_SESSION_NOT_FOUND;
       break;
     }
-    z = mapped(
-        pangu_core_append(snapshot, pangu_core_message_at(node->input, 0)));
+    z = mapped(pangu_core_append(snapshot, node->input));
   }
   free(ids);
   pangu_core_destroy(view);

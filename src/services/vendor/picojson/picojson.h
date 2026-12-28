@@ -32,7 +32,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <iostream>
+#include <istream>
+#include <ostream>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -944,17 +945,17 @@ namespace picojson {
     return err;
   }
   
-  template <typename T> struct last_error_t {
-    static std::string s;
-  };
-  template <typename T> std::string last_error_t<T>::s;
-  
-  inline void set_last_error(const std::string& s) {
-    last_error_t<bool>::s = s;
+  inline std::string& last_error_storage() {
+    static std::string error;
+    return error;
   }
-  
+
+  inline void set_last_error(const std::string& s) {
+    last_error_storage() = s;
+  }
+
   inline const std::string& get_last_error() {
-    return last_error_t<bool>::s;
+    return last_error_storage();
   }
 
   inline bool operator==(const value& x, const value& y) {

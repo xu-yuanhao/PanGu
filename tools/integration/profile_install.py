@@ -108,7 +108,7 @@ report = {'platform': platform.platform(), 'machine': platform.machine(),
           'label': args.label,
           'cmake_cache_sha256': digest(build / 'CMakeCache.txt'),
           'configuration': [line for line in cache.splitlines()
-                            if re.match(r'(PANGU_|BUILD_SHARED_LIBS:|CMAKE_(BUILD_TYPE|C_FLAGS_RELEASE|CXX_FLAGS_RELEASE):)', line)],
+                            if re.match(r'(PANGU_|BUILD_SHARED_LIBS:|CMAKE_(BUILD_TYPE|C_FLAGS_RELEASE):)', line)],
           'installed_files': files, 'installed_bytes': sum(f['bytes'] for f in files),
           'installed_groups': groups, 'sdk_archive_bytes': len(package),
           'sdk_archive_sha256': hashlib.sha256(package).hexdigest(),

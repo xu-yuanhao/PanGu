@@ -17,6 +17,8 @@ comparison.add_argument('--code-cli', type=Path)
 comparison.add_argument('--baseline-cli', type=Path)
 parser.add_argument('--long-pty', action='store_true')
 parser.add_argument('--headless', action='store_true')
+parser.add_argument('--sample-exec-rss', action='store_true',
+                    help='Headless diagnostic only. Sample post-exec VmHWM separately from wait4.')
 parser.add_argument('--parallel', type=int, choices=(1,4), default=1)
 for option in ('default-cli', 'node', 'pi-cli', 'output'):
     parser.add_argument('--' + option, type=Path, required=True)
@@ -24,6 +26,8 @@ parser.add_argument('--repeats', type=int, default=6)
 options = parser.parse_args()
 if platform.system() != 'Linux' or options.repeats not in range(3, 31, 3):
     parser.error('Linux /proc and a multiple of three repeats (3..30) are required')
+if options.sample_exec_rss and not options.headless:
+    parser.error('--sample-exec-rss requires --headless')
 if options.headless and options.long_pty:
     parser.error('long PTY workload needs an interactive terminal')
 if options.parallel != 1 and not options.headless:
@@ -126,7 +130,27 @@ def sample(host,url,server):
                 try:
                     fd=os.pidfd_open(child.pid)
                     try:
-                        if not select.select([fd],[],[],30)[0]:
+                        memory = {}
+                        if options.sample_exec_rss:
+                            # Popen returns after exec. wait4 can retain the Python
+                            # launcher's pre-exec RSS, so keep both measurements.
+                            high = 0
+                            status_path = Path(f'/proc/{child.pid}/status')
+                            deadline = time.monotonic() + 30
+                            while True:
+                                fields = status_path.read_text().splitlines()
+                                for line in fields:
+                                    if line.startswith('VmHWM:'):
+                                        high = max(high, int(line.split()[1]))
+                                        break
+                                if select.select([fd], [], [], .001)[0]:
+                                    break
+                                if time.monotonic() >= deadline:
+                                    raise TimeoutError(host)
+                            if not high:
+                                raise RuntimeError('No post-exec memory sample')
+                            memory['post_exec_hwm_kib'] = high
+                        elif not select.select([fd],[],[],30)[0]:
                             raise TimeoutError(host)
                     finally:
                         os.close(fd)
@@ -142,7 +166,7 @@ def sample(host,url,server):
                         child.kill()
             saved=reopen(host,entry,session,wd,agent,env)
             assert prompt in saved and answer in saved and file_text in saved
-            return dict(first_request_ms=(server.timestamps[0]-begin)*1000,
+            return dict(**memory, first_request_ms=(server.timestamps[0]-begin)*1000,
                         process_ms=elapsed,peak_rss_kib=usage.ru_maxrss,
                         cpu_ms=1000*(usage.ru_utime+usage.ru_stime))
         t=Terminal.__new__(Terminal)
@@ -223,6 +247,8 @@ with ThreadPoolExecutor(max_workers=options.parallel) as pool:
     report.update(long_pty=options.long_pty, headless=options.headless, parallel=options.parallel)
     if options.headless:
         report['scope']='Fresh JSONL, same local SSE read, process launch to exit. Batch includes verified reopen. Peak RSS from wait4.'
+    if options.sample_exec_rss:
+        report['scope'] += ' Diagnostic only. Post-exec VmHWM polled at 1 ms may miss the final instant. Timing includes sampling.'
     report['platform'] = platform.platform()
     options.output.parent.mkdir(parents=True, exist_ok=True)
     options.output.write_text(json.dumps(report,indent=2)+'\n')
