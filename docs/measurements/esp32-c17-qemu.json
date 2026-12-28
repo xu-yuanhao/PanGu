@@ -1,0 +1,97 @@
+{
+  "target": "Espressif QEMU esp_develop_9.2.2_20261109 -machine esp32, WSL2, 4 MiB flash, no PSRAM, 240 MHz FreeRTOS configuration, UART0 PTY, host.py 115200, no network",
+  "protocol": "Three fresh boots each. TEST runs 5 failures with recovery, then 1000 independent tool turns. Device elapsed_ms covers the 1000 turns including serial waits. No physical timing claims.",
+  "limits": "No failures. Median elapsed, max live allocation, stack high-water mark, static RAM and application bytes <= baseline. Free heap >= baseline, no TEST loss. 98304 B allocator, 24576 B task stack, 1310720 B application slot.",
+  "baseline": {
+    "build": "5358b5d, Windows, PlatformIO espressif32 6.10.0, Arduino 2.0.17 dcc1105b, Xtensa GCC 8.4.0",
+    "images": {
+      "firmware.bin": {
+        "bytes": 391504,
+        "sha256": "744eeadbf8048c7c1d09bc6b8f958e71429728b733e4a24b682a1e13e6f4b2de"
+      },
+      "bootloader.bin": {
+        "bytes": 17536,
+        "sha256": "3d234a7471f67b013686dabd4dee7c1fa915c9928463616a94bc9297acf1abf8"
+      },
+      "partitions.bin": {
+        "bytes": 3072,
+        "sha256": "148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1"
+      }
+    },
+    "static_ram_bytes": 21488,
+    "rounds": [
+      {
+        "peak": 6550,
+        "stack_unused": 17272,
+        "heap_start": 253972,
+        "heap_end": 253972,
+        "elapsed_ms": 8759
+      },
+      {
+        "peak": 6550,
+        "stack_unused": 17288,
+        "heap_start": 253972,
+        "heap_end": 253972,
+        "elapsed_ms": 6870
+      },
+      {
+        "peak": 6550,
+        "stack_unused": 17272,
+        "heap_start": 253972,
+        "heap_end": 253972,
+        "elapsed_ms": 8157
+      }
+    ],
+    "median_elapsed_ms": 8157,
+    "max_stack_used_bytes": 7304
+  },
+  "c17": {
+    "build": "WSL Ubuntu 24.04, PlatformIO espressif32 6.10.0, ESP-IDF 5.4.0, Xtensa GCC 14.2.0",
+    "images": {
+      "firmware.bin": {
+        "bytes": 301280,
+        "sha256": "fe73ec5d7a0620d0b88adfa5b6df6bc7caf2b458c710e9ec5edde4fb091a1afc"
+      },
+      "bootloader.bin": {
+        "bytes": 18016,
+        "sha256": "d28a4273f27fe8b13424cc3cde40140670ff29f7e370d25d5762fa50be06ba1e"
+      },
+      "partitions.bin": {
+        "bytes": 3072,
+        "sha256": "148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1"
+      }
+    },
+    "static_ram_bytes": 10396,
+    "rounds": [
+      {
+        "peak": 6550,
+        "stack_unused": 17704,
+        "heap_start": 284440,
+        "heap_end": 284440,
+        "elapsed_ms": 4657
+      },
+      {
+        "peak": 6550,
+        "stack_unused": 17704,
+        "heap_start": 284440,
+        "heap_end": 284440,
+        "elapsed_ms": 4594
+      },
+      {
+        "peak": 6550,
+        "stack_unused": 17704,
+        "heap_start": 284440,
+        "heap_end": 284440,
+        "elapsed_ms": 4604
+      }
+    ],
+    "median_elapsed_ms": 4604,
+    "max_stack_used_bytes": 6872
+  },
+  "checks": [
+    "Identical partition table. Both completed TEST and three consecutive REAL transactions using a local synthetic HTTP peer. No live model.",
+    "Both accepted CRLF and split commands, recovered from unknown and overlong inputs, and returned to READY.",
+    "ESP-IDF bootloader + app 319296 B vs 409040 B. Bootloader alone grew by 480 B. No C++ objects or runtime in either new link map or ELF.",
+    "Physical board, USB transport, power interruption, sustained single session, and live model remain unverified."
+  ]
+}

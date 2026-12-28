@@ -34,7 +34,7 @@ case "$2" in
     test "$(git -C references/zeroclaw rev-parse HEAD)" = 405c81fac7239a808bf00ebbb6b06d4d6c5483bb
     test -z "$(git -C references/zeroclaw status --porcelain)"
     key=$(echo "$t"|tr - _)
-    export CARGO_TARGET_DIR=$base/cargo CC_$key=$prefix-gcc CXX_$key=$prefix-g++ AR_$key=$prefix-ar CARGO_TARGET_${key^^}_LINKER=$prefix-gcc
+    export CARGO_TARGET_DIR=$base/cargo CC_$key=$prefix-gcc AR_$key=$prefix-ar CARGO_TARGET_${key^^}_LINKER=$prefix-gcc
     cd references/zeroclaw
     cargo build --release --locked --bin zeroclaw --target "$t" -j3
     cp "$base/cargo/$t/release/zeroclaw" "$bin/"

@@ -52,7 +52,7 @@ Core 提供独立循环和可组合的执行能力。Agent 通过插件安装 Co
 
 ## 技术栈与性能
 
-- Core、Services、Agent 和 TUI 均以 **C17** 构建，公开接口使用 C ABI。完整产品和安装版 SDK 均无需 C++ 编译器。独立 ESP32 Arduino 示例的串口宿主由 Arduino 工具链编译，未参与产品构建。
+- Core、Services、Agent 和 TUI 均以 **C17** 构建，公开接口使用 C ABI。完整产品和安装版 SDK 均无需 C++ 编译器。[ESP32 示例](examples/core/esp32/README.md) 通过 ESP-IDF 的 UART 和 FreeRTOS 接口运行 C 宿主。
 - CMake + CTest 管理构建与测试，依赖固定版本及许可证。依赖按实际模块链接，Core 可单独构建和安装。
 - JSON 优先采用 [yyjson](https://github.com/ibireme/yyjson)；HTTP/TLS 采用 [libcurl](https://curl.se/libcurl/)；事件、进程和文件平台能力采用 [libuv](https://docs.libuv.org/)；持久存储采用 [SQLite](https://www.sqlite.org/)。按实际消费者引入。Unicode、Schema、代码执行等能力同样复用成熟实现。
 - 性能按完整依赖计算：分发/安装体积、启动时间、空闲与运行内存、空闲 CPU、流式处理和多会话开销。固定场景分别测 Core、Agent、TUI，与采用的 Pi 快照对照；记录工具、输入、平台、编译选项和实测结果。

@@ -133,7 +133,7 @@ are concrete partial coverage, not proof of all upstream behavior.
 
 `before_tool_update` 是可修改已验证参数的首选before钩子。它的sink接受一次 `pangu_before_update`，复制reason/arguments后返回；`has_arguments=1`以完整JSON对象表达对validated args的修改，不再做Schema验证。原始assistant/tool_call不变，execute与after看到更新参数；原context视图到before回调返回前仍有效。缺省不提交等价于不修改。失败产生preflight工具错误，NOMEM走运行错误路径；独立 `pangu_core_call_tool` 复用相同实现。`tests/core/tool-call.c --trace-before`与Pi来源的beforeToolCall修改String→Number而不重验用例对照。
 
-安装Core独立组件用 `cmake --install BUILD --prefix PREFIX --component Core`，无需先构建可选服务/TUI/Agent。选中服务组合的完整安装另提供 `PanGuServicesConfig.cmake`；纯C工程可 `find_package(PanGuServices CONFIG REQUIRED)`，链接 `PanGu::services` 与 `PanGu::services_schema`，C++运行时闭包由模块导出。外部消费者与许可证闭包回归在 `tests/integration/services-consumer/`，只验证已选Linux依赖，不代替跨平台SDK验收。
+安装Core独立组件用 `cmake --install BUILD --prefix PREFIX --component Core`，无需先构建可选服务/TUI/Agent。选中服务组合的完整安装另提供 `PanGuServicesConfig.cmake`；纯C工程可 `find_package(PanGuServices CONFIG REQUIRED)`，链接 `PanGu::services` 与 `PanGu::services_schema`，校验器由 C 实现，模块导出 PCRE2-8 依赖。外部消费者与许可证闭包回归在 `tests/integration/services-consumer/`，只验证已选Linux依赖，不代替跨平台SDK验收。
 
 运行层持久队列可在入队前记录 `pangu_core_queue_count`，保存失败时调用 `pangu_core_truncate_queue(core,kind,previous_count)` 撤回尚未选中的新尾消息。该操作不分配，适用于内存不足的回滚路径，不影响模式、另一队列或prepared输入；已选入当前轮的输入无法用它撤回。实际消费者是 `src/agent/queues.c`，回归覆盖空闲及运行回调中的保存失败、旧队列保留和重开一致性。
 

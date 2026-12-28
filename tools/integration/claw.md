@@ -31,7 +31,7 @@ Linux Release 的 LLD 链接启用 `-O2` 合并可共享字符串的公共后缀
 
 Ubuntu 24.04 专用包的私有 libcurl 静态链接 Zstd、Brotli 解码器、libpsl、libidn2 和用到的 libunistring 对象。归档符号对外隐藏。依赖更新需要重建私有库，保留对应版本源码、重链接材料及安装包内的许可。check_idn.py 通过本机服务器验证 IDNA、公共后缀 Cookie 拒绝、合法父域 Cookie 和 Brotli。check_private_curl.py 用安装目录运行完整一轮并核验实际加载路径。完整闭包统计仍含私有库及传递依赖。主程序保留静态 Codex 请求编码器。更新 Zstd 时需重建两者。构建脚本检查 ELF 依赖、符号和真实 HTTP(S) 解码、损坏响应及证书拒绝，安装包保留 Zstd 许可。复测见[本地归档](../../docs/measurements/p1-tui-idle-local.json)。
 
-在已准备好上面的两个参考构建、Pi 差分目录、libgit2 源码、Buildroot 的 curl 8.23.0 缓存和 Ubuntu 开发依赖后，从项目根执行。脚本只在 build 目录组装 Release。保留默认服务、SQLite、TUI 和 SDK，使用按需加载的私有 libcurl/OpenSSL/SQLite、静态 libgit2、静态链接用到的小型系统库 libuv/utf8proc/yaml/expat 和 C++ 运行库部分、静态 libgcc、按节回收和 RELR；通用发行配置仍使用动态系统库。libgit2 只服务 PanGu 内存 ignore 匹配，因此该专用依赖构建不含未消费的 Git 网络传输/NTLM；这不是删除 PanGu 产品能力。私有 libcurl 与系统 curl 的通用协议集合不同。PanGu 使用的 HTTP(S)、HTTP/2、WebSocket、代理、TLS、GSSAPI、IDN 和压缩保留。系统 curl 工具不替换，第三方插件依赖其他 libcurl 协议时需独立验证。此构建未替换通用发行配置。静态进入主程序的 yaml/expat/uv/utf8proc 不再随发行版共享库自动获得运行时安全更新，发布必须用固定依赖版本重建。完整闭包统计必须把按需加载的 libcurl、SQLite 及其传递依赖计入，lazy 只降低启动闭包和未使用路径内存，不能算作删除运行依赖。
+在已准备好上面的两个参考构建、Pi 差分目录、libgit2 源码、Buildroot 的 curl 8.23.0 缓存和 Ubuntu 开发依赖后，从项目根执行。脚本只在 build 目录组装 Release。保留默认服务、SQLite、TUI 和 SDK，使用按需加载的私有 libcurl/OpenSSL/SQLite、静态 libgit2、静态链接用到的小型系统库 libuv/utf8proc/yaml/expat/PCRE2-8、静态 libgcc、按节回收和 RELR；通用发行配置仍使用动态系统库。libgit2 只服务 PanGu 内存 ignore 匹配，因此该专用依赖构建不含未消费的 Git 网络传输/NTLM；这不是删除 PanGu 产品能力。私有 libcurl 与系统 curl 的通用协议集合不同。PanGu 使用的 HTTP(S)、HTTP/2、WebSocket、代理、TLS、GSSAPI、IDN 和压缩保留。系统 curl 工具不替换，第三方插件依赖其他 libcurl 协议时需独立验证。此构建未替换通用发行配置。静态进入主程序的 yaml/expat/uv/utf8proc/PCRE2-8 不再随发行版共享库自动获得运行时安全更新，发布必须用固定依赖版本重建。完整闭包统计必须把按需加载的 libcurl、SQLite 及其传递依赖计入，lazy 只降低启动闭包和未使用路径内存，不能算作删除运行依赖。
 
 ```bash
 bash tools/integration/claw-release.sh
